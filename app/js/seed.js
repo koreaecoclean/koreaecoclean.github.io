@@ -140,7 +140,94 @@ export const CATEGORY_META = {
     blurb: '땀과 습기, 냄새까지 잡는 배수구 관리',
     cleaningLabel: '헬스장 맞춤 청소',
   },
+  // v2.16.3 — 대표 요청 "업종추가 / 학원,건물(계단,화장실) 등등"
+  academy: {
+    label: '학원 · 교습소 청소',
+    short: '학원',
+    icon: 'office',
+    blurb: '수업 전후 짧은 시간에 교실·화장실 마무리',
+    cleaningLabel: '학원 맞춤 청소',
+  },
+  building: {
+    label: '건물 관리(계단 · 화장실 · 복도)',
+    short: '건물관리',
+    icon: 'office',
+    blurb: '계단 · 화장실 · 복도 공용부를 층별로',
+    cleaningLabel: '건물 공용부 맞춤 청소',
+  },
+  coworking: {
+    label: '공유오피스 · 스터디카페',
+    short: '공유오피스',
+    icon: 'office',
+    blurb: '좌석 회전이 잦은 데스크 · 회의실 관리',
+    cleaningLabel: '공유오피스 맞춤 청소',
+  },
+  daycare: {
+    label: '어린이집 · 유치원 청소',
+    short: '어린이집',
+    icon: 'clinic',
+    blurb: '아이 손이 닿는 곳까지 소독 위주로',
+    cleaningLabel: '어린이집 맞춤 청소',
+  },
+  /** 목록에 없는 업종 — 고른 뒤 업종명을 직접 적어 저장합니다(사이트마다 categoryLabel). */
+  custom: {
+    label: '기타 (직접 입력)',
+    short: '기타',
+    icon: 'office',
+    blurb: '목록에 없는 업종은 이름을 직접 적어 저장',
+    cleaningLabel: '업장 맞춤 청소',
+    custom: true,
+  },
 };
+
+/** ‘기타 (직접 입력)’ 키 — 업종명은 site.categoryLabel / quote.clientCategoryLabel 에 저장합니다. */
+export const CUSTOM_CATEGORY_KEY = 'custom';
+
+/** 업종 드롭다운 순서 (CATEGORY_META 정의 순서 그대로). */
+export const CATEGORY_ORDER = Object.keys(CATEGORY_META);
+
+/**
+ * 화면 · 견적서에 쓸 업종 표기.
+ *  - 목록에 있는 업종: CATEGORY_META 그대로
+ *  - ‘기타 (직접 입력)’: 입력한 이름을 label · short 로, `이름 맞춤 청소`를 cleaningLabel 로
+ *  - 저장된 값이 목록에 없는 이름이면 그 이름을 그대로 씁니다(예전 데이터 보호).
+ */
+export function categoryMetaOf(row, keyField = 'category', labelField = 'categoryLabel') {
+  const source = row && typeof row === 'object' ? row : null;
+  const key = String((source ? source[keyField] : row) || '').trim();
+  const base = CATEGORY_META[key] || {};
+  if (!source) return base;
+  const custom = String(source[labelField] || '').trim();
+  if (!custom) return base;
+  const short = custom.length > 10 ? `${custom.slice(0, 10)}…` : custom;
+  return {
+    ...base,
+    label: custom,
+    short,
+    blurb: base.blurb || '',
+    cleaningLabel: `${custom} 맞춤 청소`,
+    custom: true,
+  };
+}
+
+/**
+ * 업종 입력값 정리 (현장 · 견적 공통).
+ *  - 목록 키면 그대로
+ *  - ‘custom’ + 이름, 또는 목록에 없는 이름이 그대로 들어오면 custom + 그 이름
+ *  - 아무것도 없으면 office
+ */
+export function normalizeCategoryValue(value, label) {
+  const raw = String(value === undefined || value === null ? '' : value).trim();
+  const text = String(label === undefined || label === null ? '' : label).trim().slice(0, 40);
+  if (raw === CUSTOM_CATEGORY_KEY || (!raw && text)) {
+    return { category: CUSTOM_CATEGORY_KEY, categoryLabel: text };
+  }
+  if (raw && Object.prototype.hasOwnProperty.call(CATEGORY_META, raw)) {
+    return { category: raw, categoryLabel: '' };
+  }
+  if (raw) return { category: CUSTOM_CATEGORY_KEY, categoryLabel: raw.slice(0, 40) };
+  return { category: 'office', categoryLabel: '' };
+}
 
 /**
  * 패스트파이브 강남3호점 매뉴얼 구조판. 구역·항목 구성이 바뀔 때마다 올리면,
@@ -345,6 +432,48 @@ export const DEFAULT_CHECKLISTS = {
     '탈의실 · 사물함',
     '화장실 세정',
     '계단 · 엘리베이터',
+  ],
+  // v2.16.3 — 새 업종 기본 체크리스트 (견적 청소 범위 자동 채우기에도 씁니다)
+  academy: [
+    '교실 바닥 · 책상 먼지',
+    '책장 · 교재 정리',
+    '화장실 세정 · 소독',
+    '상담실 · 대기 공간',
+    '출입문 · 유리',
+    '쓰레기 분리수거',
+  ],
+  building: [
+    '계단 청소 · 걸레질',
+    '계단 난간 · 손잡이 소독',
+    '공용 화장실 세정 · 소독',
+    '복도 바닥 청소',
+    '엘리베이터 · 출입구',
+    '옥상 · 배수구 점검',
+  ],
+  coworking: [
+    '좌석 · 데스크 먼지',
+    '회의실 · 부스 정리',
+    '탕비실 · 정수기',
+    '화장실 세정 · 소독',
+    '바닥 · 카펫 흡입',
+    '출입구 · 유리',
+  ],
+  daycare: [
+    '교실 바닥 · 매트 소독',
+    '교구 · 놀이기구 소독',
+    '식당 · 조리실 정리',
+    '화장실 · 세면대 세정',
+    '손잡이 · 스위치 소독',
+    '출입구 · 현관',
+  ],
+  /** 직접 입력 업종의 기본값 — 업장별로 고쳐 쓸 수 있습니다. */
+  custom: [
+    '바닥 · 계단 청소',
+    '화장실 세정 · 소독',
+    '쓰레기 수거',
+    '출입구 · 유리',
+    '집기 · 비품 정리',
+    '특이사항 확인',
   ],
 };
 

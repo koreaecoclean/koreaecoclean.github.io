@@ -9,7 +9,7 @@
 import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
 import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey } from '../store.js';
 import { openReportSheet } from './report-sheet.js';
-import { CATEGORY_META, PHOTO_GROUPS } from '../seed.js';
+import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import { preparePhoto } from '../photos.js';
 import { getSession, loginAdmin, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
 import {
@@ -198,6 +198,30 @@ export function createAdminView(container) {  const state = {
     `;
   }
 
+  /** 업종 드롭다운 — 목록(4개 + 학원 · 건물관리 · 공유오피스 · 어린이집 · 기타)을 그대로 그립니다. */
+  function categoryOptionList(selected = '') {
+    return Object.entries(CATEGORY_META)
+      .map(([key, meta]) => `<option value="${esc(key)}"${key === selected ? ' selected' : ''}>${esc(meta.label)}</option>`)
+      .join('');
+  }
+
+  /** ‘기타 (직접 입력)’ 업종이면 같은 폼의 이름 입력칸을 엽니다(v2.16.3). */
+  function syncCustomCategoryField(select, keepText = '') {
+    if (!select) return;
+    const form = select.closest('form') || container;
+    const field = form ? form.querySelector('[data-custom-category]') : null;
+    if (!field) return;
+    const isCustom = select.value === CUSTOM_CATEGORY_KEY;
+    field.hidden = !isCustom;
+    const input = field.querySelector('[data-custom-category-input]');
+    if (!input) return;
+    if (!isCustom) {
+      input.value = '';
+      return;
+    }
+    if (keepText && !input.value) input.value = keepText;
+  }
+
   function newSitePanelTemplate(leaders) {
     const newSite = state.newSite || { quote: [], deepClean: [] };
     const photoRow = (key, label, hint) => `
@@ -215,9 +239,7 @@ export function createAdminView(container) {  const state = {
         <span class="field__hint">${hint}</span>
       </div>`;
 
-    const categoryOptions = Object.entries(CATEGORY_META)
-      .map(([key, meta]) => `<option value="${esc(key)}">${esc(meta.label)}</option>`)
-      .join('');
+    const categoryOptions = categoryOptionList();
 
     return `
       <details class="settings new-site" ${state.newSiteOpen ? 'open' : ''}>
@@ -230,7 +252,12 @@ export function createAdminView(container) {  const state = {
             </div>
             <div class="field">
               <label for="ns-category">업종</label>
-              <select class="select" id="ns-category">${categoryOptions}</select>
+              <select class="select" id="ns-category" data-category-select>${categoryOptions}</select>
+            </div>
+            <div class="field" data-custom-category hidden>
+              <label for="ns-category-custom">업종명 (직접 입력)</label>
+              <input class="input" id="ns-category-custom" type="text" maxlength="40" placeholder="예: 유품정리 · 방역 · 특수청소" data-custom-category-input>
+              <span class="field__hint">목록에 없는 업종은 여기에 적어 주세요. 적은 이름 그대로 저장됩니다.</span>
             </div>
             <div class="field">
               <label for="ns-address">주소</label>
@@ -546,6 +573,18 @@ export function createAdminView(container) {  const state = {
             <span>순수 매출 <strong data-net-profit-view="${id}">${esc(fmtWon(net))}</strong></span>
           </div>
           <form class="form" data-site-details-form="${id}" novalidate>
+            <p class="details-head">업종</p>
+            <div class="field">
+              <label for="sd-category-${id}">업종</label>
+              <select class="select" id="sd-category-${id}" data-site-field="category" data-category-select>${categoryOptionList(site.category)}</select>
+            </div>
+            <div class="field" data-custom-category ${site.category === CUSTOM_CATEGORY_KEY ? '' : 'hidden'}>
+              <label for="sd-category-custom-${id}">업종명 (직접 입력)</label>
+              <input class="input" id="sd-category-custom-${id}" type="text" maxlength="40"
+                     value="${esc(site.categoryLabel || '')}" placeholder="예: 유품정리 · 방역 · 특수청소"
+                     data-site-field="categoryLabel" data-custom-category-input>
+              <span class="field__hint">목록에 없는 업종은 여기에 적어 주세요. 적은 이름 그대로 저장됩니다.</span>
+            </div>
             <p class="details-head">계약 정보 (관리자 전용)</p>
             <div class="field-row">
               ${amountField('contractAmount', '계약금(원)', contract.contractAmount)}
@@ -900,7 +939,7 @@ export function createAdminView(container) {  const state = {
   function siteCodeCardTemplate(site, codes, link, leaders = []) {
     const unused = codes.filter((code) => !code.usedAt);
     const used = codes.filter((code) => code.usedAt);
-    const meta = CATEGORY_META[site.category] || {};
+    const meta = categoryMetaOf(site);
 
     return `
       <section class="panel code-card" data-site-card="${esc(site.id)}">
@@ -4110,13 +4149,27 @@ export function createAdminView(container) {  const state = {
       .filter((input) => input.checked)
       .map((input) => input.dataset.newLeader);
 
+    // v2.16.3 — ‘기타 (직접 입력)’이면 업종명을 반드시 적게 합니다.
+    const categoryValue = $('#ns-category', container)?.value || 'office';
+    const categoryLabel = ($('#ns-category-custom', container)?.value || '').trim();
+    if (categoryValue === CUSTOM_CATEGORY_KEY && !categoryLabel) {
+      state.newSiteError = '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)';
+      await render();
+      const select = $('#ns-category', container);
+      if (select) select.value = categoryValue;
+      syncCustomCategoryField(select);
+      $('#ns-category-custom', container)?.focus();
+      return;
+    }
+
     const today = new Date();
     const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
     try {
       const site = await store.addSite({
         name,
-        category: $('#ns-category', container)?.value || 'office',
+        category: categoryValue,
+        categoryLabel,
         address: $('#ns-address', container)?.value || '',
         bizNumber: $('#ns-biz', container)?.value || '',
         ceoName: $('#ns-ceo', container)?.value || '',
@@ -4213,6 +4266,18 @@ export function createAdminView(container) {  const state = {
     event.preventDefault();
     state.newQuoteError = '';
     state.newQuoteOpen = true;
+    // v2.16.3 — ‘기타 (직접 입력)’ 업종은 이름을 반드시 적게 합니다.
+    const quoteCategory = $('#nq-category', container)?.value || 'office';
+    const quoteCategoryLabel = ($('#nq-category-custom', container)?.value || '').trim();
+    if (quoteCategory === CUSTOM_CATEGORY_KEY && !quoteCategoryLabel) {
+      state.newQuoteError = '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)';
+      await render();
+      const select = $('#nq-category', container);
+      if (select) select.value = quoteCategory;
+      syncCustomCategoryField(select);
+      $('#nq-category-custom', container)?.focus();
+      return;
+    }
     try {
       const photos = [];
       for (const photo of state.newQuote.photos) {
@@ -4228,7 +4293,8 @@ export function createAdminView(container) {  const state = {
       }
       const quote = await store.addQuote({
         clientCompany: $('#nq-company', container)?.value || '',
-        clientCategory: $('#nq-category', container)?.value || 'office',
+        clientCategory: quoteCategory,
+        clientCategoryLabel: quoteCategoryLabel,
         clientAddress: $('#nq-address', container)?.value || '',
         clientContact: $('#nq-contact', container)?.value || '',
         clientPhone: $('#nq-phone', container)?.value || '',
@@ -4312,6 +4378,15 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onChange(event) {
+    // v2.16.3 — 업종에서 ‘기타 (직접 입력)’을 고르면 이름 입력칸을 엽니다.
+    if (event.target.matches('[data-category-select]')) {
+      syncCustomCategoryField(event.target);
+      if (event.target.id === 'nq-category') {
+        const scope = $('#nq-scope', container);
+        if (scope) scope.value = defaultScope(event.target.value);
+      }
+      return;
+    }
     if (event.target.matches('[data-billing-extra-quote]')) {
       // 추가 작업 견적을 바꾸면 금액 칸을 그 견적 금액으로 채웁니다(저장 전 확인용).
       state.billing.extraQuoteId = event.target.value;
@@ -4371,12 +4446,6 @@ export function createAdminView(container) {  const state = {
       const files = Array.from(quotePhoto.files || []);
       quotePhoto.value = '';
       await addNewQuotePhotos(files);
-      return;
-    }
-
-    if (event.target.id === 'nq-category') {
-      const scope = $('#nq-scope', container);
-      if (scope) scope.value = defaultScope(event.target.value);
       return;
     }
 

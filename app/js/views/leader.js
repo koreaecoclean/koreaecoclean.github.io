@@ -26,7 +26,7 @@ import {
   modeSwitchTemplate,
 } from '../ui.js';
 import { store, StoreError, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, SCHEDULE_DAYS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, scheduleDayText, scheduleTimeText, durationText, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel } from '../store.js';
-import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES } from '../seed.js';
+import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../seed.js';
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, prepareSamplePhoto, makePlaceholderPhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
@@ -1366,7 +1366,7 @@ export function createLeaderView(container) {
         const reports = await store.listReports({ siteId: site.id, limit: 1 });
         const last = reports[0];
         const doneToday = last && last.date === today;
-        const meta = CATEGORY_META[site.category] || {};
+        const meta = categoryMetaOf(site);
         let badge = '<span class="badge">기록 없음</span>';
         if (doneToday) badge = '<span class="badge badge--done">오늘 보고 완료</span>';
         const revisions = Number(state.revisionCounts[site.id]) || 0;
@@ -1538,7 +1538,7 @@ export function createLeaderView(container) {
         const reports = await store.listReports({ siteId: site.id, limit: 1 });
         const last = reports[0];
         const doneToday = last && last.date === today;
-        const meta = CATEGORY_META[site.category] || {};
+        const meta = categoryMetaOf(site);
         let badge = '<span class="badge">기록 없음</span>';
         if (doneToday) badge = '<span class="badge badge--done">오늘 보고 완료</span>';
         const revisions = Number(state.revisionCounts[site.id]) || 0;
@@ -1626,7 +1626,7 @@ export function createLeaderView(container) {
     // 수정 요청 보완 — 기존 보고서 사진은 지우지 않고 그대로 둔 채 새 사진만 더합니다.
     const kept = (state.existingPhotos && state.existingPhotos[group.key]) || [];
     const label = group.key === 'cleaning'
-      ? `${CATEGORY_META[site.category]?.cleaningLabel || group.label} 사진`
+      ? `${categoryMetaOf(site).cleaningLabel || group.label} 사진`
       : `${group.label} 사진`;
     const required = group.required;
     const max = Number(group.max) || 0;
@@ -1853,7 +1853,7 @@ export function createLeaderView(container) {
 
   function formTemplate(session, site) {
     const draft = ensureDraft(session, site);
-    const meta = CATEGORY_META[site.category] || {};
+    const meta = categoryMetaOf(site);
     const hasManual = manualDays(site).length > 0;
     const workEntry = scheduleEntryOfDate(site.id, draft.date);
     // 현장 도착 · 청소 완료로 계산된 소요 시간이 있으면 처음 열 때 그 값으로 채워 둡니다

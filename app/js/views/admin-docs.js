@@ -14,7 +14,7 @@ import {
   QUOTE_DIFFICULTIES,
   QUOTE_TEAM_SIZES,
 } from '../store.js';
-import { CATEGORY_META, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT, APP_URL, DEFAULT_CHECKLISTS } from '../seed.js';
+import { CATEGORY_META, CUSTOM_CATEGORY_KEY, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT, APP_URL, DEFAULT_CHECKLISTS, categoryMetaOf } from '../seed.js';
 import { inviteUrl, quoteSmsHref, quoteMailtoHref } from '../invite.js';
 
 const money = (value) => esc(fmtWon(value));
@@ -55,7 +55,6 @@ export function quoteFormTemplate(state) {
   const categoryOptions = Object.entries(CATEGORY_META)
     .map(([key, meta]) => `<option value="${esc(key)}">${esc(meta.label)}</option>`)
     .join('');
-
   return `
     <details class="settings new-site" ${state.newQuoteOpen ? 'open' : ''}>
       <summary>+ 새 견적 등록 (고객 초대 포함)</summary>
@@ -69,12 +68,18 @@ export function quoteFormTemplate(state) {
           <div class="field-row">
             <div class="field">
               <label for="nq-category">업종</label>
-              <select class="select" id="nq-category">${categoryOptions}</select>
+              <select class="select" id="nq-category" data-category-select>${categoryOptions}</select>
+              <span class="field__hint">목록에 없으면 ‘기타 (직접 입력)’을 고르고 업종명을 적어 주세요.</span>
             </div>
             <div class="field">
               <label for="nq-area">면적 · 평수 <span class="tiny muted">(선택)</span></label>
               <input class="input" id="nq-area" type="text" placeholder="예: 약 110㎡ (33평)" maxlength="30">
             </div>
+          </div>
+          <div class="field" data-custom-category hidden>
+            <label for="nq-category-custom">업종명 (직접 입력)</label>
+            <input class="input" id="nq-category-custom" type="text" maxlength="40" placeholder="예: 유품정리 · 방역 · 특수청소" data-custom-category-input>
+            <span class="field__hint">적은 이름 그대로 견적서 · 계약서에 인쇄됩니다.</span>
           </div>
           <div class="field">
             <label for="nq-address">소재지</label>
@@ -193,7 +198,7 @@ export function quoteFormTemplate(state) {
 
 function quoteCardTemplate(quote, agreement) {
   const status = QUOTE_STATUS[quote.status] || QUOTE_STATUS.draft;
-  const meta = CATEGORY_META[quote.clientCategory] || {};
+  const meta = categoryMetaOf(quote, 'clientCategory', 'clientCategoryLabel');
   const inviteState = quote.inviteUsedAt
     ? `사용 완료 · ${String(quote.inviteUsedAt).slice(0, 10)}`
     : quote.status === 'contracted'

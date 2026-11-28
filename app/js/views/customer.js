@@ -25,7 +25,7 @@ import {
   localDateOf,
 } from '../ui.js';
 import { store, countReportPhotos, reportNoOf, QUOTE_STATUS, AGREEMENT_STATUS, isExtraQuote, INVOICE_STATUS, billingMonthLabel, COMPLAINT_TYPES } from '../store.js';
-import { CATEGORY_META, PHOTO_GROUPS } from '../seed.js';
+import { CATEGORY_META, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import {
   getSession,
   loginCustomer,
@@ -159,7 +159,7 @@ export function createCustomerView(container) {
   /* ---------------- one-time code gate ---------------- */
 
   function codeGateTemplate(session, site) {
-    const meta = CATEGORY_META[site?.category] || {};
+    const meta = categoryMetaOf(site);
     return `
       <section class="panel auth-card">
         <span class="eyebrow">${icons.clipboard} 입장 확인</span>
@@ -227,7 +227,7 @@ export function createCustomerView(container) {
             const photos = report.photos?.[group.key] || [];
             const label =
               group.key === 'cleaning'
-                ? CATEGORY_META[state.category || '']?.cleaningLabel || group.label
+                ? categoryMetaOf({ category: state.category || '', categoryLabel: state.categoryLabel || '' }).cleaningLabel || group.label
                 : group.label;
             return `
               <div class="photo-group photo-group--${group.key}">
@@ -613,7 +613,7 @@ export function createCustomerView(container) {
         ${quotes
           .map((quote) => {
             const status = QUOTE_STATUS[quote.status] || QUOTE_STATUS.draft;
-            const meta = CATEGORY_META[quote.clientCategory] || {};
+            const meta = categoryMetaOf(quote, 'clientCategory', 'clientCategoryLabel');
             return `
               <section class="panel doc-tab" data-quote-tab="${esc(quote.id)}">
                 <div class="section-head">
@@ -1099,7 +1099,7 @@ export function createCustomerView(container) {
   }
 
   function roomTemplate(site, stats, viewer, documents, schedule) {
-    const meta = CATEGORY_META[site.category] || {};
+    const meta = categoryMetaOf(site);
     const tab = ['quote', 'contract', 'manage'].includes(state.roomTab) ? state.roomTab : 'manage';
     return `
       <section class="site-head">
@@ -1177,6 +1177,7 @@ export function createCustomerView(container) {
 
     const site = await store.getSiteFor(session, session.siteId);
     state.category = site ? site.category : '';
+    state.categoryLabel = site ? site.categoryLabel || '' : '';
     if (token !== renderToken) return;
 
     if (!site) {
@@ -1261,6 +1262,7 @@ export function createCustomerView(container) {
       pool[0];
     state.site = site;
     state.category = site.category;
+    state.categoryLabel = site.categoryLabel || '';
 
     const stats = await store.statsForSite(site, { customerFacing: true });
     reportsById.clear();

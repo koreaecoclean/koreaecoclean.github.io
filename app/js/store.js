@@ -36,6 +36,9 @@ import {
   CLEANING_MANUALS,
   buildFastfiveManual,
   DEFAULT_CHECKLISTS,
+  CATEGORY_META,
+  CUSTOM_CATEGORY_KEY,
+  normalizeCategoryValue,
   STAFF_TYPES,
   SUPPLIER,
   PAYMENT_ACCOUNT,
@@ -3034,14 +3037,15 @@ export const STAFF_STATUS = {
 /** 견적 한 건 — 금액은 원 단위 정수, 부가세 포함 여부를 따로 둡니다. */
 export function normalizeQuote(input) {
   const source = input && typeof input === 'object' ? input : {};
+  // v2.16.3 — 업종 목록 확장 · ‘기타 (직접 입력)’ 이름은 clientCategoryLabel 에 남깁니다.
+  const category = normalizeCategoryValue(source.clientCategory, source.clientCategoryLabel);
   return {
     id: toText(source.id),
     no: toText(source.no),
     siteId: toText(source.siteId),
     clientCompany: toText(source.clientCompany),
-    clientCategory: Object.prototype.hasOwnProperty.call(DEFAULT_CHECKLISTS, source.clientCategory)
-      ? source.clientCategory
-      : 'office',
+    clientCategory: category.category,
+    clientCategoryLabel: category.categoryLabel,
     clientAddress: toText(source.clientAddress),
     clientContact: toText(source.clientContact),
     clientPhone: toText(source.clientPhone),
@@ -3622,6 +3626,8 @@ export function siteForCustomer(site) {
     name: site.name,
     clientName: site.clientName,
     category: site.category,
+    // v2.16.3 — ‘기타 (직접 입력)’ 업종 이름
+    categoryLabel: site.categoryLabel || '',
     address: site.address,
     area: site.area,
     frequency: site.frequency,
@@ -3702,6 +3708,8 @@ export function siteForStaff(site) {
     code: site.code,
     name: site.name,
     category: site.category,
+    // v2.16.3 — ‘기타 (직접 입력)’ 업종 이름
+    categoryLabel: site.categoryLabel || '',
     address: site.address,
     area: site.area,
     frequency: site.frequency,
@@ -5251,7 +5259,11 @@ export class Store {
     const name = String(input.name || '').trim();
     if (!name) throw new StoreError('name-empty', '현장명(상호)을 입력해 주세요.');
 
-    const category = Object.prototype.hasOwnProperty.call(DEFAULT_CHECKLISTS, input.category) ? input.category : 'office';
+    // v2.16.3 — 업종 목록 확장 · ‘기타 (직접 입력)’은 이름을 함께 저장합니다.
+    const { category, categoryLabel } = normalizeCategoryValue(input.category, input.categoryLabel);
+    if (category === CUSTOM_CATEGORY_KEY && !categoryLabel) {
+      throw new StoreError('category-empty', '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)');
+    }
     const sites = await this.adapter.getAll('sites');
     const taken = new Set(sites.map((site) => normalizeCode(site.code)));
     let code = '';
@@ -5272,6 +5284,7 @@ export class Store {
       name,
       clientName: String(input.clientName || name).trim(),
       category,
+      categoryLabel,
       address: String(input.address || '').trim(),
       area: String(input.area || '').trim(),
       frequency: String(input.frequency || '주 1회 (일정 협의)').trim(),
@@ -5292,7 +5305,7 @@ export class Store {
       schedule: normalizeScheduleConfig(input.schedule),
       bizLicense: input.bizLicense && typeof input.bizLicense === 'object' ? input.bizLicense : null,
       contractMemo: toText(input.contractMemo),
-      checklist: (DEFAULT_CHECKLISTS[category] || DEFAULT_CHECKLISTS.office).slice(),
+      checklist: (DEFAULT_CHECKLISTS[category] || DEFAULT_CHECKLISTS.custom || DEFAULT_CHECKLISTS.office).slice(),
       locked: true,
       baseline: normalizeBaseline(input.baseline),
       // 2·3단계 — 방문 기록 · 구역 사진 · 관리방 상태를 처음부터 함께 저장합니다.
@@ -5385,8 +5398,17 @@ export class Store {
         updatedBy: toText(patch.actor) || '대표',
       });
     }
-    if (patch.category && Object.prototype.hasOwnProperty.call(DEFAULT_CHECKLISTS, patch.category)) {
-      next.category = patch.category;
+    if (patch.category !== undefined) {
+      // v2.16.3 — 업종 변경(새 업종 · 직접 입력 포함). 체크리스트는 비어 있을 때만 기본값으로.
+      const nextCategory = normalizeCategoryValue(patch.category, patch.categoryLabel);
+      if (nextCategory.category === CUSTOM_CATEGORY_KEY && !nextCategory.categoryLabel) {
+        throw new StoreError('category-empty', '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)');
+      }
+      next.category = nextCategory.category;
+      next.categoryLabel = nextCategory.categoryLabel;
+      if (!Array.isArray(next.checklist) || !next.checklist.length) {
+        next.checklist = (DEFAULT_CHECKLISTS[nextCategory.category] || DEFAULT_CHECKLISTS.custom).slice();
+      }
     }
     if (patch.bizLicense !== undefined) {
       next.bizLicense = patch.bizLicense && typeof patch.bizLicense === 'object' ? patch.bizLicense : null;
@@ -6700,6 +6722,7 @@ export class Store {
             name: site.name,
             code: site.code,
             category: site.category,
+            categoryLabel: site.categoryLabel || '',
             area: site.area,
             address: site.handover.address || site.address,
             frequency: site.frequency,
@@ -7470,10 +7493,19 @@ export class Store {
     denyCustomerWrites(actor, '견적서 작성');
     const site = input.siteId ? await this.getSite(input.siteId) : null;
     const pick = (key, siteValue) => toText(input[key]) || toText(siteValue);
+    // v2.16.3 — 업종을 고르지 않았으면 연결된 업장의 업종(직접 입력 이름 포함)을 그대로 씁니다.
+    const quoteCategory = normalizeCategoryValue(
+      toText(input.clientCategory) || (site ? site.category : ''),
+      toText(input.clientCategoryLabel) || (site ? site.categoryLabel : ''),
+    );
+    if (quoteCategory.category === CUSTOM_CATEGORY_KEY && !quoteCategory.categoryLabel) {
+      throw new StoreError('category-empty', '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)');
+    }
     const fromSite = {
       siteId: site ? site.id : toText(input.siteId),
       clientCompany: pick('clientCompany', site ? site.clientName || site.name : ''),
-      clientCategory: input.clientCategory || (site ? site.category : ''),
+      clientCategory: quoteCategory.category,
+      clientCategoryLabel: quoteCategory.categoryLabel,
       clientAddress: pick('clientAddress', site ? site.address : ''),
       clientContact: pick('clientContact', site ? site.contactName : ''),
       clientBizNumber: pick('clientBizNumber', site ? site.bizNumber : ''),
@@ -7563,6 +7595,7 @@ export class Store {
       clientBizNumber: patch.clientBizNumber || site.bizNumber,
       clientTaxEmail: patch.clientTaxEmail || site.taxEmail,
       clientCategory: patch.clientCategory || site.category,
+      clientCategoryLabel: patch.clientCategoryLabel || site.categoryLabel || '',
     });
   }
 
@@ -7580,6 +7613,9 @@ export class Store {
       updatedAt: new Date().toISOString(),
     });
     if (!next.clientCompany) throw new StoreError('company-empty', '고객사명(상호)을 입력해 주세요.');
+    if (next.clientCategory === CUSTOM_CATEGORY_KEY && !next.clientCategoryLabel) {
+      throw new StoreError('category-empty', '업종을 직접 입력해 주세요. (예: 유품정리 · 방역)');
+    }
     // 추가 작업 견적은 금액을 비워 둔 초안을 고칠 수 있습니다(발송할 때 금액을 확인).
     if (!next.amount && !isExtraQuote(next)) throw new StoreError('amount-empty', '월 계약금액을 입력해 주세요.');
     const changes = [];
@@ -7698,6 +7734,7 @@ export class Store {
         name: toText(survey.siteName) || clientName,
         clientName,
         category: input.category || 'office',
+        categoryLabel: input.categoryLabel || '',
         address: survey.address,
         area: survey.area || (survey.pyeong ? `${survey.pyeong}평` : ''),
         frequency: survey.frequency || '주 1회 (일정 협의)',
@@ -7712,6 +7749,7 @@ export class Store {
       clientPhone: survey.contactPhone,
       clientAddress: survey.address,
       clientCategory: input.category || site.category,
+      clientCategoryLabel: input.categoryLabel || site.categoryLabel || '',
       area: survey.area || (survey.pyeong ? `${survey.pyeong}평` : ''),
       frequency: survey.frequency,
       scope: scopeText,
@@ -8259,7 +8297,12 @@ export class Store {
 
     const signedDate = toText(payload.signedDate) || todayISO();
     const now = new Date().toISOString();
-    const category = quote && DEFAULT_CHECKLISTS[quote.clientCategory] ? quote.clientCategory : 'office';
+    // v2.16.3 — 견적의 업종(직접 입력 이름 포함)을 그대로 업장으로 이어받습니다.
+    const quoteCategory = normalizeCategoryValue(
+      quote ? quote.clientCategory : '',
+      quote ? quote.clientCategoryLabel : '',
+    );
+    const category = quote ? quoteCategory.category : 'office';
     const frequency = agreement.frequency || (quote ? quote.frequency : '') || '주 1회 (일정 협의)';
     const process =
       [agreement.scope || (quote ? quote.scope : ''), agreement.extraScope || (quote ? quote.extraScope : '')]
@@ -8306,6 +8349,7 @@ export class Store {
         quoteId: quote ? quote.id : '',
         contractId: agreement.id,
         category,
+        categoryLabel: quoteCategory.categoryLabel,
         address: client.address,
         area: (quote ? quote.area : '') || (pyeong ? `${pyeong}평` : ''),
         frequency,

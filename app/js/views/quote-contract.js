@@ -18,7 +18,7 @@ import {
 } from '../ui.js';
 import { store, QUOTE_STATUS, AGREEMENT_STATUS, isAgreementClosed, verifyAgreementHash } from '../store.js';
 import { getSession } from '../auth.js';
-import { CATEGORY_META, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT } from '../seed.js';
+import { CATEGORY_META, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT, categoryMetaOf } from '../seed.js';
 import { companySealImg } from '../seal.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
 import {
@@ -379,7 +379,7 @@ function amountLine(amount, vatIncluded) {
 }
 
 export function quoteSheetHtml(quote, photos = []) {
-  const meta = CATEGORY_META[quote.clientCategory] || {};
+  const meta = categoryMetaOf(quote, 'clientCategory', 'clientCategoryLabel');
   const status = QUOTE_STATUS[quote.status] || QUOTE_STATUS.draft;
   const period =
     quote.startDate && quote.endDate
@@ -1290,7 +1290,7 @@ function annexRows(contract, sites, blank) {
     cycle: site.frequency || '',
     // 현장마다 작업시간이 다르면 현장에 적어 둔 값을 씁니다(site.annexHours).
     hours: site.annexHours || contract.workHours || '협의',
-    scope: site.annexScope || contract.scope || (CATEGORY_META[site.category] || {}).label || '정기청소 일체',
+    scope: site.annexScope || contract.scope || categoryMetaOf(site).label || '정기청소 일체',
     // 현장 계약 정보의 도급금액이 있으면 그 금액을 그대로 씁니다.
     supply: Number((site.contract || {}).subcontractAmount) || 0,
   }));

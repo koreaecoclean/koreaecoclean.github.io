@@ -16,7 +16,7 @@ import {
   REPORT_REVISION_ACTIONS,
   isCustomerActor,
 } from '../store.js';
-import { SUPPLIER, PHOTO_GROUPS, CATEGORY_META } from '../seed.js';
+import { SUPPLIER, PHOTO_GROUPS, CATEGORY_META, categoryMetaOf } from '../seed.js';
 import { openDocumentSheet } from './quote-contract.js';
 
 /* ------------------------------------------------------------------ */
@@ -74,7 +74,7 @@ function workTableTemplate(report, site) {
   const status = reportStatus(report);
   const start = report.workStartAt ? fmtTime(report.workStartAt) : '';
   const end = report.workEndAt ? fmtTime(report.workEndAt) : '';
-  const category = (CATEGORY_META[site && site.category] || {}).label || '';
+  const category = categoryMetaOf(site).label || '';
   return `
     <table class="doc-table doc-table--kv report-doc__meta">
       <tr><th>보고서 번호</th><td data-report-no>${esc(reportNoOf(report))}</td><th>상태</th><td data-report-status>${esc(status.short || status.label)}</td></tr>
