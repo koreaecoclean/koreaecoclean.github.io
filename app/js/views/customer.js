@@ -971,10 +971,17 @@ export function createCustomerView(container) {
       </section>`;
   }
 
+  /** 2026-01-06 → 2026. 1. 6. (계약 기간은 해가 바뀔 수 있어 연도를 함께 적습니다) */
+  function periodDate(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+    if (!match) return '';
+    return `${match[1]}. ${Number(match[2])}. ${Number(match[3])}.`;
+  }
+
   /** v2.16.2 — 업장 시작일(계약서) ~ 계약 종료일 */
   function periodText(site) {
-    const start = site.startDate ? fmtDateLong(site.startDate) : '';
-    const end = site.contractEnd ? fmtDateLong(site.contractEnd) : '';
+    const start = periodDate(site.startDate);
+    const end = periodDate(site.contractEnd);
     if (start && end) return `${start} ~ ${end}`;
     if (start) return `${start} ~ (종료일 미정)`;
     if (end) return `(시작일 미정) ~ ${end}`;
@@ -986,7 +993,7 @@ export function createCustomerView(container) {
     const schedule = site.schedule || {};
     const dayLabels = { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' };
     const days = (schedule.offDays || []).map((key) => dayLabels[key] || key).filter(Boolean);
-    const dates = (schedule.offDates || []).slice(0, 4).map((date) => fmtDateLong(date));
+    const dates = (schedule.offDates || []).slice(0, 4).map((date) => periodDate(date)).filter(Boolean);
     const parts = [];
     if (days.length) parts.push(`매주 ${days.join('·')}요일`);
     if (dates.length) parts.push(`${dates.join(', ')}${(schedule.offDates || []).length > 4 ? ' 외' : ''}`);
