@@ -1113,6 +1113,8 @@ export function normalizeContract(contract) {
     subcontractAmount: toAmount(source.subcontractAmount),
     feeAmount: toAmount(source.feeAmount),
     contractDate: String(source.contractDate || ''),
+    // v2.16.2 — 계약 종료일 (업장 시작일은 site.startDate)
+    endDate: String(source.endDate || ''),
     billingDay: String(source.billingDay || ''),
     note: String(source.note || ''),
   };
@@ -1513,6 +1515,18 @@ export function normalizeScheduleConfig(input) {
   const lng = numOrNull(source.lng, -180, 180);
   return {
     days: days.includes('daily') ? ['daily'] : orderScheduleDays(days),
+    // v2.16.2 — 정기 휴무 요일 · 특정 휴무일 (일정을 만들 때 빠집니다)
+    offDays: orderScheduleDays(
+      (Array.isArray(source.offDays) ? source.offDays : [])
+        .map((value) => toText(value))
+        .filter((key) => SCHEDULE_DAYS.some((row) => row.key === key)),
+    ),
+    offDates: (Array.isArray(source.offDates) ? source.offDates : [])
+      .map((value) => isoDateOf(value))
+      .filter(Boolean)
+      .filter((value, index, list) => list.indexOf(value) === index)
+      .sort()
+      .slice(-60),
     // 요일을 모두 비우고 저장하면 그 업장은 일정을 만들지 않습니다(자동 계산값으로 되돌아가지 않음).
     paused: !!source.paused,
     startTime: hhmm(source.startTime),
@@ -1827,6 +1841,8 @@ export function scheduleEntriesForSite(site, { from, to, today = todayISO(), now
   const visits = normalizeVisits(site.visits);
   const reports = new Set((Array.isArray(reportDates) ? reportDates : []).map((value) => toText(value)));
   const regular = config.days.includes('daily') || config.days.length > 0;
+  const offWeekdays = new Set(config.offDays || []);
+  const offDates = new Set(config.offDates || []);
   const entries = [];
   let cursor = from;
   let guard = 0;
@@ -1834,7 +1850,8 @@ export function scheduleEntriesForSite(site, { from, to, today = todayISO(), now
     guard += 1;
     const weekday = weekdayKeyOf(cursor);
     const override = byDate.get(cursor) || null;
-    const isRegular = regular && (config.days.includes('daily') || config.days.includes(weekday));
+    const holiday = offWeekdays.has(weekday) || offDates.has(cursor);
+    const isRegular = regular && !holiday && (config.days.includes('daily') || config.days.includes(weekday));
     const include = isRegular || !!override;
     if (include) {
       const off = !!override && override.type === 'off';
@@ -1996,6 +2013,8 @@ export function resolveHandoverPhotos(site, refs) {
 /** 업장 정보에서 이력에 남길 칸의 사람이 읽는 이름. */
 const SITE_FIELD_LABELS = {
   name: '업장명',
+  startDate: '업장 시작일·계약서',
+  manageStartDate: '관리 시작일(담당팀)',
   clientName: '고객사',
   address: '주소',
   area: '면적',
@@ -2015,6 +2034,7 @@ const CONTRACT_FIELD_LABELS = {
   subcontractAmount: '도급금액',
   feeAmount: '수수료',
   contractDate: '계약일',
+  endDate: '계약 종료일',
   billingDay: '청구일',
   note: '비고',
 };
@@ -3428,6 +3448,8 @@ function normalizeSite(site) {
     surveyPhotos: normalizeSitePhotos(site.surveyPhotos),
     // 3단계 — 계약 체결과 함께 열린 업장 관리방
     contactPhone: toText(site.contactPhone),
+    // v2.16.2 — 현재 담당팀이 이 업장 관리를 시작한 날 (계약 시작일과 별개)
+    manageStartDate: toText(site.manageStartDate),
     room: normalizeRoom(site.room),
     // 4단계 — 인수인계 · 출입 보안정보 · 팀장 배정 요청
     handover: normalizeHandover(site.handover),
@@ -3614,11 +3636,16 @@ export function siteForCustomer(site) {
     room: normalizeRoom(site.room),
     quoteId: site.quoteId,
     contractId: site.contractId,
-    // 5단계 — 고객은 자기 업장의 방문 요일·시간만 봅니다(직원 위치·좌표·거리는 넘기지 않음).
+    // 5단계 — 고객은 자기 업장의 방문 요일·시간·휴무만 봅니다(직원 위치·좌표·거리는 넘기지 않음).
+    // v2.16.2 — 계약 기간(종료일) · 관리 시작일도 함께 넘깁니다.
+    contractEnd: normalizeContract(site.contract).endDate,
+    manageStartDate: toText(site.manageStartDate),
     schedule: {
       days: siteSchedule(site).days,
       startTime: siteSchedule(site).startTime,
       endTime: siteSchedule(site).endTime,
+      offDays: siteSchedule(site).offDays || [],
+      offDates: siteSchedule(site).offDates || [],
     },
     active: site.active,
     locked: site.locked,
@@ -3680,6 +3707,9 @@ export function siteForStaff(site) {
     frequency: site.frequency,
     intervalDays: site.intervalDays,
     startDate: site.startDate,
+    // v2.16.2 — 현재 담당팀이 관리를 시작한 날
+    manageStartDate: toText(site.manageStartDate),
+    contractEnd: normalizeContract(site.contract).endDate,
     active: site.active,
     manager: site.manager,
     managerRole: site.managerRole,
@@ -5247,6 +5277,8 @@ export class Store {
       frequency: String(input.frequency || '주 1회 (일정 협의)').trim(),
       intervalDays: Number(input.intervalDays) || 7,
       startDate: String(input.startDate || startDate),
+      // v2.16.2 — 현재 담당팀 관리 시작일 · 계약 종료일 · 휴무
+      manageStartDate: isoDateOf(input.manageStartDate) || String(input.startDate || startDate),
       manager: String(input.manager || '').trim(),
       managerRole: String(input.managerRole || '팀장').trim(),
       accessNote: String(input.accessNote || '').trim(),
@@ -5257,6 +5289,7 @@ export class Store {
       taxEmail: String(input.taxEmail || '').trim(),
       contract: normalizeContract(input.contract),
       ops: normalizeOps(input.ops),
+      schedule: normalizeScheduleConfig(input.schedule),
       bizLicense: input.bizLicense && typeof input.bizLicense === 'object' ? input.bizLicense : null,
       contractMemo: toText(input.contractMemo),
       checklist: (DEFAULT_CHECKLISTS[category] || DEFAULT_CHECKLISTS.office).slice(),
@@ -5340,6 +5373,17 @@ export class Store {
     }
     for (const key of ['name', 'clientName', 'address', 'area', 'frequency', 'contactName', 'contactPhone', 'bizNumber', 'ceoName', 'taxEmail', 'manager', 'managerRole', 'accessNote']) {
       if (patch[key] !== undefined) next[key] = String(patch[key]).trim();
+    }
+    if (patch.startDate !== undefined) next.startDate = isoDateOf(patch.startDate) || '';
+    if (patch.manageStartDate !== undefined) next.manageStartDate = isoDateOf(patch.manageStartDate) || '';
+    if (patch.endDate !== undefined) next.contract = normalizeContract({ ...next.contract, endDate: patch.endDate });
+    if (patch.schedule && typeof patch.schedule === 'object') {
+      next.schedule = normalizeScheduleConfig({
+        ...normalizeScheduleConfig(site.schedule),
+        ...patch.schedule,
+        updatedAt: new Date().toISOString(),
+        updatedBy: toText(patch.actor) || '대표',
+      });
     }
     if (patch.category && Object.prototype.hasOwnProperty.call(DEFAULT_CHECKLISTS, patch.category)) {
       next.category = patch.category;
@@ -6748,11 +6792,18 @@ export class Store {
     });
     const linked = new Set(site.staffContractIds || []);
     linked.add(contract.id);
-    await this.adapter.put('sites', { ...site, assignments, staffContractIds: [...linked] });
+    // v2.16.2 — 현재 담당팀의 관리 시작일. 담당이 바뀌면 새로 기록합니다.
+    const manageStartDate = todayISO();
+    const previousManager = toText(site.assignee && site.assignee.name) || toText(site.manager);
+    const managePatch =
+      !site.manageStartDate || previousManager !== contract.name ? { manageStartDate } : {};
+    await this.adapter.put('sites', { ...site, ...managePatch, assignments, staffContractIds: [...linked] });
     await this.recordHistory('sites', site.id, {
       actor: contract.name,
       action: '팀장 배정 수락',
-      note: `${contract.name} ${contract.roleTitle} · ${contract.no} 자동 생성 · 서명 대기`,
+      note: `${contract.name} ${contract.roleTitle} · ${contract.no} 자동 생성 · 서명 대기${
+        managePatch.manageStartDate ? ` · 관리 시작일 ${manageStartDate}` : ''
+      }`,
     });
     this._notify();
     return {
@@ -6948,6 +6999,8 @@ export class Store {
     const merged = normalizeScheduleConfig({
       ...stored,
       days: explicitDays ? source.days : stored.days,
+      offDays: source.offDays !== undefined ? source.offDays : stored.offDays,
+      offDates: source.offDates !== undefined ? source.offDates : stored.offDates,
       paused: explicitDays ? source.days.length === 0 : stored.paused,
       startTime: source.startTime !== undefined ? source.startTime : stored.startTime,
       endTime: source.endTime !== undefined ? source.endTime : stored.endTime,

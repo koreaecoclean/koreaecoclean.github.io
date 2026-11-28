@@ -932,6 +932,9 @@
 | `js/views/customer.js` | 로그인 화면의 ‘등록된 번호 · 미사용 코드 보기’, 코드 입력 화면의 ‘데모용 미사용 코드’ 삭제 · 팀장 미리보기는 `listSitesFor` 만(배정 없으면 ‘현장이 없습니다’) |
 | `js/views/leader.js` | 로그인 화면 ‘데모 계정 보기’ 삭제 · 수정 요청 보고는 배정 업장만 |
 | `js/views/quote-contract.js` | 도급계약서 별첨 이름은 계약서 `siteIds` 만 확인 |
+| `js/views/admin.js` | (추가 요청) 관리자 화면 **묶음 탭 6개**(전체·요약 / 현장·일정·보고 / 매출·청구·정산 / 직원·계약·평가 / 고객·컴플레인·특이사항 / 코드·용품·설정) + 대시보드 카드 → 묶음 이동 + 상단 **빠른 실행(＋ 업장 추가 · ＋ 팀장/직원 추가)** + 계약 기간 · 정기/특정 휴무 · 관리 시작일 입력 |
+| `js/views/customer.js` · `js/views/leader.js` | 고객 ③관리 — 계약 기간 · 휴무 / 담당팀 현장 정보 — 관리 시작일 · 업장 계약 기간 |
+| `js/store.js`(필드) | `site.startDate` · `site.contract.endDate` · `site.schedule.offDays` · `site.schedule.offDates` · `site.manageStartDate` — 일정 생성에서 휴무 제외, 배정 수락 시 관리 시작일 기록, 변경 이력에 라벨 추가 |
 | 서버(Supabase) | **변경 없음** — v2.16.0 RLS(`kec_can_see` · 마스킹 뷰)가 이미 고객 · 팀장 · 본부장의 지정 업장 밖 행을 0행으로 돌려줍니다. `tests/rls_scope_proof.py`(실제 JWT 32검사)로 재검증 |
 
 ### 7) 검증 (2026-11-29)

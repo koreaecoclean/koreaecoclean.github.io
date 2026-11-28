@@ -62,6 +62,8 @@ import {
 
 export function createAdminView(container) {  const state = {
     session: null,
+    /** v2.16.2 — 관리 화면 묶음 탭: summary · sites · money · staff · customers · tools */
+    adminGroup: 'summary',
     isCeo: false,
     loginError: '',
     busy: false,
@@ -274,9 +276,33 @@ export function createAdminView(container) {  const state = {
                 <input class="input" id="ns-contract-date" type="date">
               </div>
             </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="ns-start-date">업장 시작일(계약서)</label>
+                <input class="input" id="ns-start-date" type="date">
+              </div>
+              <div class="field">
+                <label for="ns-end-date">계약 종료일</label>
+                <input class="input" id="ns-end-date" type="date">
+              </div>
+            </div>
             <div class="field">
               <label for="ns-billing-day">청구일</label>
               <input class="input" id="ns-billing-day" type="text" maxlength="20" placeholder="예: 매월 10일">
+            </div>
+            <div class="field">
+              <label>정기 휴무 요일</label>
+              <div class="chips">
+                ${SCHEDULE_DAYS.filter((day) => day.key !== 'daily')
+                  .map((day) => `<label class="chip chip--check"><input type="checkbox" data-ns-off-day="${esc(day.key)}"> ${esc(day.label)}</label>`)
+                  .join('')}
+              </div>
+              <span class="field__hint">체크한 요일은 일정에서 빠집니다.</span>
+            </div>
+            <div class="field">
+              <label for="ns-off-dates">특정 휴무일</label>
+              <input class="input" id="ns-off-dates" type="text" maxlength="400" placeholder="예: 2026-12-25, 2027-01-01">
+              <span class="field__hint">쉼표로 구분해 적으면 그 날은 일정에서 빠집니다.</span>
             </div>
             <div class="field">
               <label for="ns-contract-note">비고</label>
@@ -549,6 +575,50 @@ export function createAdminView(container) {  const state = {
               <label for="sd-note-${id}">비고</label>
               <textarea class="textarea" id="sd-note-${id}" rows="2" maxlength="300"
                         data-contract-field="note">${esc(contract.note)}</textarea>
+            </div>
+
+            <p class="details-head">기간 · 휴무 (고객사 · 담당팀 화면에도 표시)</p>
+            <div class="field-row">
+              <div class="field">
+                <label for="sd-start-${id}">업장 시작일(계약서)</label>
+                <input class="input" id="sd-start-${id}" type="date" value="${esc(site.startDate || '')}"
+                       data-site-field="startDate">
+              </div>
+              <div class="field">
+                <label for="sd-end-${id}">계약 종료일</label>
+                <input class="input" id="sd-end-${id}" type="date" value="${esc(contract.endDate || '')}"
+                       data-contract-field="endDate">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="sd-manage-${id}">관리 시작일 (현재 담당팀)</label>
+                <input class="input" id="sd-manage-${id}" type="date" value="${esc(site.manageStartDate || '')}"
+                       data-site-field="manageStartDate">
+                <span class="field__hint">담당팀이 바뀌면 새 시작일로 고쳐 주세요. 변경 이력에 남습니다.</span>
+              </div>
+              <div class="field">
+                <label>담당 ${esc(site.managerRole || '팀장')}</label>
+                <input class="input" type="text" value="${esc(site.manager || '미지정')}" readonly aria-readonly="true">
+              </div>
+            </div>
+            <div class="field">
+              <label>정기 휴무 요일</label>
+              <div class="chips">
+                ${SCHEDULE_DAYS.filter((day) => day.key !== 'daily')
+                  .map((day) => `<label class="chip chip--check"><input type="checkbox" data-off-day="${esc(day.key)}"
+                    ${(siteSchedule(site).offDays || []).includes(day.key) ? 'checked' : ''}> ${esc(day.label)}</label>`)
+                  .join('')}
+              </div>
+              <span class="field__hint">체크한 요일에는 일정이 만들어지지 않습니다(보강 등 특정 날짜 일정은 그대로 등록 가능).</span>
+            </div>
+            <div class="field">
+              <label for="sd-offdates-${id}">특정 휴무일</label>
+              <input class="input" id="sd-offdates-${id}" type="text" maxlength="400"
+                     placeholder="예: 2026-12-25, 2027-01-01"
+                     value="${esc((siteSchedule(site).offDates || []).join(', '))}"
+                     data-off-dates>
+              <span class="field__hint">쉼표로 구분해 여러 날을 적을 수 있습니다. 그 날은 일정에서 빠집니다.</span>
             </div>
 
             <p class="details-head">직원용 현장 정보 (팀장 화면에 표시)</p>
@@ -3405,6 +3475,60 @@ export function createAdminView(container) {  const state = {
 
   /* ---------------- 대표 패널 접기 · 대시보드 이동 ---------------- */
 
+  /** 관리 화면 묶음 — 긴 세로 스크롤 대신 관련 패널만 모아 봅니다(v2.16.2). */
+  const ADMIN_GROUPS = [
+    { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
+    { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
+    { key: 'money', label: '매출 · 청구 · 정산', hint: '계약금 · 청구 · 도급', badge: 'unpaid' },
+    { key: 'staff', label: '직원 · 계약 · 평가', hint: '계약서 · 100점 평가 · 팀장 코드' },
+    { key: 'customers', label: '고객 · 컴플레인 · 특이사항', hint: '견적 · 계약 · 불편 사항', badge: 'customers' },
+    { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
+  ];
+
+  /** 대표가 어느 묶음을 보든 한 번에 추가하는 빠른 실행 (v2.16.2) */
+  function adminQuickActionsTemplate() {
+    return `
+      <div class="admin-quick" data-admin-quick>
+        <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
+        <span class="tiny muted">어느 묶음을 보고 있어도 여기서 바로 등록합니다.</span>
+      </div>`;
+  }
+
+  function adminGroupsTemplate({ active, counts = {} }) {
+    const current = ADMIN_GROUPS.some((group) => group.key === active) ? active : 'summary';
+    return `
+      <nav class="admin-groups" data-admin-groups role="tablist" aria-label="관리 화면 묶음">
+        ${ADMIN_GROUPS.map((group) => {
+          const count = group.badge ? Number(counts[group.badge] || 0) : 0;
+          return `
+          <button class="admin-group-tab" type="button" role="tab" id="admin-group-tab-${group.key}"
+                  data-admin-group-tab="${group.key}" aria-controls="admin-group-${group.key}"
+                  aria-selected="${group.key === current}" aria-pressed="${group.key === current}">
+            <span class="admin-group-tab__label">${esc(group.label)}${count ? `<span class="admin-group-tab__badge">${count}</span>` : ''}</span>
+            <small>${esc(group.hint)}</small>
+          </button>`;
+        }).join('')}
+      </nav>`;
+  }
+
+  function setAdminGroup(key, { scroll = false } = {}) {
+    const valid = ADMIN_GROUPS.some((group) => group.key === key) ? key : 'summary';
+    state.adminGroup = valid;
+    Array.from(container.querySelectorAll('[data-admin-group]')).forEach((node) => {
+      node.hidden = node.dataset.adminGroup !== valid;
+    });
+    Array.from(container.querySelectorAll('[data-admin-group-tab]')).forEach((button) => {
+      const on = button.dataset.adminGroupTab === valid;
+      button.setAttribute('aria-selected', String(on));
+      button.setAttribute('aria-pressed', String(on));
+    });
+    if (scroll) {
+      const bar = container.querySelector('[data-admin-groups]');
+      if (bar) bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
   const FOLDABLE_PANELS = [
     { key: 'approval', attr: 'data-approval-panel' },
     { key: 'issue', attr: 'data-issue-panel' },
@@ -3418,12 +3542,12 @@ export function createAdminView(container) {  const state = {
   ];
 
   const DASH_TARGETS = {
-    schedule: { attr: '[data-schedule-panel]', fold: 'schedule' },
-    approval: { attr: '[data-approval-panel]', fold: 'approval' },
-    issue: { attr: '[data-issue-panel]', fold: 'issue' },
-    complaint: { attr: '[data-complaint-panel]', fold: 'complaint' },
-    billing: { attr: '[data-billing-panel]', fold: 'billing' },
-    payout: { attr: '[data-payout-panel]', fold: 'payout' },
+    schedule: { attr: '[data-schedule-panel]', fold: 'schedule', group: 'sites' },
+    approval: { attr: '[data-approval-panel]', fold: 'approval', group: 'sites' },
+    issue: { attr: '[data-issue-panel]', fold: 'issue', group: 'customers' },
+    complaint: { attr: '[data-complaint-panel]', fold: 'complaint', group: 'customers' },
+    billing: { attr: '[data-billing-panel]', fold: 'billing', group: 'money' },
+    payout: { attr: '[data-payout-panel]', fold: 'payout', group: 'money' },
   };
 
   /** 같은 태그의 닫는 위치 — section-head 안쪽에 단추를 넣을 때 씁니다. */
@@ -3556,6 +3680,11 @@ export function createAdminView(container) {  const state = {
       </div>
       ${modeSwitchTemplate(getWorkMode())}
 
+      ${adminQuickActionsTemplate()}
+
+      ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal } })}
+
+      <div class="admin-group" id="admin-group-summary" data-admin-group="summary" ${state.adminGroup !== 'summary' ? 'hidden' : ''}>
       ${operationsDashboardTemplate({ schedule, pendingReports, returnedReports, issues, complaints, billing, payouts })}
 
       <section class="panel">
@@ -3567,45 +3696,31 @@ export function createAdminView(container) {  const state = {
         </div>
       </section>
 
+      <section class="panel">
+        <div class="section-head">
+          <h2>묶음으로 보기</h2>
+          <p>위 탭에서 골라 보세요</p>
+        </div>
+        <div class="steps">
+          ${ADMIN_GROUPS.filter((group) => group.key !== 'summary').map((group, index) => `
+            <div class="step">
+              <span class="step__num">${index + 1}</span>
+              <div><strong>${esc(group.label)}</strong><span>${esc(group.hint)}</span></div>
+            </div>`).join('')}
+        </div>
+        <p class="hint" style="margin-top:10px">
+          대시보드 카드를 눌러도 그 묶음이 바로 열립니다. 화면이 길어 스크롤이 부담될 때는 위 탭으로 묶음만 바꿔 보세요.
+        </p>
+      </section>
+
+      </div>
+
+      <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
-
-      ${issueSalesPanelTemplate({ issues })}
-
-      ${complaintPanelTemplate({ complaints, sites, leaders })}
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
 
       ${scheduleSettingsTemplate(sites, schedule)}
-
-      ${revenueSummaryTemplate(revenue, billing)}
-
-      ${billingPanelTemplate({ summary: billing, invoices, payouts, quotes, sites })}
-
-      ${payoutPanelTemplate({ payouts })}
-
-      ${surveyPanelTemplate({
-        sites,
-        checklist: quoteChecklist,
-        settings: quoteSettings,
-        quotes,
-        state,
-        values: surveyFormValues,
-        estimate: surveyPreview,
-      })}
-
-      ${quotePanelTemplate({ quotes, agreements, state })}
-
-      ${customerInvitePanelTemplate({ quotes })}
-
-      ${quoteSettingsPanelTemplate({ settings: quoteSettings, checklist: quoteChecklist, state })}
-
-      ${staffPanelTemplate({ staffContracts, staffChecks, sites, state })}
-
-      ${evaluationPanelTemplate({ staffContracts, sites, month: evalMonth, monthEvaluations, allEvaluations, metrics: evalMetrics })}
-
-      ${staffAccountPanelTemplate({ accounts, sites, state })}
-
-      ${supplyAdminPanel({ catalog: supplyCatalog, orders: supplyOrders, accounts, state })}
 
       <section>
         <div class="section-head">
@@ -3615,17 +3730,23 @@ export function createAdminView(container) {  const state = {
         ${newSitePanelTemplate(leaders)}
       </section>
 
-      <section>
-        <div class="section-head">
-          <h2>1회용 청소코드</h2>
-          <p>현장별 발급 · 사용 확인</p>
-        </div>
-        <div class="stack-10">
-          ${sites
-            .map((site) => siteCodeCardTemplate(site, codes.filter((code) => code.siteId === site.id), links[site.id] || null, leaders))
-            .join('')}
-        </div>
-      </section>
+      </div>
+
+      <div class="admin-group" id="admin-group-money" data-admin-group="money" ${state.adminGroup !== 'money' ? 'hidden' : ''}>
+      ${revenueSummaryTemplate(revenue, billing)}
+
+      ${billingPanelTemplate({ summary: billing, invoices, payouts, quotes, sites })}
+
+      ${payoutPanelTemplate({ payouts })}
+
+      </div>
+
+      <div class="admin-group" id="admin-group-staff" data-admin-group="staff" ${state.adminGroup !== 'staff' ? 'hidden' : ''}>
+      ${staffPanelTemplate({ staffContracts, staffChecks, sites, state })}
+
+      ${evaluationPanelTemplate({ staffContracts, sites, month: evalMonth, monthEvaluations, allEvaluations, metrics: evalMetrics })}
+
+      ${staffAccountPanelTemplate({ accounts, sites, state })}
 
       <section class="panel">
         <div class="section-head">
@@ -3637,6 +3758,27 @@ export function createAdminView(container) {  const state = {
         </div>
         <p class="hint">코드를 재발급하면 이전 코드는 즉시 사용할 수 없습니다. 팀장에게 새 코드를 전달해 주세요.</p>
       </section>
+
+      </div>
+
+      <div class="admin-group" id="admin-group-customers" data-admin-group="customers" ${state.adminGroup !== 'customers' ? 'hidden' : ''}>
+      ${customerInvitePanelTemplate({ quotes })}
+
+      ${quotePanelTemplate({ quotes, agreements, state })}
+
+      ${surveyPanelTemplate({
+        sites,
+        checklist: quoteChecklist,
+        settings: quoteSettings,
+        quotes,
+        state,
+        values: surveyFormValues,
+        estimate: surveyPreview,
+      })}
+
+      ${complaintPanelTemplate({ complaints, sites, leaders })}
+
+      ${issueSalesPanelTemplate({ issues })}
 
       <section class="panel">
         <div class="section-head">
@@ -3665,6 +3807,25 @@ export function createAdminView(container) {  const state = {
         </div>
       </section>
 
+      </div>
+
+      <div class="admin-group" id="admin-group-tools" data-admin-group="tools" ${state.adminGroup !== 'tools' ? 'hidden' : ''}>
+      <section>
+        <div class="section-head">
+          <h2>1회용 청소코드</h2>
+          <p>현장별 발급 · 사용 확인</p>
+        </div>
+        <div class="stack-10">
+          ${sites
+            .map((site) => siteCodeCardTemplate(site, codes.filter((code) => code.siteId === site.id), links[site.id] || null, leaders))
+            .join('')}
+        </div>
+      </section>
+
+      ${supplyAdminPanel({ catalog: supplyCatalog, orders: supplyOrders, accounts, state })}
+
+      ${quoteSettingsPanelTemplate({ settings: quoteSettings, checklist: quoteChecklist, state })}
+
       <details class="settings">
         <summary>데모 설정</summary>
         <div class="settings__body">
@@ -3678,6 +3839,9 @@ export function createAdminView(container) {  const state = {
           </div>
         </div>
       </details>
+
+      </div>
+
     `);
   }
 
@@ -3687,6 +3851,8 @@ export function createAdminView(container) {  const state = {
     const token = (renderToken += 1);
     mount();
     if (options && options.staffDetail !== undefined) state.staffDetail = options.staffDetail;
+    if (options && options.group) state.adminGroup = options.group;
+    if (!ADMIN_GROUPS.some((group) => group.key === state.adminGroup)) state.adminGroup = 'summary';
     const session = await getSession();
     if (token !== renderToken) return;
 
@@ -3956,11 +4122,20 @@ export function createAdminView(container) {  const state = {
         ceoName: $('#ns-ceo', container)?.value || '',
         taxEmail: $('#ns-tax', container)?.value || '',
         contactName: $('#ns-contact', container)?.value || '',
+        startDate: $('#ns-start-date', container)?.value || '',
+        manageStartDate: $('#ns-start-date', container)?.value || '',
+        schedule: {
+          offDays: Array.from(container.querySelectorAll('[data-ns-off-day]'))
+            .filter((input) => input.checked)
+            .map((input) => input.dataset.nsOffDay),
+          offDates: ($('#ns-off-dates', container)?.value || '').split(/[,\s]+/).filter(Boolean),
+        },
         contract: {
           contractAmount: $('#ns-contract-amount', container)?.value || 0,
           subcontractAmount: $('#ns-subcontract-amount', container)?.value || 0,
           feeAmount: $('#ns-fee-amount', container)?.value || 0,
           contractDate: $('#ns-contract-date', container)?.value || '',
+          endDate: $('#ns-end-date', container)?.value || '',
           billingDay: $('#ns-billing-day', container)?.value || '',
           note: $('#ns-contract-note', container)?.value || '',
         },
@@ -4233,11 +4408,25 @@ export function createAdminView(container) {  const state = {
     form.querySelectorAll('[data-ops-field]').forEach((input) => {
       ops[input.dataset.opsField] = input.value;
     });
+    const sitePatch = {};
+    form.querySelectorAll('[data-site-field]').forEach((input) => {
+      sitePatch[input.dataset.siteField] = input.value;
+    });
+    const offDays = Array.from(form.querySelectorAll('[data-off-day]'))
+      .filter((input) => input.checked)
+      .map((input) => input.dataset.offDay);
+    const offDatesText = $('[data-off-dates]', form)?.value || '';
+    const offDates = offDatesText
+      .split(/[,\s]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    sitePatch.schedule = { offDays, offDates };
     state.openDetails = siteId;
     try {
       const site = await store.updateSiteDetails(
         siteId,
         {
+          ...sitePatch,
           contract,
           ops,
           actor: state.session ? state.session.name : '',
@@ -4834,14 +5023,50 @@ export function createAdminView(container) {  const state = {
     }
 
     /* ---------------- 10단계 — 대시보드 이동 · 접기 · 컴플레인 · 100점 평가 ---------------- */
+    const quickAdd = event.target.closest('[data-quick-add]');
+    if (quickAdd) {
+      const kind = quickAdd.dataset.quickAdd;
+      if (kind === 'site') {
+        state.adminGroup = 'sites';
+        state.newSiteOpen = true;
+        await render();
+        const box = container.querySelector('details.new-site');
+        if (box) {
+          box.open = true;
+          box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+        const nameInput = $('#ns-name', container);
+        if (nameInput) nameInput.focus({ preventScroll: true });
+      } else if (kind === 'staff') {
+        state.adminGroup = 'staff';
+        state.staffAccount.open = true;
+        state.staffAccount.editId = '';
+        await render();
+        const box = container.querySelector('[data-staff-account-box]');
+        if (box) {
+          box.open = true;
+          box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+        const first = $('[data-staff-account-form] input', container);
+        if (first) first.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const groupTab = event.target.closest('[data-admin-group-tab]');
+    if (groupTab) {
+      setAdminGroup(groupTab.dataset.adminGroupTab, { scroll: true });
+      return;
+    }
+
     const dashGo = event.target.closest('[data-dash-go]');
     if (dashGo) {
       const target = DASH_TARGETS[dashGo.dataset.dashGo];
       if (target) {
-        if (state.folded[target.fold]) {
-          delete state.folded[target.fold];
-          await render();
-        }
+        const needsRender = !!state.folded[target.fold];
+        if (needsRender) delete state.folded[target.fold];
+        setAdminGroup(target.group || 'summary');
+        if (needsRender) await render();
         const panel = $(target.attr, container);
         if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }

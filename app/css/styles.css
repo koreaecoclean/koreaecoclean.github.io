@@ -4224,3 +4224,93 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
 .eval-history li { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
 .eval-history li strong { font-size: 11px; color: var(--body); font-variant-numeric: tabular-nums; }
 .eval-history li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 28. 관리자 화면 묶음 탭 (v2.16.2) ---------- */
+.admin-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+.admin-group-tab {
+  flex: 1 1 calc(33.333% - 6px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.25;
+}
+.admin-group-tab__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  color: var(--ink);
+}
+.admin-group-tab small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.admin-group-tab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger, #c0392b);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+.admin-group-tab[aria-selected="true"] {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--brand-600), var(--brand-800));
+  box-shadow: var(--shadow-sm);
+}
+.admin-group-tab[aria-selected="true"] .admin-group-tab__label,
+.admin-group-tab[aria-selected="true"] small { color: #fff; }
+.admin-group-tab[aria-selected="true"] .admin-group-tab__badge { background: #fff; color: var(--brand-800); }
+.admin-group-tab:active { transform: scale(.98); }
+.admin-group[hidden] { display: none !important; }
+.admin-group > *:first-child { margin-top: 0; }
+
+/* ---------- 29. 관리자 빠른 실행 (v2.16.2) ---------- */
+.admin-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.admin-quick .btn { flex: 0 0 auto; }
+.admin-quick .tiny { flex: 1 1 100%; }
+.chip--check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.chip--check input { margin: 0; accent-color: var(--brand-700); }
+.admin-group > section:first-child,
+.admin-group > details:first-child { margin-top: 0; }

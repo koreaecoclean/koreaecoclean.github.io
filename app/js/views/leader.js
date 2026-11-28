@@ -1708,6 +1708,10 @@ export function createLeaderView(container) {
           이 현장에서 바로 확인하는 정보입니다. ${withProcess ? '청소 공정·출입·쓰레기·주차를 확인하세요.' : '출입·쓰레기·주차를 확인하세요.'}
         </p>
         <dl class="kv kv--left ops-list">
+          <dt>관리 시작일</dt>
+          <dd data-manage-start="${esc(site.id)}">${site.manageStartDate ? esc(fmtDateLong(site.manageStartDate)) : '<span class="ops-empty">미등록 · 관리자에게 확인</span>'}</dd>
+          <dt>업장 계약 기간</dt>
+          <dd data-site-period="${esc(site.id)}">${esc(site.startDate || '미등록')}${site.contractEnd ? ` ~ ${esc(site.contractEnd)}` : ''}</dd>
           ${withProcess ? `<dt>청소 공정</dt>
           <dd data-ops-field="process">${value(ops.process)}</dd>` : ''}
           <dt>출입방법</dt>

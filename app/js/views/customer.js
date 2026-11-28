@@ -971,6 +971,28 @@ export function createCustomerView(container) {
       </section>`;
   }
 
+  /** v2.16.2 — 업장 시작일(계약서) ~ 계약 종료일 */
+  function periodText(site) {
+    const start = site.startDate ? fmtDateLong(site.startDate) : '';
+    const end = site.contractEnd ? fmtDateLong(site.contractEnd) : '';
+    if (start && end) return `${start} ~ ${end}`;
+    if (start) return `${start} ~ (종료일 미정)`;
+    if (end) return `(시작일 미정) ~ ${end}`;
+    return '-';
+  }
+
+  /** v2.16.2 — 정기 휴무 요일 · 특정 휴무일 */
+  function offText(site) {
+    const schedule = site.schedule || {};
+    const dayLabels = { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' };
+    const days = (schedule.offDays || []).map((key) => dayLabels[key] || key).filter(Boolean);
+    const dates = (schedule.offDates || []).slice(0, 4).map((date) => fmtDateLong(date));
+    const parts = [];
+    if (days.length) parts.push(`매주 ${days.join('·')}요일`);
+    if (dates.length) parts.push(`${dates.join(', ')}${(schedule.offDates || []).length > 4 ? ' 외' : ''}`);
+    return parts.length ? parts.join(' · ') : '없음';
+  }
+
   function manageTabTemplate(site, stats, viewer, schedule, invoices, complaints = []) {    const last = stats.last;
     const reports = filterReports(stats.reports);
     const nextLabel = stats.nextDate ? `${fmtDateLong(stats.nextDate)} 예정` : '일정 확인 필요';
@@ -989,6 +1011,8 @@ export function createCustomerView(container) {
         <dl class="kv kv--left">
           <dt>${viewer.preview ? '보는 사람' : '입장 계정'}</dt><dd>${esc(viewer.name)} ${esc(viewer.title || '')} · ${esc(viewer.phone || '')}${viewer.preview ? ' (미리보기)' : ''}</dd>
           <dt>업장 관리방</dt><dd>${esc(roomLabel)}${room.createdAt ? ` · ${esc(fmtDateLong(String(room.createdAt).slice(0, 10)))} 연결` : ''}</dd>
+          <dt>계약 기간</dt><dd>${esc(periodText(site))}</dd>
+          <dt>휴무</dt><dd>${esc(offText(site))}</dd>
           <dt>청소 조건</dt><dd>${esc(site.area || '-')} · ${esc(site.frequency || '-')}</dd>
           <dt>다음 방문</dt><dd>${esc(nextLabel)}</dd>
           <dt>출입 안내</dt><dd>${esc(site.accessNote || '-')}</dd>
