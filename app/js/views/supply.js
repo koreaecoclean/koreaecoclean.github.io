@@ -314,7 +314,7 @@ export function supplyAdminPanel({ catalog = [], orders = [], accounts = [], sta
 
             <div class="field">
               <label for="sup-note">비고 (선택)</label>
-              <input class="input" id="sup-note" type="text" maxlength="60" placeholder="예: 하늘치과 현장 봉투 소진" value="${esc(form.note || '')}">
+              <input class="input" id="sup-note" type="text" maxlength="60" placeholder="예: 담당 현장 봉투 소진" value="${esc(form.note || '')}">
             </div>
             <button class="btn btn--primary btn--block" type="submit">영수증 발행</button>
             <p class="hint">발행하면 직원의 ‘내 영수증’에 바로 표시되고, 직원이 인쇄 / PDF로 저장할 수 있습니다.</p>
@@ -430,7 +430,7 @@ export function supplyStaffPanel({ catalog = [], orders = [], session = null, st
             ${totalBlock('예상 합계', quantitiesTotal(catalog, form.quantities || {}))}
             <div class="field">
               <label for="sup-req-note">메모 (선택)</label>
-              <input class="input" id="sup-req-note" type="text" maxlength="60" placeholder="예: 하늘치과 현장 봉투 소진">
+              <input class="input" id="sup-req-note" type="text" maxlength="60" placeholder="예: 담당 현장 봉투 소진">
             </div>
             <button class="btn btn--primary btn--block" type="submit">구입 신청</button>
           </form>

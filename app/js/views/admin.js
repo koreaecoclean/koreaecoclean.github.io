@@ -226,7 +226,7 @@ export function createAdminView(container) {  const state = {
           <form class="form" id="new-site-form" novalidate>
             <div class="field">
               <label for="ns-name">현장명 · 상호 <span class="req">*</span></label>
-              <input class="input" id="ns-name" type="text" placeholder="예: (주) 라이트하우스코스메틱" maxlength="60">
+              <input class="input" id="ns-name" type="text" placeholder="예: 한빛테크 목동사옥" maxlength="60">
             </div>
             <div class="field">
               <label for="ns-category">업종</label>
@@ -234,7 +234,7 @@ export function createAdminView(container) {  const state = {
             </div>
             <div class="field">
               <label for="ns-address">주소</label>
-              <input class="input" id="ns-address" type="text" placeholder="서울특별시 마포구 양화로 108, 7층" maxlength="120">
+              <input class="input" id="ns-address" type="text" placeholder="예: 서울시 양천구 목동서로 100, 6층" maxlength="120">
             </div>
             <div class="field-row">
               <div class="field">
@@ -243,16 +243,16 @@ export function createAdminView(container) {  const state = {
               </div>
               <div class="field">
                 <label for="ns-ceo">대표자</label>
-                <input class="input" id="ns-ceo" type="text" placeholder="예: 신성민, 윤한수" maxlength="40">
+                <input class="input" id="ns-ceo" type="text" placeholder="예: 홍길동" maxlength="40">
               </div>
             </div>
             <div class="field">
               <label for="ns-tax">세금계산서 이메일</label>
-              <input class="input" id="ns-tax" type="email" inputmode="email" placeholder="예: skltm0518@gmail.com" maxlength="60">
+              <input class="input" id="ns-tax" type="email" inputmode="email" placeholder="예: name@company.com" maxlength="60">
             </div>
             <div class="field">
               <label for="ns-contact">담당자명</label>
-              <input class="input" id="ns-contact" type="text" placeholder="예: 신성민 대표" maxlength="40">
+              <input class="input" id="ns-contact" type="text" placeholder="예: 홍길동 대표" maxlength="40">
             </div>
 
             <p class="details-head">계약 정보 (관리자 전용 · 선택)</p>
