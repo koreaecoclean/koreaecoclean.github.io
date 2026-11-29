@@ -4627,6 +4627,10 @@ export class Store {
   async _migrate() {
     // 고객 · 관리팀장 기기에는 예시 업체 · 다른 직원 자료를 다시 넣지 않습니다 (v2.16.2).
     if (!this._seedAllowed()) return;
+    // v2.17.1 — 서버에 연결된 기기(로그인 세션 있음)는 **서버가 기준**입니다.
+    //  여기서 시드(예시 업장 · 계정 · 코드)를 다시 채우면 대표가 지운 업장이 되살아나고
+    //  그 값이 서버로 다시 올라갑니다. 그래서 서버에 붙은 기기에서는 시드 보충을 하지 않습니다.
+    if (this.remote && this.remote.authorized) return;
     const reports = await this.adapter.getAll('reports');
     for (const report of reports) {
       if (Array.isArray(report.photos)) {
