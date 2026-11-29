@@ -15,7 +15,6 @@ import { DRIVE_APPS_SCRIPT_CODE } from './drive-code.js';
 
 export const DRIVE_FOLDER_ROOT = '코리아에코크린 현장사진';
 export const DRIVE_TARGET_ACCOUNT = 'chaejb86@gmail.com';
-export const DRIVE_SETTINGS_KEY = 'driveBackupSettings';
 export const DRIVE_LOCAL_KEY = 'kec.driveBackup';
 export const DRIVE_CODE_VERSION = 'v2.16.5';
 export const DRIVE_SERVICE = 'korea-ecoclean-drive-backup';
