@@ -216,6 +216,7 @@ export function createAdminView(container) {  const state = {
           <strong>부관리자(본부장)</strong>은 팀장 고유코드까지 함께 입력해 입장합니다.
           부관리자 화면에는 <strong>본인 담당 현장의 제한 정보만</strong> 나오고,
           금액 · 직원 평가 · 다른 팀장의 관리 · 고객 계약서 · 견적서는 표시되지 않습니다.
+          비밀번호가 기억나지 않으면 대표가 <strong>직원 계정 → 수정</strong>에서 새 비밀번호를 정해 줄 수 있습니다.
         </p>
         <form class="form" id="admin-login" style="margin-top:14px" novalidate>
           <div class="field">
@@ -3636,12 +3637,20 @@ export function createAdminView(container) {  const state = {
     };
   }
 
+  /**
+   * 직원에게 보낼 로그인 안내 문구.
+   * v2.17.2 — 서버가 평문 비밀번호를 지우므로 이 기기에 값이 없을 수 있습니다.
+   *  그때 `undefined` 를 그대로 보내면 직원이 그 값으로 로그인을 시도해 실패합니다.
+   */
   function staffLoginGuide(account) {
+    const password = String(account.password || '').trim();
     return [
       `[코리아 에코크린] ${account.name} ${account.title || '직원'} 계정 안내`,
-      '코리아 에코크린 앱 → [담당팀] 탭에서 아래 값으로 입장합니다.',
+      '코리아 에코크린 앱 → [관리자] 탭(부관리자·본부장) 또는 [담당팀] 탭에서 아래 값으로 입장합니다.',
       `전화번호: ${account.phonePretty || account.phone}`,
-      `비밀번호: ${account.password}`,
+      password
+        ? `비밀번호: ${password}`
+        : '비밀번호: (이 기기에 저장되어 있지 않습니다. 대표가 [직원 계정 → 수정]에서 새 비밀번호를 정한 직후 [로그인 안내 복사]로 다시 받아 전달해 주세요.)',
       `팀장 고유코드: ${account.leaderCode}`,
       '문의: 0507-1317-8369',
     ].join('\n');
@@ -5803,7 +5812,12 @@ export function createAdminView(container) {  const state = {
       const input = $('#sa-password', container);
       const password = `clean${String(1000 + Math.floor(Math.random() * 9000))}`;
       if (input) input.value = password;
-      toast(`임시 비밀번호 ${password} — 직원에게 전달하고 바꿀 수 있습니다.`, { duration: 7000 });
+      // v2.17.2 — 저장하면 이 값을 다시 볼 수 없으므로, 바로 복사할 수 있게 둡니다.
+      toast(`임시 비밀번호 ${password} — 저장을 누르면 바로 적용됩니다. 지금 복사해 두세요.`, {
+        duration: 12000,
+        actionLabel: '비밀번호 복사',
+        onAction: () => copyText(password),
+      });
       return;
     }
 

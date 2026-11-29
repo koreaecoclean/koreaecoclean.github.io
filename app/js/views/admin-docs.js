@@ -1464,6 +1464,7 @@ export function staffAccountPanelTemplate({ accounts, sites, state, canRemove = 
               <label for="sa-password">비밀번호 <span class="req">*</span></label>
               <input class="input" id="sa-password" type="text" maxlength="30" value="" placeholder="${editing ? '비우면 기존 비밀번호 유지' : '4자 이상'}">
               <div class="inline-actions"><button class="link-btn link-btn--dark" type="button" data-gen-password>임시 비밀번호 만들기</button></div>
+              <span class="field__hint">저장하면 비밀번호는 서버에 암호로만 남아 다시 볼 수 없습니다. 저장 직후 뜨는 [로그인 안내 복사]로 직원에게 전달하세요.</span>
             </div>
             <div class="field">
               <label for="sa-code">팀장 고유코드 <span class="req">*</span></label>
