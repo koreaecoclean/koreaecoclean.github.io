@@ -519,7 +519,7 @@ function staffCardTemplate(contract, sites, checks = []) {
     <article class="staff-card" data-staff-card="${esc(contract.id)}">
       <header class="staff-card__head">
         <div>
-          <strong>${esc(contract.name)} ${esc(contract.roleTitle || '')}</strong>
+          <strong>${esc(contract.name)} ${esc(contract.roleTitle || '')}${contract.accountRemovedAt ? ' <span class="tag">계정 제거됨</span>' : ''}</strong>
           <span>${esc(meta.short)} · ${esc(contract.no)} · ${esc(siteNames.join(', ') || '현장 미배정')}</span>
         </div>
         <span class="badge ${status.badge}">${esc(status.label)}</span>

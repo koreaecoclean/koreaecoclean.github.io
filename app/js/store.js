@@ -3344,6 +3344,8 @@ export function normalizeStaffContract(input) {
     // 별첨본 확인 질문("을"은 내용을 확인하였습니까?) — 'yes' / 'no' / 빈 값.
     annexAck: source.annexAck === 'yes' || source.annexAck === 'no' ? source.annexAck : '',
     annexAckedAt: toText(source.annexAckedAt),
+    // v2.16.4 — 직원 계정이 제거된 계약서 표시(계약 문서 자체는 보존).
+    accountRemovedAt: toText(source.accountRemovedAt),
     status: AGREEMENT_STATUS[source.status] ? source.status : 'draft',
     inviteCode: toText(source.inviteCode),
     inviteIssuedAt: toText(source.inviteIssuedAt),
@@ -5533,7 +5535,15 @@ export class Store {
       await this.adapter.remove('grants', grant.id);
     }
 
-    // 3) 계정 행 삭제 — 서버에서도 DELETE(대표만), Auth 멤버는 트리거가 비활성 처리
+    // 3) 계약서는 기록으로 남기되 '계정 제거됨' 으로 표시합니다.
+    for (const row of (await this.adapter.getAll('staffContracts')).filter((item) => item.accountId === accountId)) {
+      await this.adapter.put(
+        'staffContracts',
+        normalizeStaffContract({ ...row, accountRemovedAt: now, updatedAt: now }),
+      );
+    }
+
+    // 4) 계정 행 삭제 — 서버에서도 DELETE(대표만), Auth 멤버는 트리거가 비활성 처리
     await this.adapter.remove('accounts', accountId);
 
     this._notify();
