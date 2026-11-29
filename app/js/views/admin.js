@@ -4329,10 +4329,14 @@ export function createAdminView(container) {  const state = {
     const picker = state.adminRemovePicker || '';
     return `
       <div class="admin-quick" data-admin-quick>
-        <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
-        ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="site">− 업장 제거</button>` : ''}
-        <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
-        ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="staff">− 팀장 · 직원 제거</button>` : ''}
+        <span class="admin-quick__pair">
+          <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
+          ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="site">− 업장 제거</button>` : ''}
+        </span>
+        <span class="admin-quick__pair">
+          <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
+          ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="staff">− 팀장 · 직원 제거</button>` : ''}
+        </span>
         ${
           isCeoNow()
             ? `<button class="btn btn--ghost btn--sm drive-quick" type="button" data-drive-quick>

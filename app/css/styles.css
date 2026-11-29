@@ -4392,6 +4392,8 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
   margin-bottom: 10px;
 }
 .admin-quick .btn { flex: 0 0 auto; }
+.admin-quick__pair { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.admin-quick__pair .btn { flex: 0 0 auto; }
 .admin-quick .tiny { flex: 1 1 100%; }
 .chip--check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .chip--check input { margin: 0; accent-color: var(--brand-700); }
