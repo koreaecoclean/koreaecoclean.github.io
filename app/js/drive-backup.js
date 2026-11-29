@@ -33,6 +33,12 @@ export const MANUAL_MAX_MB = Math.round(MANUAL_MAX_BYTES / (1024 * 1024));
 /** 수동 업로드의 '직접 폴더명 입력' 선택 값. */
 export const MANUAL_FOLDER_OPTION = '__custom__';
 
+/**
+ * 업장을 고르지 않았거나 폴더명을 비워 두었을 때 저장될 폴더 이름 (v2.16.7).
+ * 업장·폴더명을 몰라도 사진만 고르면 바로 올릴 수 있게, 빈 이름은 모두 이 폴더로 모읍니다.
+ */
+export const MANUAL_FALLBACK_FOLDER = '기타 업장';
+
 /** 사진으로 인정하는 확장자 — 휴대폰·카메라 원본(HEIC · RAW 포함). */
 export const MANUAL_IMAGE_EXTENSIONS = [
   'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif', 'bmp', 'tif', 'tiff',
@@ -669,7 +675,7 @@ export function mimeTypeForFile(type = '', name = '') {
 }
 
 /** 업장 폴더 이름 정리 — 드라이브에 쓸 수 없는 문자만 걷어냅니다(한글 유지). */
-export function sanitizeFolderName(value = '', fallback = '기타 업장') {
+export function sanitizeFolderName(value = '', fallback = MANUAL_FALLBACK_FOLDER) {
   const text = String(value || '')
     .normalize('NFKC')
     .replace(/[\\/:*?"<>|]+/g, '-')
@@ -751,12 +757,17 @@ export function manualBatchSummary(rows = []) {
   };
 }
 
-/** 업장 선택 → 드라이브 폴더 이름. 직접 입력이면 그 이름을 정리해 씁니다. */
+/**
+ * 업장 선택 → 드라이브 폴더 이름.
+ *  · 등록 업장 → `업장명 (코드)`
+ *  · 직접 폴더명 입력 → 정리한 이름 (비워 두면 `기타 업장`)
+ *  · 업장을 고르지 않음 → `기타 업장` (v2.16.7 — 폴더명 없이도 바로 업로드)
+ */
 export function manualSiteFolder({ siteId = '', folderName = '', sites = [] } = {}) {
   if (siteId === MANUAL_FOLDER_OPTION) return sanitizeFolderName(folderName);
   const site = (Array.isArray(sites) ? sites : []).find((row) => row && row.id === siteId);
   if (site) return siteFolderName(site);
-  return '';
+  return MANUAL_FALLBACK_FOLDER;
 }
 
 /** File → base64 (접두사 없음). */

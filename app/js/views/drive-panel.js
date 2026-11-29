@@ -1,9 +1,9 @@
 /**
- * views/drive-panel.js — 구글 드라이브 업로드 화면 조각 (v2.16.6 · 최고관리자 전용)
+ * views/drive-panel.js — 구글 드라이브 업로드 화면 조각 (v2.16.7 · 최고관리자 전용)
  *
  *  admin.js 가 상태(state.drive)를 들고 있고, 이 파일은 HTML 만 만듭니다.
  *  · driveUploadPanelTemplate — 현장·일정·보고 맨 위의 [📤 오늘자 사진 구글 드라이브 업로드]
- *    (+ 그 아래 [📁 수동 대용량 사진 선택 업로드], v2.16.6)
+ *    (+ 그 아래 [📁 수동 대용량 사진 선택 업로드], v2.16.6 · v2.16.7 업장 없이 바로 업로드)
  *  · manualUploadPanelTemplate — 수동 업로드 영역 (업장·직접 폴더명·날짜·파일 여러 장)
  *  · driveSettingsPanelTemplate — 코드·용품·설정 안의 Apps Script URL · 3단계 안내 · Code.gs 복사
  */
@@ -14,6 +14,7 @@ import {
   DRIVE_PHOTO_GROUPS,
   DRIVE_SETUP_STEPS,
   DRIVE_TARGET_ACCOUNT,
+  MANUAL_FALLBACK_FOLDER,
   MANUAL_FOLDER_OPTION,
   MANUAL_MAX_MB,
   appsScriptCode,
@@ -72,9 +73,10 @@ export function manualSummaryText(rows = []) {
   return text;
 }
 
-/** 저장될 위치 미리보기 — `코리아에코크린 현장사진 / 2026-11-29 / 업장명 (EC-1042)`. */
+/** 저장될 위치 미리보기 — `코리아에코크린 현장사진 / 2026-11-29 / 업장명 (EC-1042)`.
+ *  업장·폴더명이 비어 있으면 `기타 업장` 으로 보여 줍니다 (v2.16.7). */
 export function manualTargetText({ date = '', folder = '' } = {}) {
-  const site = String(folder || '').trim() || '업장을 고르세요';
+  const site = String(folder || '').trim() || MANUAL_FALLBACK_FOLDER;
   return `${DRIVE_FOLDER_ROOT} / ${date || ''} / ${site}`;
 }
 
@@ -93,10 +95,10 @@ export function manualUploadPanelTemplate({ sites = [], date = '', settings = nu
   const summary = manualBatchSummary(rows);
   const uploading = !!m.uploading;
   const result = m.result || null;
-  const siteChosen = !!siteId && (!custom || !!String(m.folder || '').trim());
-  const canStart = siteChosen && summary.ready > 0 && !uploading;
+  // v2.16.7 — 업장·폴더명 없이도 사진만 고르면 바로 업로드할 수 있습니다.
+  const canStart = summary.ready > 0 && !uploading;
   const siteLabel = custom
-    ? String(m.folder || '').trim() || '직접 입력한 폴더명'
+    ? String(m.folder || '').trim()
     : (sites.find((site) => site.id === siteId) ? `${sites.find((site) => site.id === siteId).name} (${sites.find((site) => site.id === siteId).code})` : '');
   const progressText = result
     ? `수동 업로드 완료 (${Number(m.done || 0)}/${Number(m.total || 0)}장${m.bytesDone ? ` · ${formatBytes(m.bytesDone)}` : ''})`
@@ -113,14 +115,15 @@ export function manualUploadPanelTemplate({ sites = [], date = '', settings = nu
       </div>
       <p class="tiny muted">
         휴대폰·카메라에서 고른 사진을 <strong>리사이즈·압축 없이 원본 그대로</strong> 올립니다.
-        오늘자 업로드와 달리 <strong>업장과 날짜, 파일을 직접</strong> 고르며, 여러 장을 한꺼번에 올릴 수 있습니다.
+        오늘자 업로드와 달리 <strong>날짜와 파일을 직접</strong> 고르며, 여러 장을 한꺼번에 올릴 수 있습니다.
+        <strong>업장은 고르지 않아도 됩니다</strong> — 비워 두면 <strong>${esc(MANUAL_FALLBACK_FOLDER)}</strong> 폴더로 저장됩니다.
         한 장 ${MANUAL_MAX_MB}MB 를 넘는 파일은 줄이지 않고 <strong>올리지 않은 채 이유를 알려</strong> 줍니다.
       </p>
 
       <div class="drive-controls drive-controls--manual">
         <label class="drive-field" for="drive-manual-site">업장
           <select class="input input--sm" id="drive-manual-site" data-manual-site>
-            <option value="" ${siteId ? '' : 'selected'} disabled>업장을 고르세요</option>
+            <option value="" ${siteId ? '' : 'selected'}>폴더 지정 안 함 (${esc(MANUAL_FALLBACK_FOLDER)})</option>
             ${(Array.isArray(sites) ? sites : [])
               .map((site) => `<option value="${esc(site.id)}" ${site.id === siteId ? 'selected' : ''}>${esc(site.name)} (${esc(site.code)})</option>`)
               .join('')}
@@ -129,7 +132,7 @@ export function manualUploadPanelTemplate({ sites = [], date = '', settings = nu
         </label>
         <label class="drive-field drive-field--folder" for="drive-manual-folder" data-manual-folder-row ${custom ? '' : 'hidden'}>폴더명
           <input class="input input--sm" id="drive-manual-folder" data-manual-folder value="${esc(m.folder || '')}"
-                 placeholder="예: 신규 현장 (미등록)" maxlength="80" autocomplete="off">
+                 placeholder="비워 두면 ${esc(MANUAL_FALLBACK_FOLDER)}" maxlength="80" autocomplete="off">
         </label>
         <label class="drive-date" for="drive-manual-date">날짜
           <input class="input input--sm" id="drive-manual-date" type="date" data-manual-date value="${esc(m.date || date)}" aria-label="수동 업로드 날짜">

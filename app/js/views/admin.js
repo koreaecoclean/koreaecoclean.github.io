@@ -1502,7 +1502,8 @@ export function createAdminView(container) {  const state = {
     }
   }
 
-  /* ---------------- v2.16.6 — 수동 대용량 사진 선택 업로드 (대표 전용) ---------------- */
+  /* ---------------- v2.16.6 — 수동 대용량 사진 선택 업로드 (대표 전용)
+     v2.16.7 — 업장·폴더명 없이도 사진만 고르면 바로 업로드 (빈 이름은 `기타 업장`) ---------------- */
 
   function manualFolderNow() {
     return manualSiteFolder({
@@ -1533,8 +1534,8 @@ export function createAdminView(container) {  const state = {
     if (clear) clear.disabled = !summary.total;
     const button = container.querySelector('[data-manual-upload]');
     if (button) {
-      const siteChosen = !!manual.siteId && (manual.siteId !== MANUAL_FOLDER_OPTION || !!String(manual.folder || '').trim());
-      button.disabled = !!manual.uploading || !siteChosen || summary.ready === 0;
+      // v2.16.7 — 사진만 한 장이라도 고르면 업장·폴더명 없이도 바로 올릴 수 있습니다.
+      button.disabled = !!manual.uploading || summary.ready === 0;
       if (!manual.uploading) button.textContent = `📁 수동 업로드 시작${summary.ready ? ` (${summary.ready}장)` : ''}`;
     }
   }
@@ -1569,11 +1570,6 @@ export function createAdminView(container) {  const state = {
     }
     manual.rows = manualFilePlan(manual.files);
     const summary = manualBatchSummary(manual.rows);
-    const custom = manual.siteId === MANUAL_FOLDER_OPTION;
-    if (!manual.siteId || (custom && !String(manual.folder || '').trim())) {
-      toast('업장을 고르거나 폴더명을 입력해 주세요.', { tone: 'error' });
-      return;
-    }
     if (!summary.ready) {
       toast(`올릴 사진을 먼저 골라 주세요. (한 장 ${MANUAL_MAX_MB}MB 까지)`, { tone: 'error' });
       return;
@@ -1602,11 +1598,8 @@ export function createAdminView(container) {  const state = {
       toast(error.message || '수동 업로드 권한을 확인하지 못했습니다.', { tone: 'error' });
       return;
     }
+    // 업장을 고르지 않았거나 폴더명이 비어 있으면 `기타 업장` 폴더로 갑니다 (v2.16.7).
     const folder = manualSiteFolder({ siteId: manual.siteId, folderName: manual.folder, sites });
-    if (!folder) {
-      toast('저장할 폴더 이름을 확인해 주세요.', { tone: 'error' });
-      return;
-    }
     const date = normalizeDate(manual.date || todayKST());
     manual.date = date;
     const overwrite = !!manual.overwrite;
