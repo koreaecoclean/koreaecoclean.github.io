@@ -1130,9 +1130,11 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteSite(siteId, { actor: state.session });
       await render();
-      toast(`${result.site.name} 업장을 제거했습니다. (보고 ${result.reports}건 · 코드 ${result.codes}개 정리)`, {
-        duration: 8000,
-      });
+      toast(
+        `${result.site.name} 업장을 제거했습니다. 서버에 바로 저장되었습니다 — 저장 버튼을 따로 누를 필요 없습니다. ` +
+          `(보고 ${result.reports}건 · 코드 ${result.codes}개 정리)`,
+        { duration: 8000 },
+      );
     } catch (error) {
       toast(error.message || '업장을 제거하지 못했습니다.', { tone: 'error' });
     } finally {
@@ -1172,9 +1174,11 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteAccount(accountId, { actor: state.session });
       await render();
-      toast(`${result.account.name} ${result.account.title} 계정을 제거했습니다. 담당 ${result.sites}곳은 미배정이 되었습니다.`, {
-        duration: 8000,
-      });
+      toast(
+        `${result.account.name} ${result.account.title} 계정을 제거했습니다. 서버에 바로 저장되었습니다 — 저장 버튼을 따로 누를 필요 없습니다. ` +
+          `담당 ${result.sites}곳은 미배정이 되었습니다.`,
+        { duration: 8000 },
+      );
     } catch (error) {
       toast(error.message || '팀장을 제거하지 못했습니다.', { tone: 'error' });
     } finally {

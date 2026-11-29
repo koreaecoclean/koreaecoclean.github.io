@@ -1103,6 +1103,9 @@ export function createLeaderView(container) {
    */
   function staffPayTemplate(site, session) {
     if (!session || session.role !== 'leader') return '';
+    // v2.17.1 — 부관리자(본부장)에게는 도급가 · 정산 금액을 보여 주지 않습니다.
+    if (session.account && session.account.canManageStaff) return '';
+    if (/본부장/.test(session.title || '')) return '';
     const pay = site.staffPay || {};
     const amount = Number(pay.amount) || 0;
     // 1,430,000 처럼 천단위로 보여 줍니다(기기 로케일 데이터에 기대지 않습니다).

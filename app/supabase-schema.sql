@@ -375,6 +375,9 @@ set search_path = public, extensions, pg_temp as $fn$
 declare
   v_role text := public.kec_role();
   d jsonb;
+  v_key text;
+  v_list jsonb;
+  v_newhist jsonb;
 begin
   -- 역할이 없는 실행(운영 · 서버 함수)은 그대로 둡니다. RLS 가 이미 앱 사용자만 통과시킵니다.
   if new.collection <> 'sites' or v_role in ('admin', '') then return new; end if;
@@ -395,6 +398,58 @@ begin
   if old.data ? 'payouts'  then d := jsonb_set(d, '{payouts}',  old.data->'payouts',  true); else d := d - 'payouts';  end if;
   if old.data ? 'contract' then d := jsonb_set(d, '{contract}', old.data->'contract', true); else d := d - 'contract'; end if;
 
+  -- v2.17.1 — 고객사 개인정보(담당자 · 대표자 · 사업자번호 · 세금계산서 메일 · 방문 설문)도 대표만 고칩니다.
+  foreach v_key in array array['clientName','contactName','contactPhone','bizNumber','ceoName','taxEmail','survey'] loop
+    if old.data ? v_key then d := jsonb_set(d, array[v_key], old.data->v_key, true); else d := d - v_key; end if;
+  end loop;
+
+  -- 이력(history)은 마스킹되어 내려가므로, 기기에서 새로 남긴 줄만 앞에 붙이고 나머지는 원본을 지킵니다.
+  if old.data ? 'history' then
+    if jsonb_typeof(d->'history') = 'array' then
+      select coalesce(jsonb_agg(x), '[]'::jsonb) into v_newhist
+        from jsonb_array_elements(d->'history') x
+       where not exists (
+         select 1 from jsonb_array_elements(coalesce(old.data->'history', '[]'::jsonb)) o
+          where o->>'id' = x->>'id');
+    else
+      v_newhist := '[]'::jsonb;
+    end if;
+    d := jsonb_set(d, '{history}', v_newhist || (old.data->'history'), true);
+  end if;
+
+  -- 민원 접수자(고객) 개인정보는 원본 값을 지킵니다 — 담당팀 · 부관리자 답변 저장 때 지워지지 않게.
+  if jsonb_typeof(d->'complaints') = 'array' then
+    select coalesce(jsonb_agg(
+             case when o.value is not null
+               then e.value || jsonb_build_object(
+                      'reporterName', coalesce(o.value->>'reporterName', ''),
+                      'reporterPhone', coalesce(o.value->>'reporterPhone', ''),
+                      'reporterAccountId', coalesce(o.value->>'reporterAccountId', ''))
+               else e.value end), '[]'::jsonb)
+      into v_list
+      from jsonb_array_elements(d->'complaints') with ordinality as e(value, ord)
+      left join lateral (
+        select x.value from jsonb_array_elements(coalesce(old.data->'complaints', '[]'::jsonb)) x
+         where x.value->>'id' = e.value->>'id' limit 1
+      ) o on true;
+    d := jsonb_set(d, '{complaints}', v_list, true);
+  end if;
+
+  -- 배정 요청에 복사된 인수인계(연락처 · 금액)는 마스킹되어 내려가므로 원본 값을 지킵니다.
+  if jsonb_typeof(d->'assignments') = 'array' then
+    select coalesce(jsonb_agg(
+             case when o.value is not null and not (e.value ? 'handover')
+               then e.value || jsonb_build_object('handover', o.value->'handover')
+               else e.value end), '[]'::jsonb)
+      into v_list
+      from jsonb_array_elements(d->'assignments') with ordinality as e(value, ord)
+      left join lateral (
+        select x.value from jsonb_array_elements(coalesce(old.data->'assignments', '[]'::jsonb)) x
+         where x.value->>'id' = e.value->>'id' limit 1
+      ) o on true;
+    d := jsonb_set(d, '{assignments}', v_list, true);
+  end if;
+
   new.data := d;
   return new;
 end $fn$;
@@ -405,23 +460,65 @@ create trigger kec_guard_item
   for each row execute function public.kec_guard_item();
 
 -- ------------------------------------------------------------
--- 8) 읽기용 마스킹 뷰 — 화면에 내려가기 전에 금액을 지웁니다.
+-- 8) 읽기용 마스킹 뷰 — 화면에 내려가기 전에 고객사 개인정보 · 금액을 지웁니다.
 --    security_invoker 이므로 아래 RLS 가 그대로 적용됩니다.
 -- ------------------------------------------------------------
+
+/**
+ * v2.17.1 — 대표(admin) 밖으로 내려가는 업장 레코드에서 고객사 개인정보 · 계약 금액을 지웁니다.
+ *  · p_manager = true(부관리자 · 본부장) → 계약 · 청구 · 정산 · 도급가 전부 제거
+ *  · p_manager = false(담당팀 · 팀장/직원) → 본인 도급가(subcontractAmount)만 남김
+ */
+create or replace function public.kec_private_site(p_data jsonb, p_manager boolean)
+returns jsonb language plpgsql immutable
+set search_path = public, extensions, pg_temp as $fn$
+declare
+  d jsonb := coalesce(p_data, '{}'::jsonb);
+  v_list jsonb;
+begin
+  d := d - 'password' - 'clientName' - 'contactName' - 'contactPhone'
+         - 'bizNumber' - 'ceoName' - 'taxEmail' - 'survey' - 'history'
+         - 'invoices' - 'payouts';
+
+  if p_manager then
+    d := d - 'contract';
+  else
+    d := jsonb_set(
+           d, '{contract}',
+           jsonb_build_object('subcontractAmount', coalesce(p_data->'contract'->'subcontractAmount', '0'::jsonb)),
+           true);
+  end if;
+
+  if p_manager and d ? 'handover' then
+    d := jsonb_set(d, '{handover,pay}', '{"amount":0,"payDay":"","terms":""}'::jsonb, true);
+  end if;
+
+  if jsonb_typeof(d->'complaints') = 'array' then
+    select coalesce(jsonb_agg(e - 'reporterName' - 'reporterPhone' - 'reporterAccountId'), '[]'::jsonb)
+      into v_list from jsonb_array_elements(d->'complaints') e;
+    d := jsonb_set(d, '{complaints}', v_list, true);
+  end if;
+
+  if jsonb_typeof(d->'assignments') = 'array' then
+    select coalesce(jsonb_agg(e - 'handover'), '[]'::jsonb)
+      into v_list from jsonb_array_elements(d->'assignments') e;
+    d := jsonb_set(d, '{assignments}', v_list, true);
+  end if;
+
+  return d;
+end $fn$;
+
 create or replace function public.kec_mask(p_collection text, p_data jsonb)
 returns jsonb language sql stable security definer
 set search_path = public, extensions, pg_temp as $fn$
   select case public.kec_role()
     when 'admin' then p_data - 'password'
     when 'manager' then case when p_collection = 'sites'
-      then p_data - 'password' - 'contract' - 'invoices' - 'payouts'
+      then public.kec_private_site(p_data, true)
       else p_data - 'password' end
     when 'leader' then case when p_collection = 'sites'
       then jsonb_set(
-             jsonb_set(
-               p_data - 'password' - 'invoices',
-               '{contract}',
-               (coalesce(p_data->'contract', '{}'::jsonb) - 'feeAmount' - 'contractAmount'), false),
+             public.kec_private_site(p_data, false),
              '{payouts}',
              case when jsonb_typeof(p_data->'payouts') = 'array' then
                coalesce((select jsonb_agg(e) from jsonb_array_elements(p_data->'payouts') e

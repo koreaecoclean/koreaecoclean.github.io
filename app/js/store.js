@@ -3886,6 +3886,71 @@ export function siteForStaff(site) {
   };
 }
 
+/**
+ * v2.17.1 — 부관리자(본부장)인가. 역할은 leader 지만 관리 권한(canManageStaff)을 가집니다.
+ * 본부장에게는 어떤 금액도 넘기지 않습니다(도급가 포함).
+ */
+export function isManagerActor(session) {
+  return !!session && session.role === 'leader' && !!(session.account && session.account.canManageStaff);
+}
+
+/**
+ * v2.17.1 — 고객사 개인정보 · 계약 금액은 최고관리자(대표) 밖에서 **값 자체를 지웁니다**.
+ *  · 화면이 어떤 저장소 함수를 부르든(store.listSites · store.getSite) 이 목록이 빠진 채로 옵니다.
+ *  · 담당팀에게 남는 것은 현장 운영에 필요한 것(청소공정 · 출입 · 주소 · 일정 · 사진 · 본인 도급가)뿐입니다.
+ */
+export const CUSTOMER_PRIVATE_SITE_FIELDS = [
+  'clientName',
+  'contactName',
+  'contactPhone',
+  'bizNumber',
+  'ceoName',
+  'taxEmail',
+  'survey',
+  'history',
+];
+
+/** 컴플레인에서 접수자(고객) 개인정보만 지웁니다 — 제목 · 내용 · 유형 · 사진 · 답변은 그대로. */
+export function stripComplaintReporter(complaint) {
+  if (!complaint || typeof complaint !== 'object') return complaint;
+  const row = { ...complaint };
+  delete row.reporterName;
+  delete row.reporterPhone;
+  delete row.reporterAccountId;
+  return row;
+}
+
+/**
+ * 업장 한 건에서 고객사 개인정보 · 계약 금액을 지운 사본.
+ * (사본이라 원본 저장 레코드는 그대로 남습니다 — 쓰기는 `getSite(id, { raw: true })` 로 합니다.)
+ */
+export function redactSiteForStaff(site, { manager = false } = {}) {
+  if (!site || typeof site !== 'object') return site;
+  const out = { ...site };
+  for (const key of CUSTOMER_PRIVATE_SITE_FIELDS) delete out[key];
+  // 계약 금액 — 부관리자는 전부, 담당팀은 본인 도급가만.
+  if (manager) {
+    delete out.contract;
+  } else {
+    out.contract = { subcontractAmount: normalizeContract(site.contract).subcontractAmount };
+  }
+  delete out.invoices;
+  delete out.payouts;
+  if (out.handover && typeof out.handover === 'object' && manager) {
+    out.handover = { ...out.handover, pay: { amount: 0, payDay: '', terms: '' } };
+  }
+  if (Array.isArray(out.complaints)) out.complaints = out.complaints.map(stripComplaintReporter);
+  if (Array.isArray(out.assignments)) {
+    out.assignments = out.assignments.map((row) => {
+      if (!row || typeof row !== 'object') return row;
+      const copy = { ...row };
+      delete copy.handover;
+      return copy;
+    });
+  }
+  return out;
+}
+
 /** 세션에 맞춰 업장을 정리합니다 — 직원이면 제한 정보만. */
 export function siteForSession(session, site) {
   if (!site) return site;
@@ -3895,6 +3960,14 @@ export function siteForSession(session, site) {
   const mine = site.manager && session.name && site.manager === session.name;
   safe.manager = mine ? site.manager : '';
   safe.managerRole = mine ? site.managerRole : '';
+  // v2.17.1 — 부관리자(본부장)에게는 도급가 · 인수인계 금액도 넘기지 않습니다.
+  if (isManagerActor(session)) {
+    delete safe.staffPay;
+    safe.handover = {
+      ...safe.handover,
+      pay: { amount: 0, payDay: '', terms: '' },
+    };
+  }
   return safe;
 }
 
@@ -4377,13 +4450,15 @@ export class Store {
   _setScope(session) {
     const usable = session && session.accountId && session.role;
     const key = usable
-      ? [session.role, session.accountId, session.siteId || '', (session.assignedSiteIds || []).join(',')].join('|')
+      ? [session.role, session.accountId, session.siteId || '', (session.assignedSiteIds || []).join(','),
+         session.account && session.account.canManageStaff ? 'M' : ''].join('|')
       : '';
     if (key === this._scopeKey) return false;
     this._scopeKey = key;
     this.sessionScope = key
       ? {
           role: String(session.role),
+          manager: !!(session.account && session.account.canManageStaff),
           accountId: String(session.accountId),
           name: String(session.name || ''),
           phone: String(session.phone || ''),
@@ -5314,19 +5389,38 @@ export class Store {
 
   /* ---------------- sites ---------------- */
 
+  /**
+   * 지금 로그인한 사람의 범위 — 대표는 null(제한 없음).
+   * v2.17.1 — 담당팀(팀장 · 부관리자)이면 업장 응답에서 고객사 개인정보 · 계약 금액을 지웁니다.
+   */
+  _redactsSitesForStaff() {
+    const scope = this.sessionScope;
+    if (!scope || scope.role !== 'leader') return null;
+    return { manager: !!scope.manager };
+  }
+
   async listSites() {
     const sites = await this.adapter.getAll('sites');
-    return sites.map(normalizeSite).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    const redact = this._redactsSitesForStaff();
+    return sites
+      .map(normalizeSite)
+      .map((site) => (redact ? redactSiteForStaff(site, redact) : site))
+      .sort((a, b) => String(a.code).localeCompare(String(b.code)));
   }
 
   /**
    * 업장 한 곳. 기본은 지금 로그인한 사람의 열람 범위 안에서만 돌러줍니다.
-   * `{ raw: true }` 는 계약 체결처럼 방금 생긴 자기 업장을 다루는 내부 흐름에서만 씁니다.
+   * `{ raw: true }` 는 계약 체결처럼 방금 생긴 자기 업장을 다루는 내부 흐름과
+   * 담당팀이 자기 업장의 칸 하나만 고쳐 저장하는 흐름에서만 씁니다(원본 그대로).
    */
   async getSite(id, { raw = false } = {}) {
     const reader = raw && this._baseAdapter ? this._baseAdapter : this.adapter;
     const row = await reader.get('sites', id);
-    return row ? normalizeSite(row) : null;
+    if (!row) return null;
+    const site = normalizeSite(row);
+    const redact = this._redactsSitesForStaff();
+    if (!raw && redact) return redactSiteForStaff(site, redact);
+    return site;
   }
 
   /**
@@ -6427,7 +6521,9 @@ export class Store {
     if (isCustomerActor(actor)) {
       throw new StoreError('permission-denied', '도급 정산은 고객에게 표시되지 않습니다.');
     }
-    let sites = await this.listSites();
+    // v2.17.1 — 업장 응답에서 금액을 지우므로, 본인 정산 줄을 골라내려면 저장소 원본을 읽습니다
+    // (행 범위는 어댑터가 그대로 지키고, 아래에서 본인 줄만 남깁니다).
+    let sites = (await this.adapter.getAll('sites')).map(normalizeSite);
     const wantedMonth = month ? billingMonthKey(month) : '';
     const who = isStaffActor(actor) ? toText(actor.accountId) : toText(leaderId);
     const name = isStaffActor(actor) ? toText(actor.name) : '';
@@ -6769,7 +6865,8 @@ export class Store {
    * 대표 화면은 값을 그대로 보여 주지 않고 이 함수로만 열어 봅니다.
    */
   async revealSiteSecret(siteId, { actor = null } = {}) {
-    const site = await this.getSite(siteId);
+    // 원본 그대로 읽습니다 — 담당팀이 열람 기록을 남길 때 다른 칸을 지우지 않도록.
+    const site = await this.getSite(siteId, { raw: true });
     if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
     if (!isCeoActor(actor)) {
       if (!isStaffActor(actor) || !canOpenSite(actor, siteId)) {
@@ -7484,7 +7581,8 @@ export class Store {
     if (isStaffActor(actor) && !canOpenSite(actor, siteId)) {
       throw new StoreError('permission-denied', '배정받은 업장의 일정만 기록할 수 있습니다.');
     }
-    const site = await this.getSite(siteId);
+    // 원본 그대로 읽습니다 — 담당팀이 방문 기록을 남길 때 고객사 칸을 지우지 않도록.
+    const site = await this.getSite(siteId, { raw: true });
     if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
     const source = input && typeof input === 'object' ? input : {};
     const kind = source.kind === 'done' ? 'done' : 'arrive';
@@ -10034,7 +10132,7 @@ export class Store {
     if (customer || (!staff && !ceo)) {
       throw new StoreError('permission-denied', '민원 답변은 담당팀 · 부관리자 · 대표만 남길 수 있습니다.');
     }
-    const site = await this.getSite(toText(siteId));
+    const site = await this.getSite(toText(siteId), { raw: true });
     if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
     if (staff) {
       const allowed = await this._complaintSitesFor(actor);
@@ -11862,11 +11960,14 @@ export class Store {
 
   async setSetting(key, value) {
     await this.adapter.put('meta', { key, value });
+    // v2.17.1 — 세션이 바뀌면 열람 범위도 같이 맞춥니다(화면 없이 저장소만 쓰는 흐름 포함).
+    if (key === 'session') this._setScope(value && value.accountId && value.role ? value : null);
     return value;
   }
 
   async removeSetting(key) {
     await this.adapter.remove('meta', key);
+    if (key === 'session') this._setScope(null);
   }
 
   /* ---------------- aggregates ---------------- */
