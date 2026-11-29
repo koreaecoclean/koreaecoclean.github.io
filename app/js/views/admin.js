@@ -4351,7 +4351,7 @@ export function createAdminView(container) {  const state = {
   /** v2.17.0 — 상단 [− 업장 제거] · [− 팀장 · 직원 제거] 로 고르는 목록 (확인창은 기존 그대로) */
   function adminRemovePickerTemplate(kind, { sites = [], accounts = [] } = {}) {
     const isSite = kind === 'site';
-    const staff = accounts.filter((row) => row.role !== 'admin');
+    const staff = accounts.filter((row) => row.role === 'leader');
     const rows = isSite
       ? sites
           .map(
