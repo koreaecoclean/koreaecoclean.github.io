@@ -24,6 +24,14 @@
 import { attachSupabaseSync, localTable } from './supabase-client.js';
 import { ORIGINAL_MAX_BYTES, extensionOf, safeBaseName } from './photos.js';
 import {
+  DRIVE_TARGET_ACCOUNT,
+  collectTodayPhotos,
+  normalizeDriveSettings,
+  readLocalDriveSettings,
+  todayKST,
+  writeLocalDriveSettings,
+} from './drive-backup.js';
+import {
   buildSeedData,
   buildSites,
   buildRoomCodes,
@@ -3789,6 +3797,16 @@ export function siteForSession(session, site) {
 function denyStaff(actor, what) {
   if (isStaffActor(actor)) {
     throw new StoreError('permission-denied', `${what}은(는) 대표(최고관리자)만 볼 수 있습니다.`);
+  }
+}
+
+/**
+ * 오늘자 사진 구글 드라이브 업로드는 **최고관리자(대표)만** — v2.16.5
+ * 부관리자(본부장) · 담당팀 · 고객 · 비로그인은 설정 저장·사진 수집·업로드 모두 거절합니다.
+ */
+function requireDriveBackupAdmin(actor) {
+  if (!isCeoActor(actor)) {
+    throw new StoreError('permission-denied', '오늘자 사진 구글 드라이브 업로드는 최고관리자(대표)만 할 수 있습니다.');
   }
 }
 
@@ -11105,6 +11123,86 @@ export class Store {
       filename: this.photoDownloadName(ref, base),
       caption: (ref && ref.caption) || '',
     };
+  }
+
+  /* ---------------- 오늘자 사진 구글 드라이브 백업 (v2.16.5 · 최고관리자 전용) ---------------- */
+
+  /**
+   * 오늘(KST) 모든 업장의 사진 모으기 — 최고관리자(대표)만.
+   * (업장 하나라도 남의 업장이 섞이지 않게, 수집 단계에서 권한을 먼저 확인합니다.)
+   */
+  async collectDrivePhotos({ date = todayKST() } = {}, { actor = null } = {}) {
+    requireDriveBackupAdmin(actor);
+    const reports = await this.listReports({});
+    const sites = await this.listSites();
+    return collectTodayPhotos({ reports, sites, date });
+  }
+
+  /**
+   * 저장된 Apps Script 웹 앱 URL · 마지막 업로드 결과.
+   *
+   * **저장 위치**: 대표(최고관리자) 계정 행의 `driveBackup` + 이 기기(localStorage) 사본.
+   *  · 서버 `meta` 는 부관리자·담당팀·고객도 읽을 수 있어(RLS `kec_can_see`), 드라이브에 파일을
+   *    쓸 수 있는 주소를 거기 두면 그들에게 열쇠를 주는 셈이 됩니다. 계정 행은 RLS 상
+   *    본인(대표)만 읽으므로, 다른 기기에서도 유지되면서 다른 역할에는 보이지 않습니다.
+   */
+  async getDriveBackupSettings({ actor = null } = {}) {
+    let stored = null;
+    const accountId = actor && actor.accountId;
+    if (accountId) {
+      try {
+        const account = await this.getAccount(accountId);
+        stored = account && account.driveBackup ? account.driveBackup : null;
+      } catch (error) {
+        stored = null;
+      }
+    }
+    // 이 기기의 사본도 대표일 때만 — 다른 역할에게는 드라이브 주소를 보여 주지 않습니다.
+    const local = !actor || isCeoActor(actor) ? readLocalDriveSettings() : null;
+    const settings = normalizeDriveSettings(stored || local || {});
+    return { ...settings, account: settings.account || DRIVE_TARGET_ACCOUNT };
+  }
+
+  /** 설정 저장 — 최고관리자(대표)만. 대표 계정 행(다른 기기)과 이 기기(localStorage)에 함께 남깁니다. */
+  async saveDriveBackupSettings(patch = {}, { actor = null } = {}) {
+    requireDriveBackupAdmin(actor);
+    const before = await this.getDriveBackupSettings({ actor });
+    const next = normalizeDriveSettings({
+      ...before,
+      ...(patch && typeof patch === 'object' ? patch : {}),
+      updatedAt: new Date().toISOString(),
+      by: (actor && actor.name) || '대표',
+    });
+    const accountId = actor && actor.accountId;
+    if (accountId) {
+      const account = await this.getAccount(accountId);
+      if (account) {
+        await this.adapter.put('accounts', { ...account, driveBackup: next, updatedAt: new Date().toISOString() });
+      }
+    }
+    // 서버에 못 남겨도 이 기기에는 남깁니다(오프라인 · 저장 실패 대비).
+    writeLocalDriveSettings(next);
+    this._notify();
+    return next;
+  }
+
+  /** 업로드 결과를 설정에 남깁니다 — 앱을 다시 열어도 `마지막 업로드` 가 보입니다. */
+  async recordDriveBackupResult(result = {}, { actor = null } = {}) {
+    requireDriveBackupAdmin(actor);
+    return this.saveDriveBackupSettings(
+      {
+        lastUpload: {
+          date: result.date,
+          at: result.finishedAt || new Date().toISOString(),
+          total: result.total,
+          succeeded: result.succeeded,
+          skipped: result.skipped,
+          failed: result.failed,
+          errors: result.errors,
+        },
+      },
+      { actor },
+    );
   }
 
   /* ---------------- accounts ---------------- */

@@ -27,6 +27,21 @@ import {
   customerInvitePanelTemplate,
 } from './admin-docs.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
+import {
+  DRIVE_FOLDER_ROOT,
+  DRIVE_TARGET_ACCOUNT,
+  appsScriptCode,
+  cleanScriptUrl,
+  dateLabel,
+  isAppsScriptUrl,
+  normalizeDate,
+  pingScript,
+  resultText,
+  summarizePhotos,
+  todayKST,
+  uploadDailyPhotos,
+} from '../drive-backup.js';
+import { driveSettingsPanelTemplate, driveUploadPanelTemplate } from './drive-panel.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -128,6 +143,19 @@ export function createAdminView(container) {  const state = {
     evaluation: { month: '', open: '', draft: null, memo: '' },
     complaints: { filter: '', open: '' },
     folded: {},
+    // v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (대표 전용)
+    drive: {
+      date: '',
+      open: false,
+      uploading: false,
+      done: 0,
+      total: 0,
+      message: '',
+      result: null,
+      test: null,
+      items: [],
+      settings: null,
+    },
   };
   let mounted = false;
   let renderToken = 0;
@@ -1193,6 +1221,253 @@ export function createAdminView(container) {  const state = {
       );
     } finally {
       if (button) setBusy(button, false);
+    }
+  }
+
+  /*
+   * 오늘자 사진 → 구글 드라이브 업로드 (v2.16.5)
+   * **최고관리자(대표) · 관리자 모드에서만** — 단추도 그리지 않고,
+   * 사진 수집·설정 저장·업로드 모두 store 단계에서 한 번 더 막습니다.
+   */
+  function canUseDriveBackup() {
+    return isCeoNow() && getWorkMode() === 'admin';
+  }
+
+  function driveUrlInputValue() {
+    const input = container.querySelector('[data-drive-url]');
+    if (input) return cleanScriptUrl(input.value);
+    return cleanScriptUrl((state.drive.settings && state.drive.settings.url) || '');
+  }
+
+  function paintDriveProgress({ done = 0, total = 0, message = '' } = {}) {
+    const percent = total ? Math.round((done / total) * 100) : 0;
+    container.querySelectorAll('[data-drive-progress]').forEach((line) => {
+      line.hidden = false;
+      const text = line.querySelector('[data-drive-progress-text]');
+      if (text) text.textContent = `업로드 진행률 (${done}/${total}장 완료…)`;
+      const bar = line.querySelector('[data-drive-progress-bar]');
+      if (bar) bar.style.width = `${percent}%`;
+    });
+    container.querySelectorAll('[data-drive-result]').forEach((node) => {
+      node.dataset.tone = '';
+      node.textContent = message || '';
+    });
+  }
+
+  async function openDriveSettings({ focus = true } = {}) {
+    state.drive.open = true;
+    state.adminGroup = 'tools';
+    await render();
+    const box = container.querySelector('[data-drive-settings]');
+    if (box) {
+      box.open = true;
+      box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    if (focus) {
+      const input = container.querySelector('[data-drive-url]');
+      if (input) input.focus({ preventScroll: true });
+    }
+  }
+
+  async function saveDriveUrl(button) {
+    if (!canUseDriveBackup()) {
+      toast('구글 드라이브 설정은 최고관리자(대표)만 바꿀 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const url = driveUrlInputValue();
+    if (url && !isAppsScriptUrl(url)) {
+      state.drive.test = {
+        ok: false,
+        message: '웹 앱 URL 모양이 아닙니다. https://script.google.com/macros/s/…/exec 주소를 붙여넣어 주세요.',
+      };
+      await render();
+      toast('웹 앱 URL 모양을 확인해 주세요.', { tone: 'error' });
+      return;
+    }
+    if (button) setBusy(button, true, '저장 중…');
+    try {
+      const overwriteInput = container.querySelector('[data-drive-overwrite]');
+      const settings = await store.saveDriveBackupSettings(
+        { url, overwrite: !!(overwriteInput && overwriteInput.checked) },
+        { actor: state.session },
+      );
+      state.drive.settings = settings;
+      state.drive.test = null;
+      await render();
+      toast(url ? 'Apps Script URL 을 저장했습니다. [연결 테스트]로 확인해 보세요.' : '주소를 지웠습니다.', { duration: 7000 });
+    } catch (error) {
+      toast(error.message || '설정을 저장하지 못했습니다.', { tone: 'error' });
+    } finally {
+      if (button) setBusy(button, false);
+    }
+  }
+
+  async function testDriveConnection(button) {
+    if (!canUseDriveBackup()) {
+      toast('구글 드라이브 연결 테스트는 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const url = driveUrlInputValue();
+    if (!url) {
+      state.drive.test = { ok: false, message: 'Apps Script 웹 앱 URL 을 먼저 붙여넣고 [저장] 을 눌러 주세요.' };
+      await render();
+      return;
+    }
+    if (button) setBusy(button, true, '확인 중…');
+    try {
+      const result = await pingScript(url, { date: state.drive.date || todayKST() });
+      state.drive.test = {
+        ok: !!result.ok,
+        message: result.ok
+          ? `연결됨 · ${result.account || DRIVE_TARGET_ACCOUNT} · 드라이브 '${DRIVE_FOLDER_ROOT}' · ${result.date || ''} 저장 ${Number(result.files || 0)}장`
+          : result.message || '연결하지 못했습니다.',
+      };
+    } catch (error) {
+      state.drive.test = { ok: false, message: error.message || '연결 테스트에 실패했습니다.' };
+    } finally {
+      if (button) setBusy(button, false);
+    }
+    await render();
+    toast(state.drive.test.message, { tone: state.drive.test.ok ? 'default' : 'error', duration: 9000 });
+  }
+
+  async function copyDriveCode(button) {
+    if (!canUseDriveBackup()) {
+      toast('Code.gs 는 최고관리자(대표)만 복사할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const copied = await copyText(appsScriptCode());
+    if (copied) {
+      toast(`Code.gs 를 복사했습니다. script.google.com 새 프로젝트에 그대로 붙여넣으세요. (${DRIVE_TARGET_ACCOUNT})`, {
+        duration: 9000,
+      });
+      return;
+    }
+    state.drive.open = true;
+    state.adminGroup = 'tools';
+    await render();
+    const box = container.querySelector('[data-drive-code]');
+    const details = box ? box.closest('details') : null;
+    if (details) details.open = true;
+    if (box) {
+      box.focus({ preventScroll: true });
+      if (typeof box.select === 'function') box.select();
+      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    toast('브라우저가 복사를 막아 코드 칸을 열었습니다. 전체 선택된 내용을 복사해 주세요.', { tone: 'error', duration: 9000 });
+  }
+
+  /**
+   * 오늘자 사진을 모아 드라이브로 올립니다 — 한 장씩, 진행률·성공/실패 장수를 화면에 그대로.
+   */
+  async function startDriveUpload(button, { date = '' } = {}) {
+    if (!canUseDriveBackup()) {
+      toast('오늘자 사진 구글 드라이브 업로드는 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    if (state.drive.uploading) {
+      toast('이미 업로드 중입니다. 끝날 때까지 기다려 주세요.', { duration: 4000 });
+      return;
+    }
+    let settings = state.drive.settings;
+    try {
+      settings = await store.getDriveBackupSettings({ actor: state.session });
+      state.drive.settings = settings;
+    } catch (error) {
+      settings = settings || null;
+    }
+    const targetDate = normalizeDate(date || state.drive.date || todayKST());
+    state.drive.date = targetDate;
+
+    if (!settings || !isAppsScriptUrl(settings.url)) {
+      await openDriveSettings();
+      toast('Apps Script 웹 앱 URL 을 먼저 저장해 주세요. 3단계 안내를 따라 한 번만 설정하면 됩니다.', {
+        tone: 'error',
+        duration: 9000,
+      });
+      return;
+    }
+
+    let items = [];
+    try {
+      items = await store.collectDrivePhotos({ date: targetDate }, { actor: state.session });
+    } catch (error) {
+      toast(error.message || '사진을 모으지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const summary = summarizePhotos(items);
+    state.drive.items = items;
+    if (!summary.total) {
+      toast(`${dateLabel(targetDate)} 에 올린 사진이 없습니다. 날짜를 바꿔 보세요.`, { tone: 'error', duration: 7000 });
+      return;
+    }
+
+    const overwriteInput = container.querySelector('[data-drive-overwrite]');
+    const overwrite = overwriteInput ? !!overwriteInput.checked : !!(settings && settings.overwrite);
+
+    const ok = await confirmDialog({
+      title: '오늘자 사진을 구글 드라이브로 올릴까요?',
+      message:
+        `${dateLabel(targetDate)} · 업장 ${summary.sites}곳 · 사진 ${summary.total}장` +
+        `${summary.originals ? `(원본 ${summary.originals}장)` : ''}을 ` +
+        `${settings.account || DRIVE_TARGET_ACCOUNT} 드라이브의 '${DRIVE_FOLDER_ROOT}' 폴더에 저장합니다. ` +
+        (overwrite ? '같은 이름 파일은 덮어씁니다.' : '같은 이름 파일은 건너뜁니다.'),
+      confirmLabel: '업로드',
+      cancelLabel: '취소',
+    });
+    if (!ok) return;
+
+    state.drive.uploading = true;
+    state.drive.done = 0;
+    state.drive.total = summary.total;
+    state.drive.result = null;
+    state.drive.message = '업로드 준비 중…';
+    if (button) setBusy(button, true, '올리는 중…');
+    paintDriveProgress({ done: 0, total: summary.total, message: '업로드 준비 중…' });
+
+    try {
+      const result = await uploadDailyPhotos({
+        items,
+        url: settings.url,
+        date: targetDate,
+        onExists: overwrite ? 'overwrite' : 'skip',
+        onProgress: ({ done, total, stage, message }) => {
+          state.drive.done = done;
+          state.drive.total = total;
+          paintDriveProgress({
+            done,
+            total,
+            message: stage === 'done' ? `업로드 진행률 (${done}/${total}장 완료…)` : message,
+          });
+        },
+      });
+      state.drive.result = result;
+      state.drive.done = Number(result.total || 0);
+      state.drive.total = Number(result.total || 0);
+      state.drive.message = resultText(result);
+      try {
+        await store.recordDriveBackupResult(result, { actor: state.session });
+      } catch (error) {
+        /* 기록을 남기지 못해도 업로드 결과는 그대로 보여 줍니다. */
+      }
+      toast(`구글 드라이브 업로드 — ${resultText(result)}`, {
+        tone: result.failed ? 'error' : 'default',
+        duration: 10000,
+      });
+    } catch (error) {
+      state.drive.message = error.message || '업로드하지 못했습니다.';
+      toast(state.drive.message, { tone: 'error', duration: 9000 });
+    } finally {
+      state.drive.uploading = false;
+      if (button) setBusy(button, false);
+      try {
+        state.drive.settings = await store.getDriveBackupSettings({ actor: state.session });
+      } catch (error) {
+        /* ignore */
+      }
+      await render();
+      const panel = container.querySelector('[data-drive-panel]');
+      if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   }
 
@@ -3721,12 +3996,22 @@ export function createAdminView(container) {  const state = {
     { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
   ];
 
-  /** 대표가 어느 묶음을 보든 한 번에 추가하는 빠른 실행 (v2.16.2) */
-  function adminQuickActionsTemplate() {
+  /** 대표가 어느 묶음을 보든 한 번에 추가하는 빠른 실행 (v2.16.2 · v2.16.5 드라이브 업로드) */
+  function adminQuickActionsTemplate({ driveCount = 0, driveReady = false } = {}) {
     return `
       <div class="admin-quick" data-admin-quick>
         <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
         <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
+        ${
+          isCeoNow()
+            ? `<button class="btn btn--ghost btn--sm drive-quick" type="button" data-drive-quick>
+                 📤 오늘자 사진 구글 드라이브 업로드${driveCount ? ` (${driveCount})` : ''}
+               </button>
+               <span class="tiny muted drive-quick__note">${
+                 driveReady ? '오늘 사진을 대표 드라이브로 바로 올립니다.' : '먼저 설정에서 Apps Script URL 을 저장하세요.'
+               }</span>`
+            : ''
+        }
         <span class="tiny muted">어느 묶음을 보고 있어도 여기서 바로 등록합니다.</span>
       </div>`;
   }
@@ -3903,6 +4188,23 @@ export function createAdminView(container) {  const state = {
     const unusedTotal = codes.filter((code) => !code.usedAt).length;
     const usedTotal = codes.filter((code) => code.usedAt).length;
 
+    // v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (최고관리자 전용)
+    const driveDate = normalizeDate(state.drive.date || todayKST());
+    state.drive.date = driveDate;
+    let driveSummary = { total: 0, sites: 0, originals: 0, byGroup: {} };
+    if (isCeoNow()) {
+      try {
+        state.drive.settings = await store.getDriveBackupSettings({ actor: session });
+      } catch (error) {
+        state.drive.settings = state.drive.settings || null;
+      }
+      try {
+        driveSummary = summarizePhotos(await store.collectDrivePhotos({ date: driveDate }, { actor: session }));
+      } catch (error) {
+        driveSummary = { total: 0, sites: 0, originals: 0, byGroup: {} };
+      }
+    }
+
     return withFolds(`
       <div class="leader-bar">
         <div class="leader-bar__who">
@@ -3916,7 +4218,7 @@ export function createAdminView(container) {  const state = {
       </div>
       ${modeSwitchTemplate(getWorkMode())}
 
-      ${adminQuickActionsTemplate()}
+      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || '') })}
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal } })}
 
@@ -3952,6 +4254,8 @@ export function createAdminView(container) {  const state = {
       </div>
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
+      ${driveUploadPanelTemplate({ date: driveDate, summary: driveSummary, settings: state.drive.settings, state: state.drive })}
+
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
@@ -4061,6 +4365,8 @@ export function createAdminView(container) {  const state = {
       ${supplyAdminPanel({ catalog: supplyCatalog, orders: supplyOrders, accounts, state })}
 
       ${quoteSettingsPanelTemplate({ settings: quoteSettings, checklist: quoteChecklist, state })}
+
+      ${driveSettingsPanelTemplate({ settings: state.drive.settings, state: state.drive })}
 
       <details class="settings">
         <summary>데모 설정</summary>
@@ -4575,6 +4881,22 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onChange(event) {
+    // v2.16.5 — 오늘자 사진 드라이브 업로드: 날짜를 바꾸면 그 날짜 사진으로 다시 셉니다.
+    if (event.target.matches('[data-drive-date]')) {
+      state.drive.date = normalizeDate(event.target.value || todayKST());
+      state.drive.result = null;
+      state.drive.message = '';
+      state.drive.test = null;
+      await render();
+      const panel = container.querySelector('[data-drive-panel]');
+      if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    if (event.target.matches('[data-drive-overwrite]')) {
+      // 체크만 바꾼 경우는 다음 업로드에 그대로 적용되고, 주소를 저장할 때 함께 남습니다.
+      state.drive.overwrite = !!event.target.checked;
+      return;
+    }
     // v2.16.3 — 업종에서 ‘기타 (직접 입력)’을 고르면 이름 입력칸을 엽니다.
     if (event.target.matches('[data-category-select]')) {
       syncCustomCategoryField(event.target);
@@ -5299,6 +5621,66 @@ export function createAdminView(container) {  const state = {
     }
 
     /* ---------------- 10단계 — 대시보드 이동 · 접기 · 컴플레인 · 100점 평가 ---------------- */
+    /* ---------------- v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (대표 전용) ---------------- */
+    const driveQuick = event.target.closest('[data-drive-quick]');
+    if (driveQuick) {
+      const ready = isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || '');
+      if (!ready) {
+        await openDriveSettings();
+        toast('Apps Script 웹 앱 URL 을 먼저 저장해 주세요. 3단계 안내를 따라 한 번만 설정하면 됩니다.', {
+          tone: 'error',
+          duration: 9000,
+        });
+        return;
+      }
+      setAdminGroup('sites');
+      const quickPanel = container.querySelector('[data-drive-panel]');
+      if (quickPanel) quickPanel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      await startDriveUpload(driveQuick);
+      return;
+    }
+
+    const driveUploadButton = event.target.closest('[data-drive-upload]');
+    if (driveUploadButton) {
+      await startDriveUpload(driveUploadButton);
+      return;
+    }
+
+    const driveTestButton = event.target.closest('[data-drive-test]');
+    if (driveTestButton) {
+      await testDriveConnection(driveTestButton);
+      return;
+    }
+
+    const driveSaveButton = event.target.closest('[data-drive-save]');
+    if (driveSaveButton) {
+      await saveDriveUrl(driveSaveButton);
+      return;
+    }
+
+    const driveCopyButton = event.target.closest('[data-drive-copy]');
+    if (driveCopyButton) {
+      await copyDriveCode(driveCopyButton);
+      return;
+    }
+
+    const driveTodayButton = event.target.closest('[data-drive-today]');
+    if (driveTodayButton) {
+      state.drive.date = todayKST();
+      state.drive.result = null;
+      state.drive.message = '';
+      await render();
+      const panel = container.querySelector('[data-drive-panel]');
+      if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+
+    const driveSettingsLink = event.target.closest('[data-drive-settings-link]');
+    if (driveSettingsLink) {
+      await openDriveSettings();
+      return;
+    }
+
     const quickAdd = event.target.closest('[data-quick-add]');
     if (quickAdd) {
       const kind = quickAdd.dataset.quickAdd;
