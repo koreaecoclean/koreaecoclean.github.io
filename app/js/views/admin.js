@@ -1057,7 +1057,8 @@ export function createAdminView(container) {  const state = {
       title: '업장을 제거할까요?',
       message:
         `${site.name} (${site.code}) — 청소 보고 ${summary.reports}건 · 1회용 코드 ${summary.codes}개` +
-        `${summary.unusedCodes ? `(미사용 ${summary.unusedCodes}개)` : ''} · 담당 직원 ${summary.accounts}명 배정 · 계약 별첨 ${summary.staffContracts}건이 함께 정리됩니다. ` +
+        `${summary.unusedCodes ? `(미사용 ${summary.unusedCodes}개)` : ''} · 담당 직원 ${summary.accounts}명 배정 · ` +
+        `고객 계정 ${summary.customers}개${summary.customers ? '(로그인 중지)' : ''} · 계약 별첨 ${summary.staffContracts}건이 함께 정리됩니다. ` +
         '견적서·계약서는 문서로 남고 업장 연결만 해제됩니다. 되돌릴 수 없습니다.',
       confirmLabel: '업장 제거',
       cancelLabel: '취소',

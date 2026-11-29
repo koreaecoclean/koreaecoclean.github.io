@@ -5364,7 +5364,9 @@ export class Store {
     if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
     const reports = (await this.adapter.getAll('reports')).filter((row) => row.siteId === siteId);
     const codes = (await this.adapter.getAll('roomCodes')).filter((row) => row.siteId === siteId);
-    const accounts = (await this.adapter.getAll('accounts')).filter((row) => (row.assignedSiteIds || []).includes(siteId));
+    const allAccounts = await this.adapter.getAll('accounts');
+    const accounts = allAccounts.filter((row) => (row.assignedSiteIds || []).includes(siteId));
+    const customers = allAccounts.filter((row) => row.role === 'customer' && row.siteId === siteId);
     const staffContracts = (await this.adapter.getAll('staffContracts')).filter((row) => (row.siteIds || []).includes(siteId));
     const quotes = (await this.adapter.getAll('quotes')).filter((row) => row.siteId === siteId);
     const agreements = (await this.adapter.getAll('contracts')).filter((row) => row.siteId === siteId);
@@ -5374,6 +5376,7 @@ export class Store {
       codes: codes.length,
       unusedCodes: codes.filter((row) => !row.usedAt).length,
       accounts: accounts.length,
+      customers: customers.length,
       staffContracts: staffContracts.length,
       quotes: quotes.length,
       agreements: agreements.length,
@@ -5405,15 +5408,27 @@ export class Store {
     for (const code of (await this.adapter.getAll('roomCodes')).filter((row) => row.siteId === siteId)) {
       await this.adapter.remove('roomCodes', code.id);
     }
+    // 고객 방 입장 기록(leaderCodes)도 이 업장 것은 남기지 않습니다.
+    for (const grant of (await this.adapter.getAll('grants')).filter((row) => row.siteId === siteId)) {
+      await this.adapter.remove('grants', grant.id);
+    }
 
     for (const account of await this.adapter.getAll('accounts')) {
-      if (!(account.assignedSiteIds || []).includes(siteId)) continue;
+      const hadSite = (account.assignedSiteIds || []).includes(siteId);
+      const isCustomer = account.role === 'customer' && account.siteId === siteId;
+      if (!hadSite && !isCustomer) continue;
       await this.adapter.put('accounts', {
         ...account,
-        assignedSiteIds: account.assignedSiteIds.filter((id) => id !== siteId),
+        assignedSiteIds: (account.assignedSiteIds || []).filter((id) => id !== siteId),
+        // 업장이 사라진 고객 계정은 방도 사라지므로 함께 중지합니다(대표가 다시 발급 가능).
+        ...(isCustomer ? { siteId: null, active: false, removedSiteId: siteId } : {}),
         updatedAt: now,
       });
     }
+
+    // 업장 안에 들어 있던 기준 사진(첫 견적 · 대청소 · 방문 사진)의 사진 행도 정리합니다.
+    const sitePhotoIds = new Set(this._photoIdsIn(site));
+    for (const id of sitePhotoIds) await this.adapter.remove('photos', id).catch(() => {});
 
     for (const row of await this.adapter.getAll('staffContracts')) {
       if (!(row.siteIds || []).includes(siteId)) continue;
@@ -5439,10 +5454,29 @@ export class Store {
       reports: reports.length,
       codes: summary.codes,
       accounts: summary.accounts,
+      customers: summary.customers,
       staffContracts: summary.staffContracts,
       quotes: summary.quotes,
       agreements: summary.agreements,
     };
+  }
+
+  /** 객체 안에 들어 있는 사진 참조(ph…) id 를 모두 모음니다 — 사진 행 정리용. */
+  _photoIdsIn(value, out = new Set()) {
+    if (!value || typeof value !== 'object') return out;
+    if (
+      typeof value.id === 'string' &&
+      value.id.startsWith('ph') &&
+      (typeof value.thumb === 'string' || typeof value.dataUrl === 'string' || typeof value.asset === 'string')
+    ) {
+      out.add(value.id);
+    }
+    for (const key of Object.keys(value)) {
+      if (key === 'thumb' || key === 'dataUrl') continue;
+      const child = value[key];
+      if (child && typeof child === 'object') this._photoIdsIn(child, out);
+    }
+    return out;
   }
 
   /** 확인창에 보여 줄 숫자 — 이 직원을 제거하면 함께 정리되는 것들. */
