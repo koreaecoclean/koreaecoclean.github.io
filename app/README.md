@@ -180,7 +180,7 @@
 
 - 화면은 대표·관리자 모드에서만 그리고, 업장 목록(`store.listDriveUploadSites`) · 결과 기록(`recordDriveBackupResult`) 모두 **store 단계에서 `permission-denied`** (부관리자·담당팀·고객·비로그인).
 
-**검증** — `tests/test_v2166_manual_drive.py`(107) · `tests/test_v2166_apps_script.py`(24 · 모의 Google 객체로 35MB/48MB 상한 실제 실행) · `tests/browser_v2166.py`(66 · 실제 Chromium + 가짜 Apps Script 서버, 6MB·3MB 파일 **SHA-256 일치** 확인, 36MB 차단) · 파이썬 테스트 **39종 2,610** + `run_tests.py`(210) + `run_views.py` + `check_static.py` 통과. 서비스워커 캐시 `v2.16.6`. (`tests/test_data_links.py` 의 실패 1건은 주차가 바뀌며 냉장고 스티커 날짜만 이전 스냅샷과 달라지는 **기존 항목** — 이번 변경과 무관)
+**검증** — `tests/test_v2166_manual_drive.py`(107) · `tests/test_v2166_apps_script.py`(24 · 모의 Google 객체로 35MB/48MB 상한 실제 실행) · `tests/browser_v2166.py`(66 · 실제 Chromium + 가짜 Apps Script 서버, 6MB·3MB 파일 **SHA-256 일치** 확인, 36MB 차단) · `tests/live_v2166.py`(31 · 라이브 화면·권한 비노출) · 파이썬 테스트 **39종 2,610** + `run_tests.py`(210) + `run_views.py` + `check_static.py` 통과. 라이브 DB **63행 그대로**(`rls_proof.py` 15/15). 서비스워커 캐시 `v2.16.6`. (`tests/test_data_links.py` 의 실패 1건은 주차가 바뀌며 냉장고 스티커 날짜만 이전 스냅샷과 달라지는 **기존 항목** — 이번 변경과 무관)
 
 ### v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (2026-11-29)
 
