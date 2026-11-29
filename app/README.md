@@ -171,7 +171,7 @@
   - **대표(최고관리자) 계정은 제거 불가**(`ceo-protected`), 고객 계정은 대상 아님(`not-staff`)
 - 권한: `store.deleteSite` · `deleteAccount` 는 **대표가 아니면 호출 자체를 거부**(`permission-denied`) — 부관리자(본부장) · 담당팀 · 고객 · 비로그인 모두.
 
-**검증** — `tests/test_v2164_photo_original.py`(63) · `tests/test_v2164_manage.py`(52) · `tests/browser_v2164.py`(44, 실제 Chromium 다운로드 · 확인창) · `tests/live_v2164.py`(24, 라이브) · 파이썬 테스트 35종 2,283 + `run_tests.py`(210) + `run_views.py` + `check_static.py` 통과. 서비스워커 캐시 `v2.16.4`. (`tests/test_data_links.py` 는 주차가 바뀌며 냉장고 스티커 날짜만 이전 스냅샷과 달라지는 기존 항목 1건이 실패 — 이번 변경과 무관)
+**검증** — `tests/test_v2164_photo_original.py`(63) · `tests/test_v2164_manage.py`(52) · `tests/browser_v2164.py`(44, 실제 Chromium 다운로드 · 확인창) · `tests/live_v2164.py`(24, 라이브) · 파이썬 테스트 35종 2,284 + `run_tests.py`(210) + `run_views.py` + `check_static.py` 통과. 서비스워커 캐시 `v2.16.4`. (`tests/test_data_links.py` 는 주차가 바뀌며 냉장고 스티커 날짜만 이전 스냅샷과 달라지는 기존 항목 1건이 실패 — 이번 변경과 무관)
 
 ### v2.16.3 — 업종 목록 확장 · ‘기타 (직접 입력)’ (2026-11-29)
 
