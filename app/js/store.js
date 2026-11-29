@@ -28,6 +28,8 @@ import {
   collectTodayPhotos,
   normalizeDriveSettings,
   readLocalDriveSettings,
+  siteCodeOf,
+  siteFolderName,
   todayKST,
   writeLocalDriveSettings,
 } from './drive-backup.js';
@@ -11186,6 +11188,21 @@ export class Store {
     return next;
   }
 
+  /**
+   * 수동 대용량 업로드 대상 업장 — 최고관리자(대표)만.
+   * (파일은 기기에서 바로 드라이브로 가지만, 권한은 store 단계에서도 한 번 더 확인합니다.)
+   */
+  async listDriveUploadSites({ actor = null } = {}) {
+    requireDriveBackupAdmin(actor);
+    const sites = await this.listSites();
+    return sites.map((site) => ({
+      id: site.id,
+      code: siteCodeOf(site),
+      name: site.name || '',
+      folder: siteFolderName(site),
+    }));
+  }
+
   /** 업로드 결과를 설정에 남깁니다 — 앱을 다시 열어도 `마지막 업로드` 가 보입니다. */
   async recordDriveBackupResult(result = {}, { actor = null } = {}) {
     requireDriveBackupAdmin(actor);
@@ -11198,6 +11215,9 @@ export class Store {
           succeeded: result.succeeded,
           skipped: result.skipped,
           failed: result.failed,
+          bytes: result.bytes,
+          kind: result.kind === 'manual' ? 'manual' : '',
+          site: result.site,
           errors: result.errors,
         },
       },

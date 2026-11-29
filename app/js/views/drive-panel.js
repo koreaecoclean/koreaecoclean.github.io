@@ -1,8 +1,10 @@
 /**
- * views/drive-panel.js — '오늘자 사진 구글 드라이브 업로드' 화면 조각 (v2.16.5 · 최고관리자 전용)
+ * views/drive-panel.js — 구글 드라이브 업로드 화면 조각 (v2.16.6 · 최고관리자 전용)
  *
  *  admin.js 가 상태(state.drive)를 들고 있고, 이 파일은 HTML 만 만듭니다.
  *  · driveUploadPanelTemplate — 현장·일정·보고 맨 위의 [📤 오늘자 사진 구글 드라이브 업로드]
+ *    (+ 그 아래 [📁 수동 대용량 사진 선택 업로드], v2.16.6)
+ *  · manualUploadPanelTemplate — 수동 업로드 영역 (업장·직접 폴더명·날짜·파일 여러 장)
  *  · driveSettingsPanelTemplate — 코드·용품·설정 안의 Apps Script URL · 3단계 안내 · Code.gs 복사
  */
 
@@ -12,9 +14,14 @@ import {
   DRIVE_PHOTO_GROUPS,
   DRIVE_SETUP_STEPS,
   DRIVE_TARGET_ACCOUNT,
+  MANUAL_FOLDER_OPTION,
+  MANUAL_MAX_MB,
   appsScriptCode,
   dateLabel,
+  formatBytes,
   isAppsScriptUrl,
+  manualBatchSummary,
+  manualResultText,
   resultText,
 } from '../drive-backup.js';
 
@@ -31,7 +38,137 @@ function lastUploadLine(settings) {
     return '<p class="tiny muted" data-drive-last>아직 이 앱에서 올린 기록이 없습니다.</p>';
   }
   const when = String(last.at).replace('T', ' ').slice(0, 16);
-  return `<p class="tiny muted" data-drive-last>마지막 업로드 ${esc(when)} · ${esc(dateLabel(last.date))} · ${esc(resultText(last))}</p>`;
+  const what = last.kind === 'manual' ? '수동' : '오늘자';
+  const site = last.site ? ` · ${esc(last.site)}` : '';
+  return `<p class="tiny muted" data-drive-last>마지막 업로드 ${esc(when)} · ${esc(dateLabel(last.date))} · ${what}${site} · ${esc(resultText(last))}${
+    Number(last.bytes || 0) ? ` · ${esc(formatBytes(last.bytes))}` : ''
+  }</p>`;
+}
+
+/** 고른 파일 목록 한 줄씩 — 이름 · 용량 · 상태 · 빼기. */
+export function manualFilesTemplate(rows = []) {
+  return (Array.isArray(rows) ? rows : [])
+    .map((row) => {
+      const stateLabel = row.status === 'ready' ? '원본 그대로' : row.status === 'too-large' ? `${MANUAL_MAX_MB}MB 초과` : '사진 아님';
+      return `
+        <li class="drive-file${row.status === 'ready' ? '' : ' is-warn'}" data-manual-row="${Number(row.index)}">
+          <span class="drive-file__name">${esc(row.fileName)}</span>
+          <span class="drive-file__size">${esc(row.sizeText)}</span>
+          <span class="drive-file__state">${esc(stateLabel)}</span>
+          <button class="drive-file__remove" type="button" data-manual-remove="${Number(row.index)}"
+                  aria-label="${esc(row.fileName)} 목록에서 빼기">✕</button>
+        </li>`;
+    })
+    .join('');
+}
+
+/** 고른 파일 요약 문구 — `선택한 사진 3장 · 총 24.8MB`. */
+export function manualSummaryText(rows = []) {
+  const summary = manualBatchSummary(rows);
+  if (!summary.total) return '선택한 사진 없음 — [📁 사진 선택]으로 여러 장을 한꺼번에 고르세요.';
+  let text = `선택한 사진 ${summary.total}장 · 총 ${summary.bytesText}`;
+  if (summary.oversized) text += ` · ${MANUAL_MAX_MB}MB 초과 ${summary.oversized}장(올리지 않음)`;
+  if (summary.notImage) text += ` · 사진 아님 ${summary.notImage}장`;
+  return text;
+}
+
+/** 저장될 위치 미리보기 — `코리아에코크린 현장사진 / 2026-11-29 / 업장명 (EC-1042)`. */
+export function manualTargetText({ date = '', folder = '' } = {}) {
+  const site = String(folder || '').trim() || '업장을 고르세요';
+  return `${DRIVE_FOLDER_ROOT} / ${date || ''} / ${site}`;
+}
+
+/**
+ * 수동 대용량 사진 업로드 — 오늘자 업로드 바로 아래.
+ * 고른 파일은 리사이즈·압축 없이 원본 그대로(한 장 35MB 까지) 보냅니다.
+ *
+ * @param {object} input
+ *   sites [{id,name,code}], date, settings, state{siteId,folder,date,files,overwrite,uploading,message,result}
+ */
+export function manualUploadPanelTemplate({ sites = [], date = '', settings = null, state = {} } = {}) {
+  const m = state || {};
+  const siteId = String(m.siteId || '');
+  const custom = siteId === MANUAL_FOLDER_OPTION;
+  const rows = (m.rows) || [];
+  const summary = manualBatchSummary(rows);
+  const uploading = !!m.uploading;
+  const result = m.result || null;
+  const siteChosen = !!siteId && (!custom || !!String(m.folder || '').trim());
+  const canStart = siteChosen && summary.ready > 0 && !uploading;
+  const siteLabel = custom
+    ? String(m.folder || '').trim() || '직접 입력한 폴더명'
+    : (sites.find((site) => site.id === siteId) ? `${sites.find((site) => site.id === siteId).name} (${sites.find((site) => site.id === siteId).code})` : '');
+  const progressText = result
+    ? `수동 업로드 완료 (${Number(m.done || 0)}/${Number(m.total || 0)}장${m.bytesDone ? ` · ${formatBytes(m.bytesDone)}` : ''})`
+    : uploading || (m.message && Number(m.total || 0))
+      ? `수동 업로드 진행 중 (${Number(m.done || 0)}/${Number(m.total || 0)}장${m.bytesDone ? ` · ${formatBytes(m.bytesDone)}` : ''})`
+      : '';
+  const percent = Number(m.total || 0) ? Math.round((Number(m.done || 0) / Number(m.total || 0)) * 100) : 0;
+
+  return `
+    <section class="drive-manual" data-drive-manual>
+      <div class="section-head">
+        <h3>📁 수동 대용량 사진 선택 업로드</h3>
+        <p>원본 그대로 · 한 장 ${MANUAL_MAX_MB}MB 까지</p>
+      </div>
+      <p class="tiny muted">
+        휴대폰·카메라에서 고른 사진을 <strong>리사이즈·압축 없이 원본 그대로</strong> 올립니다.
+        오늘자 업로드와 달리 <strong>업장과 날짜, 파일을 직접</strong> 고르며, 여러 장을 한꺼번에 올릴 수 있습니다.
+        한 장 ${MANUAL_MAX_MB}MB 를 넘는 파일은 줄이지 않고 <strong>올리지 않은 채 이유를 알려</strong> 줍니다.
+      </p>
+
+      <div class="drive-controls drive-controls--manual">
+        <label class="drive-field" for="drive-manual-site">업장
+          <select class="input input--sm" id="drive-manual-site" data-manual-site>
+            <option value="" ${siteId ? '' : 'selected'} disabled>업장을 고르세요</option>
+            ${(Array.isArray(sites) ? sites : [])
+              .map((site) => `<option value="${esc(site.id)}" ${site.id === siteId ? 'selected' : ''}>${esc(site.name)} (${esc(site.code)})</option>`)
+              .join('')}
+            <option value="${esc(MANUAL_FOLDER_OPTION)}" ${custom ? 'selected' : ''}>직접 폴더명 입력 (미등록 현장)</option>
+          </select>
+        </label>
+        <label class="drive-field drive-field--folder" for="drive-manual-folder" data-manual-folder-row ${custom ? '' : 'hidden'}>폴더명
+          <input class="input input--sm" id="drive-manual-folder" data-manual-folder value="${esc(m.folder || '')}"
+                 placeholder="예: 신규 현장 (미등록)" maxlength="80" autocomplete="off">
+        </label>
+        <label class="drive-date" for="drive-manual-date">날짜
+          <input class="input input--sm" id="drive-manual-date" type="date" data-manual-date value="${esc(m.date || date)}" aria-label="수동 업로드 날짜">
+        </label>
+        <button class="btn btn--quiet btn--sm" type="button" data-manual-today>오늘로</button>
+        <label class="chip chip--check drive-overwrite">
+          <input type="checkbox" data-manual-overwrite ${m.overwrite ? 'checked' : ''}>
+          같은 이름 덮어쓰기
+        </label>
+      </div>
+
+      <p class="tiny drive-manual__target" data-manual-target>저장 위치 · ${esc(manualTargetText({ date: m.date || date, folder: siteLabel }))}</p>
+
+      <input type="file" accept="image/*" multiple hidden id="drive-manual-files" data-manual-files>
+      <div class="btn-row drive-manual__pick">
+        <label class="btn btn--quiet btn--sm" for="drive-manual-files" data-manual-pick>📁 사진 선택 (여러 장)</label>
+        <button class="btn btn--quiet btn--sm" type="button" data-manual-clear ${rows.length ? '' : 'disabled'}>전체 비우기</button>
+        <span class="tiny muted">JPG · PNG · HEIC · RAW 등</span>
+      </div>
+
+      <p class="drive-manual__summary" data-manual-summary>${esc(manualSummaryText(rows))}</p>
+      <ul class="drive-filelist" data-manual-list>${manualFilesTemplate(rows)}</ul>
+
+      <div class="btn-row btn-row--stack">
+        <button class="btn btn--primary" type="button" data-manual-upload ${canStart ? '' : 'disabled'}>
+          ${uploading ? '올리는 중…' : `📁 수동 업로드 시작${summary.ready ? ` (${summary.ready}장)` : ''}`}
+        </button>
+      </div>
+
+      <div class="progress-line" data-manual-progress ${progressText ? '' : 'hidden'}>
+        <span data-manual-progress-text>${esc(progressText || '0/0장')}</span>
+        <div class="progress-line__bar"><i data-manual-progress-bar style="width:${percent}%"></i></div>
+      </div>
+
+      <p class="drive-result" data-manual-result data-tone="${result && result.failed ? 'warn' : result ? 'ok' : ''}">
+        ${result ? `${esc(manualResultText(result))}${result.failed ? '' : ' — 모두 원본 그대로 올렸습니다.'}` : esc(m.message || '')}
+      </p>
+      ${result ? errorsList(result.errors) : ''}
+    </section>`;
 }
 
 function errorsList(errors = []) {
@@ -130,6 +267,10 @@ export function driveUploadPanelTemplate({ date = '', summary = {}, settings = n
       ${result ? errorsList(result.errors) : ''}
       ${testInfo && testInfo.message ? `<p class="tiny ${testInfo.ok ? 'drive-ok' : 'drive-fail'}" data-drive-test-result>${esc(testInfo.message)}</p>` : ''}
       ${lastUploadLine(settings)}
+
+      <hr class="drive-sep">
+
+      ${manualUploadPanelTemplate({ sites: driveState.sites || [], date, settings, state: driveState.manual || {} })}
     </section>`;
 }
 

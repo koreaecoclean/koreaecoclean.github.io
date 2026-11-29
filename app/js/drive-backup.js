@@ -16,8 +16,28 @@ import { DRIVE_APPS_SCRIPT_CODE } from './drive-code.js';
 export const DRIVE_FOLDER_ROOT = '코리아에코크린 현장사진';
 export const DRIVE_TARGET_ACCOUNT = 'chaejb86@gmail.com';
 export const DRIVE_LOCAL_KEY = 'kec.driveBackup';
-export const DRIVE_CODE_VERSION = 'v2.16.5';
+export const DRIVE_CODE_VERSION = 'v2.16.6';
 export const DRIVE_SERVICE = 'korea-ecoclean-drive-backup';
+
+/**
+ * 수동 대용량 업로드 — 한 장당 상한 (바이너리 기준).
+ *
+ * Apps Script 웹 앱은 POST 본문 50MB 까지 받습니다. base64 는 원본의 약 133% 이므로
+ * 35MB 원본 ≈ 46.7MB 본문 — JSON 머리말까지 넣어도 50MB 안에 들어가는 안전선입니다.
+ * (스마트폰 원본·DSLR 고화질 JPEG/HEIC 대부분이 5~30MB 이므로 거의 모두 한 번에 올라갑니다.)
+ * 35MB 를 넘는 파일은 리사이즈하지 않고 **올리지 않은 채로 이유를 알려 줍니다.**
+ */
+export const MANUAL_MAX_BYTES = 35 * 1024 * 1024;
+export const MANUAL_MAX_MB = Math.round(MANUAL_MAX_BYTES / (1024 * 1024));
+
+/** 수동 업로드의 '직접 폴더명 입력' 선택 값. */
+export const MANUAL_FOLDER_OPTION = '__custom__';
+
+/** 사진으로 인정하는 확장자 — 휴대폰·카메라 원본(HEIC · RAW 포함). */
+export const MANUAL_IMAGE_EXTENSIONS = [
+  'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif', 'bmp', 'tif', 'tiff',
+  'dng', 'arw', 'cr2', 'cr3', 'nef', 'raf', 'orf', 'rw2',
+];
 
 /** 사진 묶음 — 보고서의 photos 그룹 + 오늘 방문 사진(업장 surveyPhotos). */
 export const DRIVE_PHOTO_GROUPS = [
@@ -582,6 +602,359 @@ export function resultText(result = {}) {
   return parts.join(' · ');
 }
 
+/* ============================================================
+   수동 대용량 사진 업로드 (v2.16.6 · 최고관리자 전용)
+
+   · 휴대폰·카메라에서 고른 파일을 **리사이즈·압축 없이 원본 그대로** 보냅니다.
+   · 한 장당 35MB 까지 단일 `upload` 요청(Base64)으로 전송 — Apps Script 50MB 본문 한도 안.
+   · 35MB 를 넘는 파일은 올리지 않고, 화면에 이유와 함께 '실패'로 남깁니다.
+   ============================================================ */
+
+/** `24.8MB` · `512KB` · `1.2GB` — 화면 표시용. 소수 한 자리, `.0` 은 지웁니다. */
+export function formatBytes(value = 0) {
+  const bytes = Math.max(0, Number(value) || 0);
+  const trim = (text) => String(text).replace(/\.0$/, '');
+  if (bytes < 1024) return `${Math.round(bytes)}B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${trim(kb < 100 ? kb.toFixed(1) : Math.round(kb))}KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${trim(mb.toFixed(1))}MB`;
+  return `${trim((mb / 1024).toFixed(1))}GB`;
+}
+
+/** 파일 이름에서 확장자만 (없으면 ''). */
+function fileExtensionOf(name = '') {
+  const found = /\.([a-z0-9]{1,5})$/i.exec(String(name || '').trim());
+  return found ? found[1].toLowerCase() : '';
+}
+
+/** base64 문자열의 실제 바이트 수 (끝의 '=' 패딩 제외). */
+export function base64Bytes(base64 = '') {
+  const text = String(base64 || '');
+  let pad = 0;
+  if (text.charAt(text.length - 1) === '=') pad += 1;
+  if (text.charAt(text.length - 2) === '=') pad += 1;
+  return Math.max(0, Math.floor((text.length * 3) / 4) - pad);
+}
+
+/** 사진 파일인지 — MIME 이 비어 있는 휴대폰 사진도 확장자로 판단합니다. */
+export function isImageFile(type = '', name = '') {
+  if (/^image\//i.test(String(type || ''))) return true;
+  return MANUAL_IMAGE_EXTENSIONS.indexOf(fileExtensionOf(name)) >= 0;
+}
+
+/** 파일의 MIME — 브라우저가 비워 두면 확장자로 추정합니다. */
+export function mimeTypeForFile(type = '', name = '') {
+  if (/^[a-z]+\/[a-z0-9.+-]+$/i.test(String(type || ''))) return String(type);
+  const extension = fileExtensionOf(name);
+  const map = {
+    png: 'image/png',
+    webp: 'image/webp',
+    heic: 'image/heic',
+    heif: 'image/heic',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
+    dng: 'image/x-adobe-dng',
+    arw: 'image/x-sony-arw',
+    cr2: 'image/x-canon-cr2',
+    cr3: 'image/x-canon-cr3',
+    nef: 'image/x-nikon-nef',
+    raf: 'image/x-fuji-raf',
+    orf: 'image/x-olympus-orf',
+    rw2: 'image/x-panasonic-rw2',
+  };
+  return map[extension] || 'image/jpeg';
+}
+
+/** 업장 폴더 이름 정리 — 드라이브에 쓸 수 없는 문자만 걷어냅니다(한글 유지). */
+export function sanitizeFolderName(value = '', fallback = '기타 업장') {
+  const text = String(value || '')
+    .normalize('NFKC')
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s-]+|[.\s-]+$/g, '')
+    .trim();
+  return text.slice(0, 80) || fallback;
+}
+
+/** 파일 이름 정리 — 한글·원본 이름은 그대로 두고 쓸 수 없는 문자만 바꿉니다. */
+export function sanitizeFileName(value = '') {
+  const text = String(value || '')
+    .normalize('NFKC')
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+    .trim();
+  return text.slice(0, 120);
+}
+
+/** 같은 이름이 두 번 오면 `사진 (2).jpg` 처럼 번호를 붙입니다. */
+function uniqueFileName(name, used = {}) {
+  const clean = sanitizeFileName(name) || 'photo.jpg';
+  const dot = clean.lastIndexOf('.');
+  const base = dot > 0 ? clean.slice(0, dot) : clean;
+  const extension = dot > 0 ? clean.slice(dot) : '';
+  let candidate = clean;
+  let number = 1;
+  while (used[candidate.toLowerCase()]) {
+    number += 1;
+    candidate = `${base} (${number})${extension}`;
+  }
+  used[candidate.toLowerCase()] = true;
+  return candidate;
+}
+
+/**
+ * 고른 파일들을 올릴 차례대로 정리합니다 — 이름 중복 번호, 사진 여부, 35MB 상한.
+ *
+ * @returns {Array<{index,name,fileName,size,sizeText,type,mimeType,status,message,file}>}
+ *   status: 'ready' | 'too-large' | 'not-image'
+ */
+export function manualFilePlan(files = [], { maxBytes = MANUAL_MAX_BYTES } = {}) {
+  const list = Array.from(files || []);
+  const used = {};
+  return list.map((file, index) => {
+    const name = String((file && file.name) || '').trim();
+    const fileName = uniqueFileName(name || `사진_${index + 1}.jpg`, used);
+    const size = Number((file && file.size) || 0);
+    const type = String((file && file.type) || '');
+    const mimeType = mimeTypeForFile(type, fileName);
+    let status = 'ready';
+    let message = '';
+    if (!isImageFile(type, fileName)) {
+      status = 'not-image';
+      message = '사진 파일이 아닙니다(이미지 아님).';
+    } else if (size > maxBytes) {
+      status = 'too-large';
+      message = `${formatBytes(size)} — 한 장 ${MANUAL_MAX_MB}MB 를 넘어 원본 그대로 올릴 수 없습니다.`;
+    }
+    return { index, name: name || fileName, fileName, size, sizeText: formatBytes(size), type, mimeType, status, message, file };
+  });
+}
+
+/** 고른 파일 요약 — `선택한 사진 3장 · 총 24.8MB` 에 쓸 값. */
+export function manualBatchSummary(rows = []) {
+  const list = Array.isArray(rows) ? rows : [];
+  const bytes = list.reduce((sum, row) => sum + Number(row.size || 0), 0);
+  const readyBytes = list.filter((row) => row.status === 'ready').reduce((sum, row) => sum + Number(row.size || 0), 0);
+  return {
+    total: list.length,
+    bytes,
+    bytesText: formatBytes(bytes),
+    readyBytes,
+    readyBytesText: formatBytes(readyBytes),
+    ready: list.filter((row) => row.status === 'ready').length,
+    oversized: list.filter((row) => row.status === 'too-large').length,
+    notImage: list.filter((row) => row.status === 'not-image').length,
+  };
+}
+
+/** 업장 선택 → 드라이브 폴더 이름. 직접 입력이면 그 이름을 정리해 씁니다. */
+export function manualSiteFolder({ siteId = '', folderName = '', sites = [] } = {}) {
+  if (siteId === MANUAL_FOLDER_OPTION) return sanitizeFolderName(folderName);
+  const site = (Array.isArray(sites) ? sites : []).find((row) => row && row.id === siteId);
+  if (site) return siteFolderName(site);
+  return '';
+}
+
+/** File → base64 (접두사 없음). */
+async function fileToBase64(file) {
+  if (!file) return '';
+  if (typeof file === 'string') return file.replace(/^data:[^,]*,/, '');
+  if (typeof file.arrayBuffer === 'function') return arrayBufferToBase64(await file.arrayBuffer());
+  return '';
+}
+
+/**
+ * 수동 대용량 사진을 한 장씩 원본 그대로 올립니다.
+ *
+ * @param {object} options
+ *   rows(manualFilePlan 결과), url, date, siteFolder, onExists('skip'|'overwrite'),
+ *   maxBytes, fetchImpl, pause, onProgress({done,total,item,stage,bytesDone,message})
+ * @returns {{kind,total,succeeded,skipped,failed,oversized,bytes,files,errors,url,date,site,startedAt,finishedAt}}
+ */
+export async function uploadManualPhotos({
+  rows = [],
+  url = '',
+  date = todayKST(),
+  siteFolder = '',
+  onExists = 'skip',
+  maxBytes = MANUAL_MAX_BYTES,
+  fetchImpl = null,
+  onProgress = null,
+  pause = 0,
+} = {}) {
+  const target = cleanScriptUrl(url);
+  const list = Array.isArray(rows) ? rows : [];
+  const startedAt = new Date().toISOString();
+  const folder = sanitizeFolderName(siteFolder);
+  const result = {
+    kind: 'manual',
+    total: list.length,
+    succeeded: 0,
+    skipped: 0,
+    failed: 0,
+    oversized: 0,
+    bytes: 0,
+    files: [],
+    errors: [],
+    url: target,
+    date: normalizeDate(date),
+    site: folder,
+    startedAt,
+    finishedAt: '',
+  };
+  const emit = (payload) => {
+    if (typeof onProgress === 'function') {
+      try {
+        onProgress(payload);
+      } catch (error) {
+        /* 화면 갱신 실패가 업로드를 멈추지 않게 */
+      }
+    }
+  };
+  const fail = (row, message) => {
+    result.failed += 1;
+    result.errors.push({ fileName: row.fileName, message });
+    result.files.push({
+      fileName: row.fileName,
+      size: Number(row.size || 0),
+      saved: false,
+      skipped: false,
+      failed: true,
+      message,
+    });
+  };
+
+  if (!isAppsScriptUrl(target)) {
+    result.finishedAt = new Date().toISOString();
+    result.errors.push({ fileName: '', message: '웹 앱 URL 이 없습니다. 설정에서 Apps Script URL 을 먼저 저장해 주세요.' });
+    result.failed = list.length;
+    return result;
+  }
+
+  let bytesDone = 0;
+  for (let index = 0; index < list.length; index += 1) {
+    const row = list[index];
+    const label = row.fileName || row.name || `사진_${index + 1}`;
+
+    if (row.status === 'too-large') {
+      result.oversized += 1;
+      fail(row, row.message || `${MANUAL_MAX_MB}MB 를 넘어 올리지 않았습니다.`);
+      bytesDone += Number(row.size || 0);
+      emit({ done: index + 1, total: list.length, item: row, stage: 'done', bytesDone, message: `${index + 1}/${list.length}장 — ${label} 용량 초과` });
+      continue;
+    }
+    if (row.status === 'not-image') {
+      fail(row, row.message || '사진 파일이 아닙니다.');
+      bytesDone += Number(row.size || 0);
+      emit({ done: index + 1, total: list.length, item: row, stage: 'done', bytesDone, message: `${index + 1}/${list.length}장 — ${label} 사진 아님` });
+      continue;
+    }
+
+    emit({
+      done: index,
+      total: list.length,
+      item: row,
+      stage: 'read',
+      bytesDone,
+      message: `${label} 읽는 중…`,
+    });
+    try {
+      const base64 = await fileToBase64(row.file);
+      if (!base64) throw new Error('파일을 읽지 못했습니다.');
+      const bytes = Number(row.size || 0) || base64Bytes(base64);
+      if (bytes > maxBytes) {
+        result.oversized += 1;
+        fail(row, `${formatBytes(bytes)} — 한 장 ${MANUAL_MAX_MB}MB 를 넘어 올리지 않았습니다.`);
+        bytesDone += bytes;
+        emit({ done: index + 1, total: list.length, item: row, stage: 'done', bytesDone, message: `${index + 1}/${list.length}장 — 용량 초과` });
+        continue;
+      }
+      emit({
+        done: index,
+        total: list.length,
+        item: row,
+        stage: 'upload',
+        bytesDone,
+        message: manualProgressText({ done: index + 1, total: list.length, bytesDone: bytesDone + bytes }),
+      });
+      const response = await postToScript(
+        target,
+        {
+          action: 'upload',
+          service: DRIVE_SERVICE,
+          image: base64,
+          mimeType: row.mimeType || 'image/jpeg',
+          fileName: label,
+          site: folder,
+          date: normalizeDate(date),
+          note: `수동 업로드 · 원본 그대로 · ${formatBytes(bytes)}`,
+          onExists: onExists === 'overwrite' ? 'overwrite' : 'skip',
+          manual: true,
+          size: bytes,
+        },
+        { fetchImpl },
+      );
+      if (response && response.ok && response.saved) {
+        result.succeeded += 1;
+        result.bytes += bytes;
+        result.files.push({
+          fileName: label,
+          size: bytes,
+          saved: true,
+          skipped: false,
+          path: response.path || `${DRIVE_FOLDER_ROOT} / ${normalizeDate(date)} / ${folder} / ${label}`,
+          url: response.url || '',
+          fileId: response.fileId || '',
+        });
+      } else if (response && response.ok && response.skipped) {
+        result.skipped += 1;
+        result.files.push({ fileName: label, size: bytes, saved: false, skipped: true, path: response.path || '', url: response.url || '' });
+      } else {
+        const message = (response && (response.message || response.error)) || '저장하지 못했습니다.';
+        fail(row, message);
+        result.files[result.files.length - 1].size = bytes;
+      }
+      bytesDone += bytes;
+    } catch (error) {
+      fail(row, (error && error.message) || '업로드하지 못했습니다.');
+      bytesDone += Number(row.size || 0);
+    }
+    emit({
+      done: index + 1,
+      total: list.length,
+      item: row,
+      stage: 'done',
+      bytesDone,
+      message: manualProgressText({ done: index + 1, total: list.length, bytesDone }),
+    });
+    if (pause > 0 && index < list.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+
+  result.finishedAt = new Date().toISOString();
+  return result;
+}
+
+/** 진행 문구 — `수동 업로드 진행 중 (2/5장 · 24.8MB)`. */
+export function manualProgressText({ done = 0, total = 0, bytesDone = 0 } = {}) {
+  return `수동 업로드 진행 중 (${Number(done || 0)}/${Number(total || 0)}장 · ${formatBytes(bytesDone)})`;
+}
+
+/** 결과 한 줄 — `성공 3장 · 건너뜀 1장 · 실패 1장 · 총 84.2MB · 용량 초과 1장`. */
+export function manualResultText(result = {}) {
+  const parts = [`성공 ${Number(result.succeeded || 0)}장`];
+  if (Number(result.skipped || 0)) parts.push(`건너뜀 ${Number(result.skipped || 0)}장`);
+  parts.push(`실패 ${Number(result.failed || 0)}장`);
+  if (Number(result.bytes || 0)) parts.push(`총 ${formatBytes(result.bytes)}`);
+  if (Number(result.oversized || 0)) parts.push(`용량 초과 ${Number(result.oversized)}장`);
+  return parts.join(' · ');
+}
+
 /** 저장된 설정 모양 — 값이 없으면 빈 설정입니다. */
 export function normalizeDriveSettings(input) {
   const source = input && typeof input === 'object' ? input : {};
@@ -601,6 +974,9 @@ export function normalizeDriveSettings(input) {
           succeeded: Number(last.succeeded || 0),
           skipped: Number(last.skipped || 0),
           failed: Number(last.failed || 0),
+          bytes: Number(last.bytes || 0),
+          kind: last.kind === 'manual' ? 'manual' : '',
+          site: String(last.site || ''),
           errors: (Array.isArray(last.errors) ? last.errors : []).slice(0, 5).map((row) => ({
             fileName: String((row && row.fileName) || ''),
             message: String((row && row.message) || ''),

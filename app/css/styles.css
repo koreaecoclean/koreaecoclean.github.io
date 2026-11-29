@@ -4483,3 +4483,104 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
   min-height: 160px;
 }
 .drive-settings .settings__body > .field { margin-top: 8px; }
+
+/* ---------- 31. 수동 대용량 사진 선택 업로드 (v2.16.6 · 대표 전용) ---------- */
+.drive-sep {
+  margin: 16px 0 12px;
+  border: 0;
+  border-top: 1px dashed rgba(20, 83, 45, .28);
+}
+.drive-manual .section-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 4px;
+}
+.drive-manual .section-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--brand-900, #14532d);
+}
+.drive-manual .section-head p {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2c6b26;
+  white-space: nowrap;
+}
+.drive-controls--manual { row-gap: 8px; }
+.drive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.drive-field .input { width: 200px; max-width: 62vw; }
+.drive-field--folder .input { width: 170px; }
+.drive-manual__target {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  word-break: break-all;
+}
+.drive-manual__pick {
+  align-items: center;
+  margin-bottom: 8px;
+}
+.drive-manual__summary {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.drive-filelist {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.drive-filelist:empty { display: none; }
+.drive-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+}
+.drive-file:last-child { border-bottom: 0; }
+.drive-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.drive-file__size { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.drive-file__state {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e8f4e3;
+  color: #2c6b26;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.drive-file.is-warn .drive-file__state { background: #fdeee2; color: #8a4b0f; }
+.drive-file.is-warn .drive-file__name { color: #8a4b0f; }
+.drive-file__remove {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+.drive-manual .progress-line { margin-top: 6px; }

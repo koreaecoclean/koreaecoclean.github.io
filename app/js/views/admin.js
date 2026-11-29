@@ -30,18 +30,33 @@ import { inviteUrl, quoteInviteMessage } from '../invite.js';
 import {
   DRIVE_FOLDER_ROOT,
   DRIVE_TARGET_ACCOUNT,
+  MANUAL_FOLDER_OPTION,
+  MANUAL_MAX_MB,
   appsScriptCode,
   cleanScriptUrl,
   dateLabel,
   isAppsScriptUrl,
+  manualBatchSummary,
+  manualFilePlan,
+  manualProgressText,
+  manualResultText,
+  manualSiteFolder,
+  formatBytes,
   normalizeDate,
   pingScript,
   resultText,
   summarizePhotos,
   todayKST,
   uploadDailyPhotos,
+  uploadManualPhotos,
 } from '../drive-backup.js';
-import { driveSettingsPanelTemplate, driveUploadPanelTemplate } from './drive-panel.js';
+import {
+  driveSettingsPanelTemplate,
+  driveUploadPanelTemplate,
+  manualFilesTemplate,
+  manualSummaryText,
+  manualTargetText,
+} from './drive-panel.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -155,6 +170,22 @@ export function createAdminView(container) {  const state = {
       test: null,
       items: [],
       settings: null,
+      sites: [],
+      // v2.16.6 — 수동 대용량 사진 선택 업로드 (원본 그대로 · 대표 전용)
+      manual: {
+        siteId: '',
+        folder: '',
+        date: '',
+        files: [],
+        rows: [],
+        overwrite: false,
+        uploading: false,
+        done: 0,
+        total: 0,
+        bytesDone: 0,
+        message: '',
+        result: null,
+      },
     },
   };
   let mounted = false;
@@ -1468,6 +1499,184 @@ export function createAdminView(container) {  const state = {
       await render();
       const panel = container.querySelector('[data-drive-panel]');
       if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
+  /* ---------------- v2.16.6 — 수동 대용량 사진 선택 업로드 (대표 전용) ---------------- */
+
+  function manualFolderNow() {
+    return manualSiteFolder({
+      siteId: state.drive.manual.siteId,
+      folderName: state.drive.manual.folder,
+      sites: state.drive.sites || [],
+    });
+  }
+
+  /** 파일을 고르거나 빼면 — 화면 전체를 다시 그리지 않고 목록·요약·단추만 갱신합니다. */
+  function refreshManualControls() {
+    const manual = state.drive.manual;
+    manual.rows = manualFilePlan(manual.files);
+    const summary = manualBatchSummary(manual.rows);
+    const list = container.querySelector('[data-manual-list]');
+    if (list) list.innerHTML = manualFilesTemplate(manual.rows);
+    const summaryEl = container.querySelector('[data-manual-summary]');
+    if (summaryEl) summaryEl.textContent = manualSummaryText(manual.rows);
+    const targetEl = container.querySelector('[data-manual-target]');
+    if (targetEl) {
+      targetEl.textContent = `저장 위치 · ${manualTargetText({ date: normalizeDate(manual.date || todayKST()), folder: manualFolderNow() })}`;
+    }
+    const folderRow = container.querySelector('[data-manual-folder-row]');
+    if (folderRow) folderRow.hidden = manual.siteId !== MANUAL_FOLDER_OPTION;
+    const dateInput = container.querySelector('[data-manual-date]');
+    if (dateInput && manual.date) dateInput.value = manual.date;
+    const clear = container.querySelector('[data-manual-clear]');
+    if (clear) clear.disabled = !summary.total;
+    const button = container.querySelector('[data-manual-upload]');
+    if (button) {
+      const siteChosen = !!manual.siteId && (manual.siteId !== MANUAL_FOLDER_OPTION || !!String(manual.folder || '').trim());
+      button.disabled = !!manual.uploading || !siteChosen || summary.ready === 0;
+      if (!manual.uploading) button.textContent = `📁 수동 업로드 시작${summary.ready ? ` (${summary.ready}장)` : ''}`;
+    }
+  }
+
+  function paintManualProgress({ done = 0, total = 0, bytesDone = 0, message = '' } = {}) {
+    const line = container.querySelector('[data-manual-progress]');
+    if (line) line.hidden = false;
+    const text = container.querySelector('[data-manual-progress-text]');
+    if (text) text.textContent = message || manualProgressText({ done, total, bytesDone });
+    const bar = container.querySelector('[data-manual-progress-bar]');
+    if (bar) bar.style.width = total ? `${Math.round((done / total) * 100)}%` : '0%';
+    const result = container.querySelector('[data-manual-result]');
+    if (result && message) {
+      result.dataset.tone = '';
+      result.textContent = message;
+    }
+  }
+
+  /**
+   * 수동 대용량 사진 업로드 — 고른 파일을 리사이즈·압축 없이 원본 그대로 한 장씩.
+   * 35MB 초과 파일은 보내지 않고 이유를 남기며, 나머지는 계속 올립니다.
+   */
+  async function startManualUpload(button) {
+    if (!canUseDriveBackup()) {
+      toast('수동 대용량 사진 업로드는 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const manual = state.drive.manual;
+    if (manual.uploading) {
+      toast('이미 업로드 중입니다. 끝날 때까지 기다려 주세요.', { duration: 4000 });
+      return;
+    }
+    manual.rows = manualFilePlan(manual.files);
+    const summary = manualBatchSummary(manual.rows);
+    const custom = manual.siteId === MANUAL_FOLDER_OPTION;
+    if (!manual.siteId || (custom && !String(manual.folder || '').trim())) {
+      toast('업장을 고르거나 폴더명을 입력해 주세요.', { tone: 'error' });
+      return;
+    }
+    if (!summary.ready) {
+      toast(`올릴 사진을 먼저 골라 주세요. (한 장 ${MANUAL_MAX_MB}MB 까지)`, { tone: 'error' });
+      return;
+    }
+    let settings = state.drive.settings;
+    try {
+      settings = await store.getDriveBackupSettings({ actor: state.session });
+      state.drive.settings = settings;
+    } catch (error) {
+      settings = settings || null;
+    }
+    if (!settings || !isAppsScriptUrl(settings.url)) {
+      await openDriveSettings();
+      toast('Apps Script 웹 앱 URL 을 먼저 저장해 주세요. 3단계 안내를 따라 한 번만 설정하면 됩니다.', {
+        tone: 'error',
+        duration: 9000,
+      });
+      return;
+    }
+    // 서버 단계에서도 대표인지 다시 확인하고, 실제 저장 폴더 이름을 받아 둘니다.
+    let sites = state.drive.sites || [];
+    try {
+      sites = await store.listDriveUploadSites({ actor: state.session });
+      state.drive.sites = sites;
+    } catch (error) {
+      toast(error.message || '수동 업로드 권한을 확인하지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const folder = manualSiteFolder({ siteId: manual.siteId, folderName: manual.folder, sites });
+    if (!folder) {
+      toast('저장할 폴더 이름을 확인해 주세요.', { tone: 'error' });
+      return;
+    }
+    const date = normalizeDate(manual.date || todayKST());
+    manual.date = date;
+    const overwrite = !!manual.overwrite;
+    const skipped = summary.oversized ? ` ${MANUAL_MAX_MB}MB 를 넘는 ${summary.oversized}장은 올리지 않습니다.` : '';
+    const ok = await confirmDialog({
+      title: '수동 대용량 사진을 구글 드라이브로 올릴까요?',
+      message:
+        `${folder} · ${dateLabel(date)} · 사진 ${summary.ready}장 (${summary.readyBytesText})을 ` +
+        `리사이즈 없이 원본 그대로 ${settings.account || DRIVE_TARGET_ACCOUNT} 드라이브에 저장합니다.${skipped} ` +
+        (overwrite ? '같은 이름 파일은 덮어씁니다.' : '같은 이름 파일은 건너뜁니다.'),
+      confirmLabel: '업로드',
+      cancelLabel: '취소',
+    });
+    if (!ok) return;
+
+    manual.uploading = true;
+    manual.done = 0;
+    manual.total = manual.rows.length;
+    manual.bytesDone = 0;
+    manual.result = null;
+    manual.message = '수동 업로드 준비 중…';
+    if (button) setBusy(button, true, '올리는 중…');
+    paintManualProgress({ done: 0, total: manual.rows.length, bytesDone: 0, message: '수동 업로드 준비 중…' });
+
+    try {
+      const result = await uploadManualPhotos({
+        rows: manual.rows,
+        url: settings.url,
+        date,
+        siteFolder: folder,
+        onExists: overwrite ? 'overwrite' : 'skip',
+        onProgress: ({ done, total, bytesDone, message }) => {
+          manual.done = done;
+          manual.total = total;
+          manual.bytesDone = bytesDone;
+          paintManualProgress({ done, total, bytesDone, message: done < total ? message : '' });
+        },
+      });
+      manual.result = result;
+      manual.done = Number(result.total || 0);
+      manual.total = Number(result.total || 0);
+      manual.bytesDone = Number(result.bytes || 0);
+      manual.message = manualResultText(result);
+      try {
+        await store.recordDriveBackupResult({ ...result, date, site: folder, kind: 'manual' }, { actor: state.session });
+      } catch (error) {
+        /* 기록을 남기지 못해도 업로드 결과는 그대로 보여 줍니다. */
+      }
+      if (!result.failed) {
+        manual.files = [];
+        manual.rows = [];
+      }
+      toast(`수동 업로드 — ${manualResultText(result)}`, {
+        tone: result.failed ? 'error' : 'default',
+        duration: 10000,
+      });
+    } catch (error) {
+      manual.message = error.message || '업로드하지 못했습니다.';
+      toast(manual.message, { tone: 'error', duration: 9000 });
+    } finally {
+      manual.uploading = false;
+      if (button) setBusy(button, false);
+      try {
+        state.drive.settings = await store.getDriveBackupSettings({ actor: state.session });
+      } catch (error) {
+        /* ignore */
+      }
+      await render();
+      const box = container.querySelector('[data-drive-manual]');
+      if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   }
 
@@ -4203,6 +4412,14 @@ export function createAdminView(container) {  const state = {
       } catch (error) {
         driveSummary = { total: 0, sites: 0, originals: 0, byGroup: {} };
       }
+      // v2.16.6 — 수동 대용량 업로드: 업장 목록(서버 단계 권한 확인 포함) + 오늘 날짜 기본값
+      try {
+        state.drive.sites = await store.listDriveUploadSites({ actor: session });
+      } catch (error) {
+        state.drive.sites = state.drive.sites || [];
+      }
+      state.drive.manual.date = normalizeDate(state.drive.manual.date || driveDate);
+      state.drive.manual.rows = manualFilePlan(state.drive.manual.files);
     }
 
     return withFolds(`
@@ -4897,6 +5114,43 @@ export function createAdminView(container) {  const state = {
       state.drive.overwrite = !!event.target.checked;
       return;
     }
+    // v2.16.6 — 수동 대용량 사진: 파일 고르기 · 업장 · 날짜 · 덮어쓰기
+    const manualFiles = event.target.closest('[data-manual-files]');
+    if (manualFiles) {
+      const picked = Array.from(manualFiles.files || []);
+      manualFiles.value = '';
+      if (picked.length) {
+        state.drive.manual.files = state.drive.manual.files.concat(picked);
+        state.drive.manual.result = null;
+        state.drive.manual.message = '';
+        refreshManualControls();
+        const plan = manualFilePlan(state.drive.manual.files);
+        const summary = manualBatchSummary(plan);
+        toast(
+          `${picked.length}장을 골랐습니다. (모두 ${summary.total}장 · ${summary.bytesText})` +
+            (summary.oversized ? ` · ${MANUAL_MAX_MB}MB 초과 ${summary.oversized}장은 올리지 않습니다.` : ''),
+          { tone: summary.oversized ? 'error' : 'default', duration: 6000 },
+        );
+      }
+      return;
+    }
+    if (event.target.matches('[data-manual-site]')) {
+      state.drive.manual.siteId = event.target.value;
+      state.drive.manual.result = null;
+      state.drive.manual.message = '';
+      refreshManualControls();
+      return;
+    }
+    if (event.target.matches('[data-manual-date]')) {
+      state.drive.manual.date = normalizeDate(event.target.value || todayKST());
+      state.drive.manual.result = null;
+      refreshManualControls();
+      return;
+    }
+    if (event.target.matches('[data-manual-overwrite]')) {
+      state.drive.manual.overwrite = !!event.target.checked;
+      return;
+    }
     // v2.16.3 — 업종에서 ‘기타 (직접 입력)’을 고르면 이름 입력칸을 엽니다.
     if (event.target.matches('[data-category-select]')) {
       syncCustomCategoryField(event.target);
@@ -5057,6 +5311,11 @@ export function createAdminView(container) {  const state = {
     const reviseInput = event.target.closest('[data-revise-input]');
     if (reviseInput) {
       state.revisionDraft = reviseInput.value;
+      return;
+    }
+    if (event.target.matches('[data-manual-folder]')) {
+      state.drive.manual.folder = event.target.value;
+      refreshManualControls();
       return;
     }
     if (event.target.matches('[data-photo-memo]')) {
@@ -5621,6 +5880,40 @@ export function createAdminView(container) {  const state = {
     }
 
     /* ---------------- 10단계 — 대시보드 이동 · 접기 · 컴플레인 · 100점 평가 ---------------- */
+    /* ---------------- v2.16.6 — 수동 대용량 사진 선택 업로드 (대표 전용) ---------------- */
+    const manualRemove = event.target.closest('[data-manual-remove]');
+    if (manualRemove) {
+      const index = Number(manualRemove.dataset.manualRemove);
+      if (Number.isInteger(index) && index >= 0) {
+        state.drive.manual.files = state.drive.manual.files.filter((file, position) => position !== index);
+        state.drive.manual.result = null;
+        refreshManualControls();
+      }
+      return;
+    }
+
+    const manualClear = event.target.closest('[data-manual-clear]');
+    if (manualClear) {
+      state.drive.manual.files = [];
+      state.drive.manual.result = null;
+      state.drive.manual.message = '';
+      refreshManualControls();
+      return;
+    }
+
+    const manualToday = event.target.closest('[data-manual-today]');
+    if (manualToday) {
+      state.drive.manual.date = todayKST();
+      refreshManualControls();
+      return;
+    }
+
+    const manualUpload = event.target.closest('[data-manual-upload]');
+    if (manualUpload) {
+      await startManualUpload(manualUpload);
+      return;
+    }
+
     /* ---------------- v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (대표 전용) ---------------- */
     const driveQuick = event.target.closest('[data-drive-quick]');
     if (driveQuick) {
