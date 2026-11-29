@@ -12,6 +12,7 @@ import {
   toast,
   confirmDialog,
   fmtDateLong,
+  fmtDateTimeLong,
   fmtMonthLabel,
   fmtMonthDay,
   fmtTime,
@@ -846,12 +847,12 @@ export function createCustomerView(container) {
     return `
       <section class="panel customer-complaints" data-customer-complaints>
         <div class="section-head">
-          <h2>불편 사항 · 요청</h2>
-          <p>${rows.length ? `진행 ${openCount}건 · 전체 ${rows.length}건` : '접수된 요청 없음'}</p>
+          <h2>💬 민원 · 문의</h2>
+          <p>${rows.length ? `답변 전 ${openCount}건 · 전체 ${rows.length}건` : '등록된 민원 · 문의 없음'}</p>
         </div>
         <p class="tiny muted" style="margin:-6px 0 10px">
-          청소 상태 · 일정 · 직원 응대 등 불편한 점이나 요청 사항을 보내 주세요.
-          접수되면 코리아 에코크린 대표가 확인하고, 조치 내용을 이 화면에서 알려 드립니다.
+          청소 상태 · 일정 · 직원 응대 등 불편한 점이나 궁금한 점, 추가 요청을 보내 주세요.
+          접수되면 담당팀 · 관리자가 확인하고 <strong>답변 내용과 답변 시각</strong>을 이 화면에서 알려 드립니다.
         </p>
         ${
           rows.length
@@ -877,12 +878,27 @@ export function createCustomerView(container) {
                 <p class="tiny muted">
                   ${esc(row.typeLabel || '')}
                   ${row.createdAt ? ` · 접수 ${esc(fmtDateLong(localDateOf(row.createdAt)))}` : ''}
-                  ${row.resolvedAt ? ` · 해결 ${esc(fmtDateLong(localDateOf(row.resolvedAt)))}` : ''}
+                  ${row.answeredAt ? ` · 답변 ${esc(fmtDateTimeLong(row.answeredAt))}` : ''}
                 </p>
                 ${
-                  row.resolutionNote
-                    ? `<div class="customer-complaint__result"><strong>조치 내용</strong><p>${esc(row.resolutionNote)}</p></div>`
-                    : ''
+                  (row.replies || []).length
+                    ? `<div class="customer-complaint__replies"><strong>답변 ${row.replies.length}건</strong>${row.replies
+                        .map(
+                          (reply) => `<div class="customer-complaint__reply" data-complaint-reply="${esc(reply.id)}">
+                            <div class="customer-complaint__reply-head">
+                              <span class="badge badge--done">${esc(reply.roleLabel || '담당팀')}</span>
+                              <strong>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}</strong>
+                              <span class="tiny muted">${reply.createdAt ? esc(fmtDateTimeLong(reply.createdAt)) : ''}</span>
+                            </div>
+                            <p>${esc(reply.content)}</p>
+                          </div>`,
+                        )
+                        .join('')}</div>`
+                    : row.resolutionNote
+                      ? `<div class="customer-complaint__result"><strong>답변 · 조치 내용</strong><p>${esc(row.resolutionNote)}</p>${
+                          row.resolutionAt ? `<span class="tiny muted">${esc(fmtDateTimeLong(row.resolutionAt))}</span>` : ''
+                        }</div>`
+                      : '<p class="tiny muted customer-complaint__waiting">담당팀이 확인하고 있습니다. 답변이 등록되면 이곳에 표시됩니다.</p>'
                 }
               </article>`,
                 )
@@ -890,7 +906,7 @@ export function createCustomerView(container) {
             : ''
         }
         <details class="complaint-new" ${rows.length ? '' : 'open'}>
-          <summary>불편 사항 보내기</summary>
+          <summary>민원 · 문의 보내기</summary>
           <form class="form" data-customer-complaint-form novalidate>
             <div class="field">
               <label for="cc-title">제목</label>
@@ -906,7 +922,7 @@ export function createCustomerView(container) {
             </div>
             <div class="field">
               <label for="cc-content">내용</label>
-              <textarea class="textarea" id="cc-content" rows="4" maxlength="2000" data-customer-complaint-content placeholder="언제 · 어디서 · 어떤 점이 불편했는지 적어 주세요."></textarea>
+              <textarea class="textarea" id="cc-content" rows="4" maxlength="2000" data-customer-complaint-content placeholder="언제 · 어디서 · 어떤 점이 불편했는지, 또는 궁금한 점을 적어 주세요."></textarea>
             </div>
             ${
               draft.photos.length
@@ -1521,7 +1537,7 @@ export function createCustomerView(container) {
     const type = form.querySelector('[data-customer-complaint-type]')?.value || 'etc';
     const content = form.querySelector('[data-customer-complaint-content]')?.value || '';
     if (!content.trim()) {
-      toast('불편 사항 내용을 적어 주세요.', { tone: 'error' });
+      toast('민원 · 문의 내용을 적어 주세요.', { tone: 'error' });
       return;
     }
     const button = form.querySelector('button[type=submit]');
@@ -1540,7 +1556,7 @@ export function createCustomerView(container) {
       );
       state.complaint = { photos: [] };
       await render();
-      toast(`불편 사항을 접수했습니다. (${saved.no || ''}) 대표가 확인하고 조치 내용을 알려 드립니다.`, { duration: 9000 });
+      toast(`민원 · 문의를 접수했습니다. (${saved.no || ''}) 담당팀 · 관리자가 확인하고 답변을 남깁니다.`, { duration: 9000 });
       const panel = $('[data-customer-complaints]', container);
       if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
     } catch (error) {

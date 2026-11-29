@@ -4237,6 +4237,38 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
 .complaint-site-row__head strong { font-size: 12.5px; font-weight: 800; }
 .complaint-site-row__head > .badge { flex: none; white-space: nowrap; }
 .complaint-site-row__request { margin: 6px 0 4px; padding: 8px 9px; border-radius: 10px; background: var(--brand-50); font-size: 11.5px; line-height: 1.5; color: var(--body); white-space: pre-line; }
+.complaint-site-row__content { margin: 6px 0 4px; font-size: 11.5px; line-height: 1.55; color: var(--body); white-space: pre-line; }
+.complaint-site-row__photos { margin-top: 6px; }
+
+/* v2.17.0 — 민원 · 문의 답변 (담당팀 · 부관리자 · 대표) */
+.complaint-replies { display: grid; gap: 6px; margin: 8px 0 4px; }
+.complaint-reply { padding: 8px 9px; border-radius: 10px; background: var(--brand-50); }
+.complaint-reply__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.complaint-reply__head strong { font-size: 10.5px; font-weight: 800; color: var(--brand-700); }
+.complaint-reply__head span { font-size: 10px; color: var(--muted); }
+.complaint-reply p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--body); white-space: pre-line; }
+.complaint-reply-form { gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.complaint-reply-form .field { margin: 0; }
+.complaint-reply-form .field > label { font-size: 10.5px; font-weight: 800; color: var(--ink-soft); }
+.complaint-reply-form .btn-row { margin: 0; }
+.customer-complaint__replies { display: grid; gap: 6px; margin-top: 8px; }
+.customer-complaint__replies > strong { font-size: 10.5px; font-weight: 800; color: var(--brand-700); }
+.customer-complaint__reply { padding: 8px 9px; border-radius: 10px; background: var(--brand-50); }
+.customer-complaint__reply-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.customer-complaint__reply-head strong { font-size: 10.5px; font-weight: 800; color: var(--ink-soft); }
+.customer-complaint__reply-head .badge { font-size: 9.5px; }
+.customer-complaint__reply p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--body); white-space: pre-line; }
+.customer-complaint__waiting { margin: 7px 0 0; padding: 7px 9px; border-radius: 10px; background: var(--surface-2, #f7f8f5); }
+
+/* v2.17.0 — 현장 · 일정 · 보고의 업장 카드 · 상단 추가/제거 짝 */
+.site-ops-card { padding: 12px; }
+.site-ops-card .section-head { margin-bottom: 6px; }
+.site-ops-card__meta { margin: 4px 0 8px; }
+.site-danger--inline { margin-top: 10px; padding-top: 10px; }
+.admin-remove-picker { border: 1px solid var(--danger-100, #f6d4d0); background: #fffafa; }
+.admin-remove-picker .staff-row { border-bottom: 1px solid var(--line); }
+.admin-remove-picker .staff-row:last-child { border-bottom: 0; }
+.manager-complaint .complaint-reply-form { margin-top: 8px; }
 
 /* ---------- 10단계 — 직원 100점 평가 ---------- */
 .eval-row { padding: 11px 12px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }

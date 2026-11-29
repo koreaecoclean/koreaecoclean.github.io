@@ -4,7 +4,7 @@
  * 화면 상태는 admin.js가 들고 있고, 이 파일은 HTML 조각만 만듭니다.
  */
 
-import { esc, fmtWon } from '../ui.js';
+import { esc, fmtWon, fmtDateLong, fmtDateTimeLong, localDateOf } from '../ui.js';
 import {
   QUOTE_STATUS,
   AGREEMENT_STATUS,
@@ -13,6 +13,9 @@ import {
   SURVEY_PHOTO_AREAS,
   QUOTE_DIFFICULTIES,
   QUOTE_TEAM_SIZES,
+  complaintStatus,
+  complaintStatusKey,
+  complaintTypeLabel,
 } from '../store.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT, APP_URL, DEFAULT_CHECKLISTS, categoryMetaOf } from '../seed.js';
 import { inviteUrl, quoteSmsHref, quoteMailtoHref } from '../invite.js';
@@ -635,7 +638,67 @@ export function managerSitesTemplate(sites, lastBySite) {
 /* v2.8.2 — 직원관리 & 근무태도 체크 패널은 없어졌습니다.
    직원 평가(A~F)와 다른 직원의 관리는 대표만 봅니다. */
 
-export function managerDashboardTemplate({ session, sites, lastBySite, myContracts = [] }) {
+/**
+ * v2.17.0 — 부관리자(본부장) 본인 관할 업장의 고객 민원 · 문의.
+ *  · 답변을 남기면 고객 화면에 「부관리자 · 이름 · 시각」으로 표시됩니다.
+ *  · 다른 업장 · 금액 · 평가는 넘어오지 않습니다.
+ */
+export function managerComplaintsTemplate(complaints = []) {
+  const rows = Array.isArray(complaints) ? complaints : [];
+  const open = rows.filter((row) => complaintStatusKey(row) !== 'resolved').length;
+  return `
+    <section class="panel" data-manager-complaints>
+      <div class="section-head">
+        <h2>💬 고객 민원 · 문의</h2>
+        <p>${rows.length ? `답변 전 ${open}건 · 전체 ${rows.length}건` : '접수된 민원 없음'}</p>
+      </div>
+      <p class="tiny muted" style="margin:-6px 0 10px">
+        본인 관할 업장의 고객 민원 · 문의입니다. 답변을 보내면 고객 화면에 <strong>부관리자 · 답변 시각</strong>과 함께 바로 보입니다.
+      </p>
+      ${
+        rows.length
+          ? `<div class="complaint-site-list">${rows
+              .map((row) => {
+                const status = complaintStatus(row);
+                return `
+                <article class="complaint-site-row" data-manager-complaint="${esc(row.id)}" data-complaint-status="${esc(complaintStatusKey(row))}">
+                  <div class="complaint-site-row__head">
+                    <strong>${esc(row.title || '고객 문의')}</strong>
+                    <span class="badge ${status.badge}">${esc(status.label)}</span>
+                  </div>
+                  <span class="tiny muted">${esc(row.siteName || '')} · ${esc(complaintTypeLabel(row.type))}${row.createdAt ? ` · 접수 ${esc(fmtDateLong(localDateOf(row.createdAt)))}` : ''}</span>
+                  <p class="complaint-site-row__content">${esc(row.content || '')}</p>
+                  ${
+                    (row.replies || []).length
+                      ? `<div class="complaint-replies">${row.replies
+                          .map(
+                            (reply) => `<div class="complaint-reply" data-complaint-reply="${esc(reply.id)}">
+                              <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '답변')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
+                              <p>${esc(reply.content)}</p>
+                            </div>`,
+                          )
+                          .join('')}</div>`
+                      : ''
+                  }
+                  <form class="form complaint-reply-form" data-complaint-reply-form="${esc(row.id)}" data-complaint-site="${esc(row.siteId)}" novalidate>
+                    <div class="field">
+                      <label for="mcr-${esc(row.id)}">답변 <span class="tiny muted">(고객 화면에 표시)</span></label>
+                      <textarea class="textarea" id="mcr-${esc(row.id)}" rows="2" maxlength="1000" data-complaint-reply-content placeholder="예: 화장실 배수구 트랩 세척 · 소독 완료했습니다."></textarea>
+                    </div>
+                    <div class="btn-row">
+                      <button class="btn btn--quiet btn--sm" type="button" data-complaint-reply-check="${esc(row.id)}" data-complaint-site="${esc(row.siteId)}">확인 중으로</button>
+                      <button class="btn btn--primary btn--sm" type="submit">답변 보내기</button>
+                    </div>
+                  </form>
+                </article>`;
+              })
+              .join('')}</div>`
+          : '<p class="tiny muted">아직 접수된 민원 · 문의가 없습니다. 고객이 보내면 이곳에 나타납니다.</p>'
+      }
+    </section>`;
+}
+
+export function managerDashboardTemplate({ session, sites, lastBySite, myContracts = [], complaints = [] }) {
   const myContract = myContracts[0] || null;
   const status = myContract ? STAFF_STATUS[myContract.status] || STAFF_STATUS.draft : null;
   return `
@@ -660,6 +723,7 @@ export function managerDashboardTemplate({ session, sites, lastBySite, myContrac
       </p>
     </section>
     ${managerSitesTemplate(sites, lastBySite)}
+    ${managerComplaintsTemplate(complaints)}
     ${
       myContract
         ? `<section class="panel" data-manager-my-contract="${esc(myContract.id)}">

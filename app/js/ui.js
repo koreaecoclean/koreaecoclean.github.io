@@ -78,6 +78,18 @@ export function weekdayShort(iso) {
 }
 
 /** '오전 7:20' */
+/**
+ * ISO 시각 → '11월 29일 (일) 오후 3:20' — 기기 시간대(한국) 기준.
+ * 답변 · 접수 시각처럼 날짜와 시각을 함께 보여 줄 때 씁니다.
+ */
+export function fmtDateTimeLong(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAYS[date.getDay()]}) ${fmtTime(`${pad(date.getHours())}:${pad(date.getMinutes())}`)}`;
+}
+
 export function fmtTime(hm) {
   if (!hm) return '';
   const [h, m] = String(hm).split(':').map(Number);

@@ -16,6 +16,7 @@ import {
   confirmDialog,
   setBusy,
   fmtDateLong,
+  fmtDateTimeLong,
   fmtTime,
   fmtBytes,
   toISODate,
@@ -2050,8 +2051,10 @@ export function createLeaderView(container) {
   const COMPLAINT_BADGE = { open: 'badge--wait', handling: 'badge--revise', resolved: 'badge--done' };
 
   /**
-   * 대표가 전달한 조치 요청만 보입니다.
-   * 다른 업장 · 내부 평가 · 재발 방지 메모 · 접수자 연락처는 넘어오지 않습니다.
+   * v2.17.0 — 담당팀(팀장 · 부관리자)이 보는 「고객 민원 · 문의」.
+   *  · 내가 배정된 이 업장의 민원 · 문의만 보입니다(다른 업장은 저장소에서 0건으로 막습니다).
+   *  · 답변을 남기면 고객 화면에 역할(담당팀 · 부관리자) · 이름 · 답변 시각과 함께 바로 보입니다.
+   *  · 내부 평가 · 재발 방지 메모 · 다른 직원의 정보는 넘어오지 않습니다.
    */
   function siteComplaintsTemplate(site) {
     const rows = state.siteComplaints || [];
@@ -2059,11 +2062,11 @@ export function createLeaderView(container) {
     return `
       <section class="panel complaint-site" data-site-complaints="${esc(site.id)}">
         <div class="section-head">
-          <h2>고객 컴플레인 · 조치 요청</h2>
-          <p>${rows.length ? `진행 ${open.length}건 · 전체 ${rows.length}건` : '전달된 요청 없음'}</p>
+          <h2>💬 고객 민원 · 문의</h2>
+          <p>${rows.length ? `답변 전 ${open.length}건 · 전체 ${rows.length}건` : '접수된 민원 없음'}</p>
         </div>
         <p class="tiny muted" style="margin:-6px 0 10px">
-          대표가 전달한 조치 요청만 보입니다. 처리한 내용은 보고서 메모에 남기거나 대표에게 알려 주세요.
+          내가 담당하는 이 업장의 고객 민원 · 문의입니다. 답변을 보내면 고객 화면에 <strong>담당팀 · 답변 시각</strong>과 함께 바로 보입니다.
         </p>
         ${
           rows.length
@@ -2072,18 +2075,93 @@ export function createLeaderView(container) {
                   (row) => `
               <div class="complaint-site-row" data-site-complaint="${esc(row.id)}" data-complaint-status="${esc(row.status)}">
                 <div class="complaint-site-row__head">
-                  <strong>${esc(row.title || '고객 요청')}</strong>
+                  <strong>${esc(row.title || '고객 문의')}</strong>
                   <span class="badge ${COMPLAINT_BADGE[row.status] || 'badge--wait'}">${esc(row.statusLabel || '접수')}</span>
                 </div>
                 <span class="tiny muted">${esc(row.typeLabel || '')}${row.createdAt ? ` · 접수 ${esc(fmtDateLong(localDateOf(row.createdAt)))}` : ''}</span>
-                <p class="complaint-site-row__request">${esc(row.request)}</p>
-                ${row.requestedAt ? `<span class="tiny muted">대표 전달 ${esc(fmtDateLong(localDateOf(row.requestedAt)))}</span>` : ''}
+                <p class="complaint-site-row__content">${esc(row.content || '')}</p>
+                ${
+                  (row.photos || []).length
+                    ? `<div class="issue-thumbs complaint-site-row__photos">${row.photos
+                        .map(
+                          (photo) => `<img src="${esc(store.photoThumbUrl(photo))}" alt="민원 사진" loading="lazy" decoding="async">`,
+                        )
+                        .join('')}</div>`
+                    : ''
+                }
+                ${
+                  (row.replies || []).length
+                    ? `<div class="complaint-replies" data-site-complaint-replies="${esc(row.id)}">${row.replies
+                        .map(
+                          (reply) => `<div class="complaint-reply" data-complaint-reply="${esc(reply.id)}">
+                            <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '담당팀')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
+                            <p>${esc(reply.content)}</p>
+                          </div>`,
+                        )
+                        .join('')}</div>`
+                    : ''
+                }
+                <form class="form complaint-reply-form" data-site-complaint-reply-form="${esc(row.id)}" data-complaint-site="${esc(site.id)}" novalidate>
+                  <div class="field">
+                    <label for="csr-${esc(row.id)}">답변</label>
+                    <textarea class="textarea" id="csr-${esc(row.id)}" rows="2" maxlength="1000" data-complaint-reply-content placeholder="예: 화장실 배수구 트랩 세척 · 소독 완료했습니다.">${esc((row.replies || []).length ? '' : row.request || '')}</textarea>
+                  </div>
+                  <div class="btn-row">
+                    <button class="btn btn--quiet btn--sm" type="button" data-site-complaint-check="${esc(row.id)}" data-complaint-site="${esc(site.id)}">확인 중으로</button>
+                    <button class="btn btn--primary btn--sm" type="submit">답변 보내기</button>
+                  </div>
+                </form>
+                ${row.request ? `<p class="tiny muted">대표 요청 · ${esc(row.request)}</p>` : ''}
               </div>`,
                 )
                 .join('')}</div>`
-            : '<p class="tiny muted">아직 전달된 컴플레인이 없습니다.</p>'
+            : '<p class="tiny muted">아직 접수된 민원 · 문의가 없습니다. 고객이 보내면 이곳에 나타납니다.</p>'
         }
       </section>`;
+  }
+
+  /** 답변 보내기 — 담당팀 · 부관리자. 저장소가 배정 업장만 허용합니다. */
+  async function submitSiteComplaintReply(form) {
+    const siteId = form.dataset.complaintSite || state.siteId;
+    const complaintId = form.dataset.siteComplaintReplyForm;
+    const content = form.querySelector('[data-complaint-reply-content]')?.value || '';
+    if (!content.trim()) {
+      toast('답변 내용을 적어 주세요.', { tone: 'error' });
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    const button = form.querySelector('button[type=submit]');
+    if (button) setBusy(button, true, '보내는 중…');
+    try {
+      await store.replyComplaint(siteId, complaintId, { content }, { actor: state.session });
+      await render();
+      toast('답변을 보냈습니다. 고객 화면에 담당팀 · 답변 시각과 함께 표시됩니다.', { duration: 8000 });
+    } catch (error) {
+      toast(error.message || '답변을 보내지 못했습니다.', { tone: 'error' });
+      if (button) setBusy(button, false);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** 처리 상태만 변경 — 확인 중으로. */
+  async function setSiteComplaintChecking(button) {
+    const siteId = button.dataset.complaintSite || state.siteId;
+    const complaintId = button.dataset.siteComplaintCheck;
+    if (state.busy) return;
+    state.busy = true;
+    setBusy(button, true, '바꾸는 중…');
+    try {
+      await store.replyComplaint(siteId, complaintId, { status: 'handling' }, { actor: state.session });
+      await render();
+      toast('확인 중으로 바꿨습니다. 고객 화면에도 표시됩니다.');
+    } catch (error) {
+      toast(error.message || '상태를 바꾸지 못했습니다.', { tone: 'error' });
+      setBusy(button, false);
+    } finally {
+      state.busy = false;
+    }
   }
 
   async function submitIssue(siteId, button) {
@@ -2853,6 +2931,11 @@ export function createLeaderView(container) {
   }
 
   async function onSubmit(event) {
+    if (event.target.matches('[data-site-complaint-reply-form]')) {
+      event.preventDefault();
+      await submitSiteComplaintReply(event.target);
+      return;
+    }
     if (event.target.matches('[data-visit-manual-form]')) {
       event.preventDefault();
       await submitVisitException(event.target);
@@ -2971,6 +3054,13 @@ export function createLeaderView(container) {
   }
 
   async function onClick(event) {
+    /* -------- v2.17.0 — 고객 민원 · 문의 답변 -------- */
+    const complaintCheck = event.target.closest('[data-site-complaint-check]');
+    if (complaintCheck) {
+      await setSiteComplaintChecking(complaintCheck);
+      return;
+    }
+
     /* -------- 7단계 — 특이사항 등록 -------- */
     const issueSubmit = event.target.closest('[data-issue-submit]');
     if (issueSubmit) {

@@ -6,7 +6,7 @@
  * - 고객 계정과 방 입장 상태 확인
  */
 
-import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
+import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtDateTimeLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
 import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor } from '../store.js';
 import { openReportSheet } from './report-sheet.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
@@ -157,6 +157,8 @@ export function createAdminView(container) {  const state = {
     // 10단계 — 직원 100점 평가 · 고객 컴플레인 · 대표 대시보드 접기
     evaluation: { month: '', open: '', draft: null, memo: '' },
     complaints: { filter: '', open: '' },
+    // v2.17.0 — 상단 빠른 실행 [− 업장 제거] · [− 팀장 · 직원 제거] 목록
+    adminRemovePicker: '',
     folded: {},
     // v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (대표 전용)
     drive: {
@@ -2243,6 +2245,47 @@ export function createAdminView(container) {  const state = {
     return card ? card.querySelector('[data-complaint-handle-box]') : null;
   }
 
+  /** v2.17.0 — 대표도 민원 · 문의에 바로 답변을 남깁니다(고객 화면에 「대표」로 표시). */
+  async function submitComplaintReply(form) {
+    const siteId = form.dataset.complaintSite;
+    const complaintId = form.dataset.complaintReplyForm;
+    const content = form.querySelector('[data-complaint-reply-content]')?.value || '';
+    if (!content.trim()) {
+      toast('답변 내용을 적어 주세요.', { tone: 'error' });
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    const button = form.querySelector('button[type=submit]');
+    if (button) setBusy(button, true, '보내는 중…');
+    try {
+      await store.replyComplaint(siteId, complaintId, { content }, { actor: state.session });
+      await render();
+      toast('답변을 등록했습니다. 고객 화면에 대표 · 답변 시각과 함께 표시됩니다.', { duration: 8000 });
+    } catch (error) {
+      toast(error.message || '답변을 등록하지 못했습니다.', { tone: 'error' });
+      if (button) setBusy(button, false);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** 답변 없이 처리 상태만 「확인 중」으로. */
+  async function setComplaintChecking(button) {
+    try {
+      await store.replyComplaint(
+        button.dataset.complaintSite,
+        button.dataset.complaintReplyCheck,
+        { status: 'handling' },
+        { actor: state.session },
+      );
+      await render();
+      toast('확인 중으로 바꿨습니다. 고객 화면에도 표시됩니다.');
+    } catch (error) {
+      toast(error.message || '상태를 바꾸지 못했습니다.', { tone: 'error' });
+    }
+  }
+
   async function setComplaintStatus(button, status) {
     try {
       await store.updateComplaint(
@@ -3076,6 +3119,58 @@ export function createAdminView(container) {  const state = {
       </details>`;
   }
 
+  /**
+   * v2.17.0 — 「현장 · 일정 · 보고」의 업장 카드.
+   *  · 대표가 계약이 끝난 업장을 이 화면에서 바로 찾아 [업장 제거]할 수 있게 합니다.
+   *  · 계약 · 운영 정보는 기존 편집기(코드 · 용품 · 설정)를 그대로 열어 줍니다(중복 입력칸 없음).
+   */
+  function siteOpsListTemplate(sites, leaders, complaints) {
+    const rows = Array.isArray(sites) ? sites : [];
+    const openBy = (siteId) =>
+      (complaints || []).filter((row) => (row.siteId || '') === siteId && isComplaintOpen(row)).length;
+    return `
+      <section data-site-ops-list>
+        <div class="section-head">
+          <h2>현장</h2>
+          <p>${rows.length}곳 · 계약이 끝난 업장은 여기서 바로 제거</p>
+        </div>
+        <div class="stack-10">
+          ${rows
+            .map((site) => {
+              const team = leaders
+                .filter((leader) => (leader.assignedSiteIds || []).includes(site.id))
+                .map((leader) => `${leader.name} ${leader.title || '팀장'}`)
+                .join(' · ');
+              const open = openBy(site.id);
+              const period = `${site.startDate ? esc(site.startDate) : '시작일 미정'} ~ ${site.contractEnd ? esc(site.contractEnd) : '종료일 미정'}`;
+              return `
+                <article class="panel site-ops-card" data-site-ops="${esc(site.id)}">
+                  <div class="section-head">
+                    <div>
+                      <h3>${esc(site.name)}</h3>
+                      <p>${esc(site.code)} · ${esc(site.frequency || '주기 미정')}</p>
+                    </div>
+                    <span class="badge ${open ? 'badge--wait' : 'badge--done'}">${open ? `민원 답변 전 ${open}` : '민원 없음'}</span>
+                  </div>
+                  <dl class="kv kv--left site-ops-card__meta">
+                    <dt>계약 기간</dt><dd>${period}</dd>
+                    <dt>담당팀</dt><dd>${esc(team || '미배정')}</dd>
+                  </dl>
+                  <div class="btn-row btn-row--stack">
+                    <button class="btn btn--quiet btn--sm" type="button" data-open-site-tools="${esc(site.id)}">계약 · 운영 정보 관리</button>
+                    ${
+                      isCeoNow()
+                        ? `<button class="btn btn--danger btn--sm" type="button" data-remove-site="${esc(site.id)}">업장 제거</button>`
+                        : ''
+                    }
+                  </div>
+                </article>`;
+            })
+            .join('')}
+        </div>
+      </section>`;
+  }
+
   function scheduleSiteFormTemplate(site, today) {
     const config = siteSchedule(site);
     const overrides = site.scheduleOverrides || [];
@@ -3175,6 +3270,14 @@ export function createAdminView(container) {  const state = {
           <span class="field__label">최근 현장 기록</span>
           <ul data-schedule-visits="${esc(site.id)}">${visitsHtml}</ul>
         </div>
+        ${
+          isCeoNow()
+            ? `<div class="site-danger site-danger--inline" data-site-danger="${esc(site.id)}">
+                 <button class="btn btn--danger btn--sm" type="button" data-remove-site="${esc(site.id)}">업장 제거</button>
+                 <span class="tiny muted">계약이 끝난 업장을 제거합니다. 보고 · 1회용 코드도 함께 정리됩니다. (대표만)</span>
+               </div>`
+            : ''
+        }
       </section>`;
   }
 
@@ -3902,6 +4005,18 @@ export function createAdminView(container) {  const state = {
             : ''
         }
         ${
+          (complaint.replies || []).length
+            ? `<div class="complaint-replies" data-complaint-replies="${esc(complaint.id)}">${complaint.replies
+                .map(
+                  (reply) => `<div class="complaint-reply" data-complaint-reply="${esc(reply.id)}">
+                    <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '답변')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
+                    <p>${esc(reply.content)}</p>
+                  </div>`,
+                )
+                .join('')}</div>`
+            : ''
+        }
+        ${
           complaint.resolution && complaint.resolution.note
             ? `<div class="complaint-resolution"><strong>조치 내용</strong><p>${esc(complaint.resolution.note)}</p>${
                 complaint.resolution.prevention
@@ -3910,6 +4025,16 @@ export function createAdminView(container) {  const state = {
               }<span>${esc(complaint.resolution.by || '')}${complaint.resolvedAt ? ` · ${esc(fmtDateLong(localDateOf(complaint.resolvedAt)))}` : ''}</span></div>`
             : ''
         }
+        <form class="form complaint-reply-form" data-complaint-reply-form="${esc(complaint.id)}" data-complaint-site="${esc(complaint.siteId)}" novalidate>
+          <div class="field">
+            <label for="cr-${esc(complaint.id)}">답변 <span class="tiny muted">(고객 화면에 표시)</span></label>
+            <textarea class="textarea" id="cr-${esc(complaint.id)}" rows="2" maxlength="1000" data-complaint-reply-content placeholder="예: 배수구 트랩 세척 · 소독 완료했습니다."></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn--quiet btn--sm" type="button" data-complaint-reply-check="${esc(complaint.id)}" data-complaint-site="${esc(complaint.siteId)}">확인 중으로</button>
+            <button class="btn btn--primary btn--sm" type="submit">답변 등록</button>
+          </div>
+        </form>
         ${
           key === 'resolved'
             ? ''
@@ -3982,13 +4107,14 @@ export function createAdminView(container) {  const state = {
       <section class="panel complaint-panel" data-complaint-panel>
         <div class="section-head">
           <div>
-            <h2>고객 컴플레인</h2>
+            <h2>💬 고객 민원 · 문의</h2>
             <p>미해결 ${stats.unresolved}건 · 접수 ${stats.open} · 조치 중 ${stats.handling} · 해결 ${stats.resolved}</p>
           </div>
         </div>
         <p class="tiny muted" style="margin:-6px 0 10px">
-          고객이 ③ 관리에서 보낸 불편 사항과 대표가 직접 접수한 건입니다.
-          담당 팀장에게 <strong>조치 요청</strong>을 전달하면 팀장 화면에 <strong>요청 내용과 진행 상태만</strong> 보이고, 평가 점수·내부 메모는 보이지 않습니다.
+          고객이 ③ 관리에서 보낸 민원 · 문의와 대표가 직접 접수한 건입니다.
+          <strong>담당팀(팀장 · 부관리자)은 본인 업장의 민원을 확인하고 답변</strong>하며, 그 답변은 고객 화면에 역할 · 이름 · 시각과 함께 보입니다.
+          평가 점수 · 재발 방지 메모는 담당팀에게 보이지 않습니다.
         </p>
         <div class="chips billing-filters" data-complaint-filters>
           ${COMPLAINT_FILTERS.map(
@@ -4198,12 +4324,15 @@ export function createAdminView(container) {  const state = {
     { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
   ];
 
-  /** 대표가 어느 묶음을 보든 한 번에 추가하는 빠른 실행 (v2.16.2 · v2.16.5 드라이브 업로드) */
-  function adminQuickActionsTemplate({ driveCount = 0, driveReady = false } = {}) {
+  /** 대표가 어느 묶음을 보든 한 번에 추가 · 제거하는 빠른 실행 (v2.16.2 · v2.17.0 제거 짝) */
+  function adminQuickActionsTemplate({ driveCount = 0, driveReady = false, sites = [], accounts = [] } = {}) {
+    const picker = state.adminRemovePicker || '';
     return `
       <div class="admin-quick" data-admin-quick>
         <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
+        ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="site">− 업장 제거</button>` : ''}
         <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
+        ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="staff">− 팀장 · 직원 제거</button>` : ''}
         ${
           isCeoNow()
             ? `<button class="btn btn--ghost btn--sm drive-quick" type="button" data-drive-quick>
@@ -4214,8 +4343,60 @@ export function createAdminView(container) {  const state = {
                }</span>`
             : ''
         }
-        <span class="tiny muted">어느 묶음을 보고 있어도 여기서 바로 등록합니다.</span>
-      </div>`;
+        <span class="tiny muted">추가와 제거를 어느 묶음에서든 바로 합니다.</span>
+      </div>
+      ${picker ? adminRemovePickerTemplate(picker, { sites, accounts }) : ''}`;
+  }
+
+  /** v2.17.0 — 상단 [− 업장 제거] · [− 팀장 · 직원 제거] 로 고르는 목록 (확인창은 기존 그대로) */
+  function adminRemovePickerTemplate(kind, { sites = [], accounts = [] } = {}) {
+    const isSite = kind === 'site';
+    const staff = accounts.filter((row) => row.role !== 'admin');
+    const rows = isSite
+      ? sites
+          .map(
+            (site) => `<div class="staff-row" data-remove-pick="site:${esc(site.id)}">
+              <div class="staff-row__who">
+                <div>
+                  <strong>${esc(site.name)}</strong>
+                  <span>${esc(site.code)}${site.frequency ? ` · ${esc(site.frequency)}` : ''}${site.contractEnd ? ` · 계약 종료 ${esc(site.contractEnd)}` : ''}</span>
+                </div>
+              </div>
+              <button class="btn btn--danger btn--sm" type="button" data-remove-site="${esc(site.id)}">업장 제거</button>
+            </div>`,
+          )
+          .join('')
+      : staff
+          .map(
+            (account) => `<div class="staff-row" data-remove-pick="staff:${esc(account.id)}">
+              <div class="staff-row__who">
+                <div>
+                  <strong>${esc(account.name)} ${esc(account.title || '팀장')}</strong>
+                  <span>${esc(account.phonePretty || account.phone || '')} · 담당 ${(account.assignedSiteIds || []).length}곳 · ${esc(account.leaderCode || '-')}</span>
+                </div>
+              </div>
+              <button class="btn btn--danger btn--sm" type="button" data-remove-account="${esc(account.id)}">팀장 제거</button>
+            </div>`,
+          )
+          .join('');
+    return `
+      <section class="panel admin-remove-picker" data-admin-remove-picker="${esc(kind)}">
+        <div class="section-head">
+          <div>
+            <h2>${isSite ? '− 업장 제거' : '− 팀장 · 직원 제거'}</h2>
+            <p>${isSite ? `${sites.length}곳` : `${staff.length}명`} · 대표 전용</p>
+          </div>
+          <button class="btn btn--quiet btn--sm" type="button" data-quick-remove-close>닫기</button>
+        </div>
+        <p class="hint">
+          ${isSite
+            ? '계약이 끝난 업장을 고르면 확인창 뒤 제거됩니다. 청소 보고 · 1회용 코드 · 담당 배정이 함께 정리되고, 견적서 · 계약서는 문서로 남습니다.'
+            : '그만둔 팀장 · 직원을 고르면 확인창 뒤 제거됩니다. 담당 현장은 미배정이 되고, 팀장 고유코드로 다시 로그인할 수 없습니다.'}
+        </p>
+        <div class="staff-list">
+          ${rows || `<p class="tiny muted">${isSite ? '등록된 업장이 없습니다.' : '등록된 팀장 · 직원이 없습니다.'}</p>`}
+        </div>
+      </section>`;
   }
 
   function adminGroupsTemplate({ active, counts = {} }) {
@@ -4428,7 +4609,7 @@ export function createAdminView(container) {  const state = {
       </div>
       ${modeSwitchTemplate(getWorkMode())}
 
-      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || '') })}
+      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts })}
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal } })}
 
@@ -4469,6 +4650,8 @@ export function createAdminView(container) {  const state = {
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
+
+      ${siteOpsListTemplate(sites, leaders, complaints)}
 
       ${scheduleSettingsTemplate(sites, schedule)}
 
@@ -4664,12 +4847,15 @@ export function createAdminView(container) {  const state = {
         const reports = await store.listReports({ siteId: site.id, limit: 1 }, { actor: session });
         lastBySite[site.id] = reports[0] || null;
       }
+      // v2.17.0 — 부관리자도 본인 관할 업장의 고객 민원 · 문의를 보고 답변합니다(금액 · 평가는 제외).
+      const complaints = await store.listComplaints({}, { actor: session }).catch(() => []);
       if (token !== renderToken) return;
       container.innerHTML = managerDashboardTemplate({
         session,
         sites: allowed,
         lastBySite,
         myContracts,
+        complaints,
       });
       return;
     }
@@ -5434,6 +5620,11 @@ export function createAdminView(container) {  const state = {
       await submitComplaintForm(event.target);
       return;
     }
+    if (event.target.matches('[data-complaint-reply-form]')) {
+      event.preventDefault();
+      await submitComplaintReply(event.target);
+      return;
+    }
     if (event.target.matches('[data-staff-check-form]')) {
       event.preventDefault();
       const form = event.target;
@@ -5967,6 +6158,37 @@ export function createAdminView(container) {  const state = {
       return;
     }
 
+    const openSiteTools = event.target.closest('[data-open-site-tools]');
+    if (openSiteTools) {
+      state.adminGroup = 'tools';
+      state.openDetails = openSiteTools.dataset.openSiteTools;
+      await render();
+      const card = container.querySelector(`[data-site-card="${state.openDetails}"]`);
+      if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+
+    const quickRemove = event.target.closest('[data-quick-remove]');
+    if (quickRemove) {
+      if (!isCeoNow()) {
+        toast('제거는 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+        return;
+      }
+      const kind = quickRemove.dataset.quickRemove === 'staff' ? 'staff' : 'site';
+      state.adminRemovePicker = state.adminRemovePicker === kind ? '' : kind;
+      await render();
+      const box = container.querySelector('[data-admin-remove-picker]');
+      if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+
+    const quickRemoveClose = event.target.closest('[data-quick-remove-close]');
+    if (quickRemoveClose) {
+      state.adminRemovePicker = '';
+      await render();
+      return;
+    }
+
     const quickAdd = event.target.closest('[data-quick-add]');
     if (quickAdd) {
       const kind = quickAdd.dataset.quickAdd;
@@ -6090,6 +6312,12 @@ export function createAdminView(container) {  const state = {
     const complaintHandleButton = event.target.closest('[data-complaint-handle]');
     if (complaintHandleButton) {
       await setComplaintStatus(complaintHandleButton, 'handling');
+      return;
+    }
+
+    const complaintReplyCheck = event.target.closest('[data-complaint-reply-check]');
+    if (complaintReplyCheck) {
+      await setComplaintChecking(complaintReplyCheck);
       return;
     }
 

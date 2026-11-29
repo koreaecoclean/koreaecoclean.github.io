@@ -2299,19 +2299,41 @@ export const COMPLAINT_STATUS = {
 
 export const COMPLAINT_STATUS_ORDER = ['open', 'handling', 'resolved'];
 
-/** 컴플레인 유형 — 고객이 고르는 불편 사항 종류. */
+/**
+ * 컴플레인(민원 · 문의) 유형 — 고객이 고르는 종류.
+ *  · v2.17.0 — 「일반 문의」를 맨 앞에 두고, 「청소 품질」 → 「청소 민원」,
+ *    「요청 사항」 → 「추가 요청」으로 이름을 고객이 쓰는 말에 맞췄습니다.
+ *    저장 키(quality · request …)는 그대로라 예전 데이터도 그대로 읽힙니다.
+ */
 export const COMPLAINT_TYPES = {
-  quality: '청소 품질',
+  inquiry: '일반 문의',
+  quality: '청소 민원',
   schedule: '일정 · 시간',
   staff: '직원 응대',
   facility: '시설 · 장비',
-  request: '요청 사항',
+  request: '추가 요청',
   etc: '기타',
+};
+
+/** 고객 화면에 보이는 처리 상태 — 접수 → 확인 중 → 답변 완료. */
+export const COMPLAINT_CUSTOMER_STATUS = {
+  open: '접수',
+  handling: '확인 중',
+  resolved: '답변 완료',
+};
+
+/** 답변을 남긴 사람의 역할 — 고객에게는 이 이름으로 보입니다. */
+export const COMPLAINT_REPLY_ROLES = {
+  leader: '담당팀',
+  manager: '부관리자',
+  ceo: '대표',
+  admin: '대표',
 };
 
 export const COMPLAINT_NO_PREFIX = 'CP';
 export const MAX_SITE_COMPLAINTS = 80;
 export const MAX_COMPLAINT_PHOTOS = 4;
+export const MAX_COMPLAINT_REPLIES = 40;
 
 export function complaintStatusKey(input) {
   const key = input && input.status;
@@ -2325,6 +2347,26 @@ export function complaintStatus(input) {
 /** 아직 해결되지 않은 컴플레인 — 접수 · 조치 중. */
 export function isComplaintOpen(input) {
   return complaintStatusKey(input) !== 'resolved';
+}
+
+/** 고객 화면용 상태 이름 — 접수 / 확인 중 / 답변 완료. */
+export function complaintCustomerStatusLabel(input) {
+  return COMPLAINT_CUSTOMER_STATUS[complaintStatusKey(input)] || COMPLAINT_CUSTOMER_STATUS.open;
+}
+
+/** 답변 역할 키 — 대표는 ceo, 부관리자는 manager, 그 밖의 직원은 leader. */
+export function complaintReplyRole(actor) {
+  if (!actor) return '';
+  if (actorRole(actor) === 'admin') return 'ceo';
+  if (actorRole(actor) === 'leader') {
+    return actor.staffRole === 'manager' || (actor.account && actor.account.staffRole === 'manager') ? 'manager' : 'leader';
+  }
+  return '';
+}
+
+/** 답변 역할 이름 — 담당팀 / 부관리자 / 대표. */
+export function complaintReplyRoleLabel(role) {
+  return COMPLAINT_REPLY_ROLES[role] || COMPLAINT_REPLY_ROLES.leader;
 }
 
 export function complaintTypeLabel(value) {
@@ -2348,6 +2390,38 @@ export function nextComplaintNo(complaints, month = todayISO().slice(0, 7).repla
   return `${COMPLAINT_NO_PREFIX}-${key}-${pad3(max + 1)}`;
 }
 
+/** 답변 한 건 — 남긴 사람 · 역할 · 시각 · 내용. */
+export function normalizeComplaintReply(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const content = toText(source.content).slice(0, 1000);
+  const role = COMPLAINT_REPLY_ROLES[source.authorRole] ? source.authorRole : source.authorRole === 'admin' ? 'ceo' : 'leader';
+  return {
+    id: toText(source.id) || uid('crp'),
+    content,
+    authorId: toText(source.authorId),
+    authorName: toText(source.authorName),
+    authorTitle: toText(source.authorTitle),
+    authorRole: role === 'admin' ? 'ceo' : role,
+    roleLabel: toText(source.roleLabel) || complaintReplyRoleLabel(role),
+    createdAt: toText(source.createdAt),
+  };
+}
+
+/** 답변 목록 — 오래된 것부터(대화 순서), 내용 없는 줄은 빼고 최근 40건. */
+export function normalizeComplaintReplies(list) {
+  const rows = [];
+  const seen = new Set();
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || typeof item !== 'object') continue;
+    const row = normalizeComplaintReply(item);
+    if (!row.content || seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push(row);
+  }
+  rows.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  return rows.slice(-MAX_COMPLAINT_REPLIES);
+}
+
 /** 업장 안에 저장되는 컴플레인 한 건. */
 export function normalizeComplaint(input) {
   const source = input && typeof input === 'object' ? input : {};
@@ -2360,6 +2434,11 @@ export function normalizeComplaint(input) {
     .filter((photo) => photo && typeof photo === 'object')
     .slice(0, MAX_COMPLAINT_PHOTOS);
   const status = COMPLAINT_STATUS[source.status] ? source.status : 'open';
+  const replies = normalizeComplaintReplies(source.replies);
+  const answeredAt =
+    toText(source.answeredAt) || (replies.length ? toText(replies[replies.length - 1].createdAt) : '');
+  const firstAnsweredAt =
+    toText(source.firstAnsweredAt) || (replies.length ? toText(replies[0].createdAt) : '');
   return {
     id: toText(source.id) || uid('cmp'),
     no: toText(source.no),
@@ -2389,6 +2468,10 @@ export function normalizeComplaint(input) {
       at: toText(resolution.at),
     },
     resolvedAt: toText(source.resolvedAt),
+    // v2.17.0 — 담당팀 · 부관리자 · 대표가 남긴 답변. 고객 화면에는 내용 · 역할 · 시각만 갑니다.
+    replies,
+    answeredAt,
+    firstAnsweredAt,
     createdAt: toText(source.createdAt),
     updatedAt: toText(source.updatedAt),
     history: normalizeHistory(source.history),
@@ -2448,10 +2531,22 @@ export function customerComplaintView(complaint) {
     typeLabel: complaintTypeLabel(complaint.type),
     photos: Array.isArray(complaint.photos) ? complaint.photos.slice() : [],
     status: complaintStatusKey(complaint),
-    statusLabel: status.label,
+    statusLabel: complaintCustomerStatusLabel(complaint),
     createdAt: toText(complaint.createdAt),
     resolvedAt: toText(complaint.resolvedAt),
+    // 예전 컴플레인(답변 칸 없이 조치 내용만 있던 건)도 「답변」으로 보이도록 함께 넘깁니다.
     resolutionNote: toText(complaint.resolution && complaint.resolution.note),
+    resolutionBy: toText(complaint.resolution && complaint.resolution.by),
+    resolutionAt: toText(complaint.resolution && complaint.resolution.at),
+    replies: normalizeComplaintReplies(complaint.replies).map((row) => ({
+      id: row.id,
+      content: row.content,
+      authorName: row.authorName,
+      authorTitle: row.authorTitle,
+      roleLabel: row.roleLabel,
+      createdAt: row.createdAt,
+    })),
+    answeredAt: toText(complaint.answeredAt) || toText(complaint.resolvedAt),
   };
 }
 
@@ -2471,6 +2566,17 @@ export function leaderComplaintView(complaint) {
     status: complaintStatusKey(complaint),
     statusLabel: status.label,
     createdAt: toText(complaint.createdAt),
+    // v2.17.0 — 담당팀이 답변을 쓰려면 사진 · 앞선 답변이 보여야 합니다(내부 메모는 빼고).
+    photos: Array.isArray(complaint.photos) ? complaint.photos.slice() : [],
+    replies: normalizeComplaintReplies(complaint.replies).map((row) => ({
+      id: row.id,
+      content: row.content,
+      authorName: row.authorName,
+      authorTitle: row.authorTitle,
+      roleLabel: row.roleLabel,
+      createdAt: row.createdAt,
+    })),
+    answeredAt: toText(complaint.answeredAt),
     request: toText(complaint.request),
     requestedAt: toText(complaint.requestedAt),
   };
@@ -9704,7 +9810,8 @@ export class Store {
       return sortComplaints(rows).slice(0, limit > 0 ? limit : undefined).map(customerComplaintView);
     }
     if (isStaffActor(actor)) {
-      rows = rows.filter((row) => toText(row.request));
+      // v2.17.0 — 담당팀(팀장 · 부관리자)은 본인 배정 업장의 민원 · 문의를 모두 보고 답변합니다.
+      // 다른 업장은 _complaintSitesFor 에서 이미 빠져 있고, 내부 메모 · 재발 방지 · 평가는 넘기지 않습니다.
       rows = sortComplaints(rows).map(leaderComplaintView);
       return limit > 0 ? rows.slice(0, limit) : rows;
     }
@@ -9727,7 +9834,7 @@ export class Store {
     const complaint = (site.complaints || []).find((row) => row.id === complaintId);
     if (!complaint) return null;
     if (isCustomerActor(actor)) return customerComplaintView(complaint);
-    if (isStaffActor(actor)) return complaint.request ? leaderComplaintView(complaint) : null;
+    if (isStaffActor(actor)) return leaderComplaintView(complaint);
     return complaint;
   }
 
@@ -9908,6 +10015,95 @@ export class Store {
       actor: who,
       action,
       note: `${before.no} · ${before.title}${status !== fromStatus ? ` · ${COMPLAINT_STATUS[fromStatus].label} → ${COMPLAINT_STATUS[status].label}` : ''}`,
+    });
+    this._notify();
+    return (saved.complaints || []).find((row) => row.id === next.id) || next;
+  }
+
+  /**
+   * 민원 · 문의 답변 — 담당팀(팀장 · 부관리자)과 대표(최고관리자)가 남깁니다.
+   *  · 담당팀은 본인에게 배정된 업장만. 다른 업장은 거절됩니다(0건 차단).
+   *  · 고객 · 내부 직원(미배정)은 답변할 수 없습니다.
+   *  · 답변을 남기면 기본으로 「답변 완료」가 되고, 「확인 중」만 바꿀 수도 있습니다.
+   *  · 내부 메모(재발 방지) · 조치 요청 · 담당자 지정은 대표(updateComplaint)만 합니다.
+   */
+  async replyComplaint(siteId, complaintId, { content = '', status = '' } = {}, { actor = null } = {}) {
+    const customer = isCustomerActor(actor);
+    const staff = isStaffActor(actor);
+    const ceo = isCeoActor(actor);
+    if (customer || (!staff && !ceo)) {
+      throw new StoreError('permission-denied', '민원 답변은 담당팀 · 부관리자 · 대표만 남길 수 있습니다.');
+    }
+    const site = await this.getSite(toText(siteId));
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    if (staff) {
+      const allowed = await this._complaintSitesFor(actor);
+      if (!allowed.some((row) => row.id === site.id)) {
+        throw new StoreError('permission-denied', '배정받은 업장의 민원만 답변할 수 있습니다.');
+      }
+    }
+    const list = (site.complaints || []).slice();
+    const index = list.findIndex((row) => row.id === complaintId);
+    if (index < 0) throw new StoreError('no-complaint', '민원 · 문의를 찾을 수 없습니다.');
+    const before = list[index];
+    const text = toText(content).slice(0, 1000);
+    if (status !== '' && status !== undefined && !COMPLAINT_STATUS[status]) {
+      throw new StoreError('status-invalid', '알 수 없는 처리 상태입니다.');
+    }
+    const nextStatus = status === '' || status === undefined ? 'resolved' : status;
+    if (nextStatus === 'resolved' && !text && !(before.replies || []).length && !before.resolution.note) {
+      throw new StoreError('complaint-reply-empty', '답변 내용을 적어 주세요.');
+    }
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || '담당팀';
+    const role = complaintReplyRole(actor);
+    const reply = text
+      ? normalizeComplaintReply({
+          content: text,
+          authorId: (actor && actor.accountId) || '',
+          authorName: who,
+          authorTitle: (actor && actor.title) || '',
+          authorRole: role || 'leader',
+          roleLabel: complaintReplyRoleLabel(role || 'leader'),
+          createdAt: now,
+        })
+      : null;
+    const replies = reply ? normalizeComplaintReplies([...(before.replies || []), reply]) : before.replies || [];
+    const fromStatus = complaintStatusKey(before);
+    const changes = [];
+    if (nextStatus !== fromStatus) {
+      changes.push({ field: '상태', from: COMPLAINT_STATUS[fromStatus].label, to: COMPLAINT_STATUS[nextStatus].label });
+    }
+    if (reply) {
+      changes.push({ field: '답변', from: `${(before.replies || []).length}건`, to: `${replies.length}건` });
+    }
+    const action = reply ? '민원 답변' : '처리 상태 변경';
+    const next = normalizeComplaint({
+      ...before,
+      status: nextStatus,
+      assigneeId: before.assigneeId || (staff ? (actor && actor.accountId) || '' : ''),
+      assigneeName: before.assigneeName || (staff ? who : ''),
+      replies,
+      answeredAt: reply ? now : before.answeredAt,
+      firstAnsweredAt: reply ? before.firstAnsweredAt || now : before.firstAnsweredAt,
+      resolvedAt: nextStatus === 'resolved' ? before.resolvedAt || now : '',
+      updatedAt: now,
+      history: withHistory(
+        before.history,
+        makeHistoryEntry({
+          actor: `${who}${actor && actor.title ? ` ${actor.title}` : ''}`,
+          action,
+          note: reply ? `${complaintReplyRoleLabel(role)} · ${text}` : `${COMPLAINT_STATUS[nextStatus].label}로 변경`,
+          changes,
+        }),
+      ),
+    });
+    list[index] = next;
+    const saved = await this._saveSiteComplaints(site, list);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action,
+      note: `${before.no} · ${before.title}${reply ? ` · ${complaintReplyRoleLabel(role)} 답변` : ''}`,
     });
     this._notify();
     return (saved.complaints || []).find((row) => row.id === next.id) || next;
