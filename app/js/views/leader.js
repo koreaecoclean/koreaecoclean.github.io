@@ -2094,7 +2094,7 @@ export function createLeaderView(container) {
                     ? `<div class="complaint-replies" data-site-complaint-replies="${esc(row.id)}">${row.replies
                         .map(
                           (reply) => `<div class="complaint-reply" data-complaint-reply="${esc(reply.id)}">
-                            <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '담당팀')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
+                            <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '담당팀')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle && reply.authorTitle !== reply.roleLabel ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
                             <p>${esc(reply.content)}</p>
                           </div>`,
                         )

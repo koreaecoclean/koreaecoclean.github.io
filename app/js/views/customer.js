@@ -887,7 +887,7 @@ export function createCustomerView(container) {
                           (reply) => `<div class="customer-complaint__reply" data-complaint-reply="${esc(reply.id)}">
                             <div class="customer-complaint__reply-head">
                               <span class="badge badge--done">${esc(reply.roleLabel || '담당팀')}</span>
-                              <strong>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}</strong>
+                              <strong>${esc(reply.authorName || '')}${reply.authorTitle && reply.authorTitle !== reply.roleLabel ? ` ${esc(reply.authorTitle)}` : ''}</strong>
                               <span class="tiny muted">${reply.createdAt ? esc(fmtDateTimeLong(reply.createdAt)) : ''}</span>
                             </div>
                             <p>${esc(reply.content)}</p>

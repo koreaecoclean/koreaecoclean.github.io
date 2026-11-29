@@ -4009,7 +4009,7 @@ export function createAdminView(container) {  const state = {
             ? `<div class="complaint-replies" data-complaint-replies="${esc(complaint.id)}">${complaint.replies
                 .map(
                   (reply) => `<div class="complaint-reply" data-complaint-reply="${esc(reply.id)}">
-                    <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '답변')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
+                    <div class="complaint-reply__head"><strong>${esc(reply.roleLabel || '답변')}</strong><span>${esc(reply.authorName || '')}${reply.authorTitle && reply.authorTitle !== reply.roleLabel ? ` ${esc(reply.authorTitle)}` : ''}${reply.createdAt ? ` · ${esc(fmtDateTimeLong(reply.createdAt))}` : ''}</span></div>
                     <p>${esc(reply.content)}</p>
                   </div>`,
                 )
