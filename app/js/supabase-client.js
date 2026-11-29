@@ -388,12 +388,12 @@ export class SupabaseClient {
     };
   }
 
-  async request(path, options = {}, { retry = true } = {}) {
+  async request(path, options = {}, { retry = true, timeout = this.timeout } = {}) {
     if (typeof fetch !== 'function') {
       throw new SupabaseError('이 브라우저에서는 서버 동기화를 쓸 수 없습니다.', 0);
     }
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), this.timeout) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
     try {
       const headers = await this.headers(options.headers || {});
       const response = await fetch(`${this.url}${path}`, {
@@ -404,7 +404,7 @@ export class SupabaseClient {
       // 세션이 만료되면 한 번만 갱신해 다시 보냅니다.
       if (response.status === 401 && retry && this.auth && this.auth.hasSession()) {
         const refreshed = await this.auth.refresh();
-        if (refreshed) return this.request(path, options, { retry: false });
+        if (refreshed) return this.request(path, options, { retry: false, timeout });
       }
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
@@ -481,26 +481,41 @@ export class SupabaseClient {
   }
 
   /**
+   * Blob/File 을 Storage(ecoclean-files)에 그대로 올리고 공개 주소를 돌려줍니다.
+   *  · 사진 원본(v2.16.4)은 base64 로 바꾸지 않고 파일 그대로 올립니다.
+   *  · 큰 파일은 12초 기본 제한에 걸리므로 업로드용 제한 시간을 따로 줍니다.
+   *  · limit 을 넘는 파일은 올리지 않고 빈 문자열을 돌려줍니다(무료 저장소 보호).
+   */
+  async uploadBlob(blob, { folder = 'files', name = '', limit = 25 * 1024 * 1024, timeout = 120000 } = {}) {
+    if (!blob || typeof blob.size !== 'number' || !blob.size) return '';
+    if (limit && blob.size > limit) return '';
+    const type = blob.type || 'application/octet-stream';
+    const path = `${folder}/${Date.now().toString(36)}-${randomTag()}-${name || `file.${extensionFor(type)}`}`;
+    await this.request(
+      `/storage/v1/object/${this.bucket}/${path}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': type,
+          // 경로가 매번 고유하므로 upsert(x-upsert)는 쓰지 않습니다.
+          // x-upsert 는 기존 객체 조회(SELECT 권한)를 요구해, 목록 조회를 막아 둔 버킷에서 403 이 납니다.
+          'cache-control': '31536000',
+        },
+        body: blob,
+      },
+      { timeout },
+    );
+    return `${this.url}/storage/v1/object/public/${this.bucket}/${path}`;
+  }
+
+  /**
    * dataURL 을 Storage(ecoclean-files)에 올리고 공개 주소를 돌려줍니다.
    * 실패하면 빈 문자열 — 호출한 쪽이 기존 dataURL 을 그대로 쓰면 됩니다.
    */
-  async uploadDataUrl(dataUrl, { folder = 'files', name = '' } = {}) {
+  async uploadDataUrl(dataUrl, options = {}) {
     const blob = dataUrlToBlob(dataUrl);
     if (!blob) return '';
-    if (blob.size > 6 * 1024 * 1024) return '';
-    const type = blob.type || 'application/octet-stream';
-    const path = `${folder}/${Date.now().toString(36)}-${randomTag()}-${name || `file.${extensionFor(type)}`}`;
-    await this.request(`/storage/v1/object/${this.bucket}/${path}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': type,
-        // 경로가 매번 고유하므로 upsert(x-upsert)는 쓰지 않습니다.
-        // x-upsert 는 기존 객체 조회(SELECT 권한)를 요구해, 목록 조회를 막아 둔 버킷에서 403 이 납니다.
-        'cache-control': '31536000',
-      },
-      body: blob,
-    });
-    return `${this.url}/storage/v1/object/public/${this.bucket}/${path}`;
+    return this.uploadBlob(blob, { ...options, limit: 6 * 1024 * 1024 });
   }
 
   /** 연결 확인 — 성공하면 true. */
@@ -964,6 +979,16 @@ export class SupabaseSync {
       return await this.client.uploadDataUrl(dataUrl, options);
     } catch (error) {
       console.warn('[sync] 파일 업로드 실패', error);
+      return '';
+    }
+  }
+
+  /** 원본 파일(Blob)을 Storage 에 그대로 올립니다. 실패하면 ''. — v2.16.4 */
+  async uploadBlob(blob, options = {}) {
+    try {
+      return await this.client.uploadBlob(blob, options);
+    } catch (error) {
+      console.warn('[sync] 원본 업로드 실패', error);
       return '';
     }
   }

@@ -22,6 +22,7 @@
  */
 
 import { attachSupabaseSync, localTable } from './supabase-client.js';
+import { ORIGINAL_MAX_BYTES, extensionOf, safeBaseName } from './photos.js';
 import {
   buildSeedData,
   buildSites,
@@ -3615,6 +3616,14 @@ export function isCustomerActor(actor) {
 }
 
 /**
+ * 사진 원본 내려받기는 **최고관리자(대표)만** — v2.16.4
+ * 고객사 · 담당팀(팀장/직원) · 부관리자(본부장)에게는 버튼도 항목도 만들지 않습니다.
+ */
+export function canDownloadOriginals(session) {
+  return isCeoActor(session);
+}
+
+/**
  * 고객에게 보내는 업장 — 고객이 볼 칸만 남깁니다(계약 금액·내부 운영 정보 제외).
  * 고객 화면은 계약서(agreement)의 금액을 자기 계약 범위에서만 보기 때문입니다.
  */
@@ -4399,6 +4408,16 @@ export class Store {
         console.warn('[store] listener failed', error);
       }
     });
+  }
+
+  /**
+   * 업장 · 직원 제거처럼 되돌릴 수 없는 일은 **최고관리자(대표)** 만.
+   * (부관리자 · 담당팀 · 고객 · 비로그인은 값이 들어와도 막습니다.)
+   */
+  _requireCeo(actor, what) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', `${what}은(는) 대표(최고관리자)만 할 수 있습니다.`);
+    }
   }
 
   /** Keep data written by older versions readable (photo groups, accounts). */
@@ -5334,6 +5353,163 @@ export class Store {
     await this.syncStaffContractSites(site.id);
     this._notify();
     return normalizeSite(site);
+  }
+
+  /* ---------------- 업장 제거 · 직원 제거 (v2.16.4 · 최고관리자 전용) ---------------- */
+
+  /** 확인창에 보여 줄 숫자 — 이 업장을 지우면 함께 정리되는 것들. */
+  async siteRemovalSummary(siteId, { actor = null } = {}) {
+    this._requireCeo(actor, '업장 제거');
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const reports = (await this.adapter.getAll('reports')).filter((row) => row.siteId === siteId);
+    const codes = (await this.adapter.getAll('roomCodes')).filter((row) => row.siteId === siteId);
+    const accounts = (await this.adapter.getAll('accounts')).filter((row) => (row.assignedSiteIds || []).includes(siteId));
+    const staffContracts = (await this.adapter.getAll('staffContracts')).filter((row) => (row.siteIds || []).includes(siteId));
+    const quotes = (await this.adapter.getAll('quotes')).filter((row) => row.siteId === siteId);
+    const agreements = (await this.adapter.getAll('contracts')).filter((row) => row.siteId === siteId);
+    return {
+      site,
+      reports: reports.length,
+      codes: codes.length,
+      unusedCodes: codes.filter((row) => !row.usedAt).length,
+      accounts: accounts.length,
+      staffContracts: staffContracts.length,
+      quotes: quotes.length,
+      agreements: agreements.length,
+    };
+  }
+
+  /**
+   * 업장 제거 — 최고관리자(대표)만.
+   *  · 보고 + 보고 사진 · 1회용 코드 · 직원 배정 · 직원 계약 별첨 줄을 함께 정리합니다.
+   *  · 견적서 · 계약서는 **문서로 남기고 업장 연결만** 끊습니다(서명한 계약을 지우지 않음).
+   *  · 서버(ecoclean_items)에서도 DELETE — RLS 는 대표만 허용합니다.
+   */
+  async deleteSite(siteId, { actor = null } = {}) {
+    const summary = await this.siteRemovalSummary(siteId, { actor });
+    const site = summary.site;
+    const now = new Date().toISOString();
+
+    const reports = (await this.adapter.getAll('reports')).filter((row) => row.siteId === siteId);
+    for (const report of reports) {
+      const groups = normalizePhotos(report.photos);
+      for (const group of Object.values(groups)) {
+        for (const photo of group) {
+          if (photo && photo.id) await this.adapter.remove('photos', photo.id).catch(() => {});
+        }
+      }
+      await this.adapter.remove('reports', report.id);
+    }
+
+    for (const code of (await this.adapter.getAll('roomCodes')).filter((row) => row.siteId === siteId)) {
+      await this.adapter.remove('roomCodes', code.id);
+    }
+
+    for (const account of await this.adapter.getAll('accounts')) {
+      if (!(account.assignedSiteIds || []).includes(siteId)) continue;
+      await this.adapter.put('accounts', {
+        ...account,
+        assignedSiteIds: account.assignedSiteIds.filter((id) => id !== siteId),
+        updatedAt: now,
+      });
+    }
+
+    for (const row of await this.adapter.getAll('staffContracts')) {
+      if (!(row.siteIds || []).includes(siteId)) continue;
+      await this.adapter.put(
+        'staffContracts',
+        normalizeStaffContract({ ...row, siteIds: row.siteIds.filter((id) => id !== siteId), updatedAt: now }),
+      );
+    }
+
+    for (const quote of await this.adapter.getAll('quotes')) {
+      if (quote.siteId !== siteId) continue;
+      await this.adapter.put('quotes', { ...quote, siteId: '', siteDeleted: true, updatedAt: now });
+    }
+    for (const agreement of await this.adapter.getAll('contracts')) {
+      if (agreement.siteId !== siteId) continue;
+      await this.adapter.put('contracts', { ...agreement, siteId: '', siteDeleted: true, updatedAt: now });
+    }
+
+    await this.adapter.remove('sites', siteId);
+    this._notify();
+    return {
+      site: { id: site.id, name: site.name, code: site.code },
+      reports: reports.length,
+      codes: summary.codes,
+      accounts: summary.accounts,
+      staffContracts: summary.staffContracts,
+      quotes: summary.quotes,
+      agreements: summary.agreements,
+    };
+  }
+
+  /** 확인창에 보여 줄 숫자 — 이 직원을 제거하면 함께 정리되는 것들. */
+  async accountRemovalSummary(accountId, { actor = null } = {}) {
+    this._requireCeo(actor, '직원 제거');
+    const account = await this.getAccount(accountId, { raw: true });
+    if (!account) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    if (account.role === 'admin') {
+      throw new StoreError('ceo-protected', '대표(최고관리자) 계정은 제거할 수 없습니다.');
+    }
+    if (account.role !== 'leader') {
+      throw new StoreError('not-staff', '직원(팀장) 계정만 제거할 수 있습니다.');
+    }
+    const contracts = (await this.adapter.getAll('staffContracts')).filter((row) => row.accountId === accountId);
+    const checks = (await this.adapter.getAll('staffChecks')).filter((row) => row.accountId === accountId);
+    const grants = (await this.adapter.getAll('grants')).filter((row) => row.accountId === accountId);
+    const reports = (await this.adapter.getAll('reports')).filter(
+      (row) => row.accountId === accountId || (!row.accountId && row.leader === account.name),
+    );
+    return {
+      account,
+      sites: (account.assignedSiteIds || []).length,
+      contracts: contracts.length,
+      checks: checks.length,
+      grants: grants.length,
+      reports: reports.length,
+    };
+  }
+
+  /**
+   * 직원(팀장) 제거 — 최고관리자(대표)만. 대표 본인 계정은 지울 수 없습니다.
+   *  1) 계정을 먼저 `active:false` 로 내려 **서버까지 즉시 로그인 차단**
+   *  2) 로그인 고유코드(grants) 정리 → 이전 코드로 재입장 차단
+   *  3) 계정 행 삭제 → 서버 트리거(kec_account_deleted)가 Supabase Auth 멤버도 비활성
+   *  4) 담당 현장은 계정에서 사라지므로 자동으로 **미배정** 처리
+   *  5) 계약서 · 근무태도 · 지난 보고는 기록으로 남깁니다.
+   */
+  async deleteAccount(accountId, { actor = null } = {}) {
+    const summary = await this.accountRemovalSummary(accountId, { actor });
+    const account = summary.account;
+    if (account.role === 'admin') {
+      throw new StoreError('ceo-protected', '대표(최고관리자) 계정은 제거할 수 없습니다.');
+    }
+    if (actor && actor.accountId === accountId) {
+      throw new StoreError('self-protected', '본인 계정은 제거할 수 없습니다.');
+    }
+    const now = new Date().toISOString();
+
+    // 1) 즉시 로그인 차단 (기기 + 서버)
+    await this.adapter.put('accounts', { ...account, active: false, removedAt: now, updatedAt: now });
+
+    // 2) 로그인 고유코드 정리
+    for (const grant of (await this.adapter.getAll('grants')).filter((row) => row.accountId === accountId)) {
+      await this.adapter.remove('grants', grant.id);
+    }
+
+    // 3) 계정 행 삭제 — 서버에서도 DELETE(대표만), Auth 멤버는 트리거가 비활성 처리
+    await this.adapter.remove('accounts', accountId);
+
+    this._notify();
+    return {
+      account: { id: account.id, name: account.name, title: account.title || '팀장' },
+      sites: summary.sites,
+      contracts: summary.contracts,
+      checks: summary.checks,
+      grants: summary.grants,
+    };
   }
 
   async updateSite(id, patch = {}, { actor = null } = {}) {
@@ -10738,6 +10914,21 @@ export class Store {
     }
   }
 
+  /**
+   * 원본 파일(Blob)을 Storage 에 그대로 올리고 공개 주소를 돌려줍니다. — v2.16.4
+   * (동기화가 꺼져 있거나 올리지 못하면 '' — 화면용 사진만 남습니다.)
+   */
+  async uploadOriginal(blob, options = {}) {
+    if (!this.remote || !blob || typeof blob.size !== 'number' || !blob.size) return '';
+    if (blob.size > ORIGINAL_MAX_BYTES) return '';
+    if (typeof this.remote.uploadBlob !== 'function') return '';
+    try {
+      return await this.remote.uploadBlob(blob, options);
+    } catch (error) {
+      return '';
+    }
+  }
+
   /** 서명 dataURL → Storage 주소. 올리지 못하면 dataURL 을 그대로 저장합니다. */
   async storeSignature(dataUrl) {
     const value = String(dataUrl || '');
@@ -10746,7 +10937,13 @@ export class Store {
     return url || value;
   }
 
-  /** Persist one photo and return the small reference a report stores. */
+  /**
+   * Persist one photo and return the small reference a report stores.
+   *
+   * v2.16.4 — 원본 파일이 함께 오면(photo.original) Storage 에 **원본 그대로**도 올리고
+   * 그 주소만 참조에 남깁니다(originalAsset). 기기 저장소에는 예전처럼 압축 사진만 들어가므로
+   * 저장 공간 구조와 기존 사진 63행은 그대로입니다.
+   */
   async savePhoto(photo) {
     const record = {
       id: uid('ph'),
@@ -10769,6 +10966,26 @@ export class Store {
     }
     // 다른 기기에서도 원본을 볼 수 있도록 Storage 에도 올립니다(실패해도 썸네일로 표시).
     const asset = await this.uploadFile(photo.dataUrl, { folder: 'photos', name: 'photo.jpg' });
+
+    // 원본 파일이 함께 넘어왔으면 원본 그대로도 보관합니다(최고관리자만 내려받기).
+    const original = photo.original && photo.original.blob ? photo.original : null;
+    let originalAsset = '';
+    let originalMeta = null;
+    if (original) {
+      const size = Number(original.size || original.blob.size || 0);
+      const type = String(original.type || original.blob.type || '').toLowerCase();
+      const name = String(original.name || '').slice(0, 120);
+      originalMeta = { name, type, size };
+      if (size && size <= ORIGINAL_MAX_BYTES) {
+        const extension = extensionOf(type, name);
+        originalAsset = await this.uploadOriginal(original.blob, {
+          folder: 'photos/original',
+          name: `original.${extension}`,
+        });
+      }
+      if (!originalAsset) originalMeta.skipped = size > ORIGINAL_MAX_BYTES ? 'too-large' : 'upload-failed';
+    }
+
     return {
       id: record.id,
       thumb: photo.thumb,
@@ -10776,6 +10993,8 @@ export class Store {
       height: record.height,
       caption: photo.caption || '',
       ...(asset ? { asset } : {}),
+      ...(originalAsset ? { originalAsset } : {}),
+      ...(originalMeta ? { original: originalMeta } : {}),
     };
   }
 
@@ -10791,6 +11010,57 @@ export class Store {
     if (!ref.id) return '';
     const record = await this.adapter.get('photos', ref.id);
     return record ? record.dataUrl : '';
+  }
+
+  /* ---------------- 사진 원본 내려받기 (v2.16.4 · 최고관리자 전용) ---------------- */
+
+  /** 원본 파일 주소 — v2.16.4 이전에 올린 사진은 없습니다(''). */
+  photoOriginalUrl(ref) {
+    return (ref && ref.originalAsset) || '';
+  }
+
+  /** 내려받기에 쓸 주소 — 원본이 있으면 원본, 없으면 화면용 사진. */
+  photoDownloadUrl(ref) {
+    if (!ref) return '';
+    return ref.originalAsset || ref.asset || ref.dataUrl || '';
+  }
+
+  /**
+   * 내려받기 파일 이름 — `kec_EC-1042_20261129_security_1.jpg` 처럼
+   * 업장 코드 · 날짜 · 사진 묶음으로 만들어 폴더에서도 구분됩니다.
+   */
+  photoDownloadName(ref, base = 'kec-photo') {
+    const meta = (ref && ref.original) || {};
+    const extension = extensionOf(meta.type || '', meta.name || (ref && ref.originalAsset) || (ref && ref.asset) || '');
+    return `${safeBaseName(base)}.${extension}`;
+  }
+
+  /**
+   * 사진 참조 목록 → 내려받기 항목. **최고관리자(대표)가 아니면 빈 배열**입니다.
+   * (화면에서 버튼을 숨기는 것과 별개로, 항목을 만드는 단계에서 막습니다.)
+   */
+  downloadItemsFor(refs, { base = 'kec-photo', actor = null } = {}) {
+    if (!isCeoActor(actor)) return [];
+    const list = Array.isArray(refs) ? refs : [refs];
+    return list
+      .map((ref, index) => this.photoItemFor(ref, { base: `${base}_${index + 1}`, actor }))
+      .filter(Boolean);
+  }
+
+  /**
+   * 사진 한 장 → 라이트박스·내려받기 항목. **최고관리자가 아니면 null** — v2.16.4
+   * (고객사 · 담당팀 · 부관리자 화면에는 내려받기 정보를 만들지 않습니다.)
+   */
+  photoItemFor(ref, { base = 'kec-photo', actor = null } = {}) {
+    if (!isCeoActor(actor)) return null;
+    const url = this.photoDownloadUrl(ref);
+    if (!url) return null;
+    return {
+      url,
+      isOriginal: !!this.photoOriginalUrl(ref),
+      filename: this.photoDownloadName(ref, base),
+      caption: (ref && ref.caption) || '',
+    };
   }
 
   /* ---------------- accounts ---------------- */

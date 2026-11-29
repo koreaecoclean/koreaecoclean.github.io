@@ -7,7 +7,7 @@
  *  - 고객: 승인·제출된 최종 내용만 (반려 사유 · 수정 이력 · 원본 스냅샷 비노출)
  */
 
-import { esc, fmtDateLong, fmtTime, fmtDateDot } from '../ui.js';
+import { esc, fmtDateLong, fmtTime, fmtDateDot, toast } from '../ui.js';
 import {
   store,
   reportStatus,
@@ -15,7 +15,9 @@ import {
   countReportPhotos,
   REPORT_REVISION_ACTIONS,
   isCustomerActor,
+  isCeoActor,
 } from '../store.js';
+import { downloadFiles, downloadFile } from '../photos.js';
 import { SUPPLIER, PHOTO_GROUPS, CATEGORY_META, categoryMetaOf } from '../seed.js';
 import { openDocumentSheet } from './quote-contract.js';
 
@@ -33,7 +35,7 @@ function stampText(iso) {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function photoCardsTemplate(report, group) {
+function photoCardsTemplate(report, group, { download = false } = {}) {
   const photos = (report.photos && report.photos[group.key]) || [];
   if (!photos.length) return '';
   return `
@@ -42,9 +44,12 @@ function photoCardsTemplate(report, group) {
       <div class="report-doc__photos">
         ${photos
           .map(
-            (photo) => `
+            (photo, index) => `
           <figure>
             <img src="${esc(store.photoThumbUrl(photo))}" alt="${esc(photo.caption || group.label + ' 사진')}" loading="lazy" decoding="async">
+            ${download
+              ? `<button class="report-doc__dl" type="button" data-doc-action="download-photo" data-photo-group="${esc(group.key)}" data-photo-index="${index}">${photo.originalAsset ? '원본 내려받기' : '사진 내려받기'}</button>`
+              : ''}
             ${photo.caption ? `<figcaption>${esc(photo.caption)}</figcaption>` : ''}
           </figure>`,
           )
@@ -130,9 +135,9 @@ function originalTemplate(report) {
 /**
  * A4 보고서 본문. `internal` 이 참일 때만 수정 이력 · 원본 · 반려 사유를 그립니다.
  */
-export function reportSheetHtml(report, { site = null, internal = false } = {}) {
+export function reportSheetHtml(report, { site = null, internal = false, download = false } = {}) {
   if (!report) return '';
-  const groups = PHOTO_GROUPS.map((group) => photoCardsTemplate(report, group)).join('');
+  const groups = PHOTO_GROUPS.map((group) => photoCardsTemplate(report, group, { download })).join('');
   const reason = internal && report.revisionReason
     ? `<p class="report-doc__reason" data-report-reason><strong>수정 요청 사유</strong> ${esc(report.revisionReason)}</p>`
     : '';
@@ -191,10 +196,73 @@ export async function openReportSheet(reportOrId, { actor = null } = {}) {
   }
   const site = report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
   const internal = !isCustomerActor(actor);
+  // 사진 원본 내려받기는 최고관리자(대표)만 — v2.16.4
+  const download = isCeoActor(actor);
+  const photoCount = countReportPhotos(report);
+  const base = `kec_${String(report.siteCode || 'site').replace(/[^0-9A-Za-z-]/g, '')}_${String(report.date || '').replace(/-/g, '')}`;
+
+  const itemsOf = (groupKey = '') => {
+    if (!download) return [];
+    const groups = groupKey ? PHOTO_GROUPS.filter((group) => group.key === groupKey) : PHOTO_GROUPS;
+    const items = [];
+    groups.forEach((group) => {
+      const photos = (report.photos && report.photos[group.key]) || [];
+      photos.forEach((photo, index) => {
+        const item = store.photoItemFor(photo, { base: `${base}_${group.key}_${index + 1}`, actor });
+        if (item) items.push(item);
+      });
+    });
+    return items;
+  };
+
   openDocumentSheet({
     title: `보고서 ${reportNoOf(report)}`,
-    html: reportSheetHtml(report, { site, internal }),
-    actions: '<p class="tiny muted report-doc__hint">[인쇄 / PDF] 를 누르면 A4 보고서로 인쇄하거나 PDF로 저장할 수 있습니다.</p>',
+    html: reportSheetHtml(report, { site, internal, download }),
+    actions: `
+      ${download && photoCount ? `<button class="btn btn--primary" type="button" data-doc-action="download-photos">사진 ${photoCount}장 내려받기</button>` : ''}
+      <p class="tiny muted report-doc__hint">[인쇄 / PDF] 를 누르면 A4 보고서로 인쇄하거나 PDF로 저장할 수 있습니다.</p>`,
+    onAction: async (action, event) => {
+      if (action === 'download-photos') {
+        const items = itemsOf();
+        if (!items.length) {
+          toast('내려받을 사진이 없습니다.', { tone: 'error' });
+          return;
+        }
+        const button = event.target.closest('[data-doc-action="download-photos"]');
+        if (button) button.disabled = true;
+        try {
+          const result = await downloadFiles(items, {
+            onEach: (index, total) => toast(`사진 내려받는 중… (${index + 1}/${total})`, { duration: 1200 }),
+          });
+          const original = items.filter((item) => item.isOriginal).length;
+          toast(
+            result.failed
+              ? `${result.downloaded + result.opened}/${result.total}장을 내려받았습니다. ${result.failed}장은 받지 못했습니다.`
+              : `${result.total}장을 내려받았습니다.${original ? ` (원본 ${original}장)` : ' (화면용 사진)'}`,
+            { tone: result.failed ? 'error' : 'default', duration: 7000 },
+          );
+        } finally {
+          if (button) button.disabled = false;
+        }
+        return;
+      }
+      if (action === 'download-photo') {
+        const button = event.target.closest('[data-photo-group]');
+        const groupKey = button ? button.dataset.photoGroup : '';
+        const index = Number(button ? button.dataset.photoIndex : -1);
+        const photos = (report.photos && report.photos[groupKey]) || [];
+        const photo = photos[index];
+        const item = photo ? store.photoItemFor(photo, { base: `${base}_${groupKey}_${index + 1}`, actor }) : null;
+        if (!item) {
+          toast('사진을 찾지 못했습니다.', { tone: 'error' });
+          return;
+        }
+        const outcome = await downloadFile(item.url, { filename: item.filename });
+        if (outcome === 'downloaded') toast(item.isOriginal ? '원본 사진을 내려받았습니다.' : '사진을 내려받았습니다.');
+        else if (outcome === 'opened') toast('새 창에서 사진을 열었습니다. 길게 눌러 저장해 주세요.');
+        else toast('사진을 내려받지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
+      }
+    },
   });
   return report;
 }

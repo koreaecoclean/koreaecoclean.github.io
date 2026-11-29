@@ -7,10 +7,10 @@
  */
 
 import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
-import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey } from '../store.js';
+import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor } from '../store.js';
 import { openReportSheet } from './report-sheet.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
-import { preparePhoto } from '../photos.js';
+import { preparePhoto, downloadFiles } from '../photos.js';
 import { getSession, loginAdmin, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
 import {
   quotePanelTemplate,
@@ -997,6 +997,14 @@ export function createAdminView(container) {  const state = {
           </button>
         </div>
         <p class="hint">미사용 ${unused.length}개 · 사용 완료 ${used.length}개 · 1회용 코드는 고객 1명이 한 번만 사용할 수 있습니다.</p>
+        ${
+          isCeoNow()
+            ? `<div class="site-danger" data-site-danger="${esc(site.id)}">
+                 <button class="btn btn--danger btn--sm" type="button" data-remove-site="${esc(site.id)}">업장 제거</button>
+                 <span class="tiny muted">보고 · 1회용 코드도 함께 정리됩니다. (대표만)</span>
+               </div>`
+            : ''
+        }
       </section>
     `;
   }
@@ -1021,6 +1029,7 @@ export function createAdminView(container) {  const state = {
             <button class="link-btn" type="button" data-copy-code="${esc(account.leaderCode || '')}">복사</button>
             <button class="link-btn" type="button" data-regen-leader="${esc(account.id)}">재발급</button>
             <button class="link-btn" type="button" data-toggle-account="${esc(account.id)}">${account.active === false ? '사용 재개' : '사용 중지'}</button>
+            ${isCeoNow() ? `<button class="link-btn link-btn--danger" type="button" data-remove-account="${esc(account.id)}">팀장 제거</button>` : ''}
           </div>
         </div>
       </div>
@@ -1028,6 +1037,163 @@ export function createAdminView(container) {  const state = {
   }
 
   /* ---------------- 보고 확인 · 고객사 제출 (대표) ---------------- */
+
+  /* ---------------- 업장 제거 · 팀장 제거 (v2.16.4 · 최고관리자 전용) ---------------- */
+
+  async function removeSiteCard(siteId, button) {
+    if (!isCeoNow()) {
+      toast('업장 제거는 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    let summary = null;
+    try {
+      summary = await store.siteRemovalSummary(siteId, { actor: state.session });
+    } catch (error) {
+      toast(error.message || '업장을 확인하지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const { site } = summary;
+    const ok = await confirmDialog({
+      title: '업장을 제거할까요?',
+      message:
+        `${site.name} (${site.code}) — 청소 보고 ${summary.reports}건 · 1회용 코드 ${summary.codes}개` +
+        `${summary.unusedCodes ? `(미사용 ${summary.unusedCodes}개)` : ''} · 담당 직원 ${summary.accounts}명 배정 · 계약 별첨 ${summary.staffContracts}건이 함께 정리됩니다. ` +
+        '견적서·계약서는 문서로 남고 업장 연결만 해제됩니다. 되돌릴 수 없습니다.',
+      confirmLabel: '업장 제거',
+      cancelLabel: '취소',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    if (button) setBusy(button, true, '제거 중…');
+    try {
+      const result = await store.deleteSite(siteId, { actor: state.session });
+      await render();
+      toast(`${result.site.name} 업장을 제거했습니다. (보고 ${result.reports}건 · 코드 ${result.codes}개 정리)`, {
+        duration: 8000,
+      });
+    } catch (error) {
+      toast(error.message || '업장을 제거하지 못했습니다.', { tone: 'error' });
+    } finally {
+      if (button) setBusy(button, false);
+    }
+  }
+
+  async function removeStaffAccount(accountId, button) {
+    if (!isCeoNow()) {
+      toast('팀장 제거는 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    let summary = null;
+    try {
+      summary = await store.accountRemovalSummary(accountId, { actor: state.session });
+    } catch (error) {
+      toast(error.message || '팀장 정보를 확인하지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const account = summary.account;
+    if (account.role === 'admin') {
+      toast('대표(최고관리자) 계정은 제거할 수 없습니다.', { tone: 'error' });
+      return;
+    }
+    const ok = await confirmDialog({
+      title: '팀장을 제거할까요?',
+      message:
+        `${account.name} ${account.title || '팀장'} (${account.phonePretty || account.phone || ''}) — ` +
+        `담당 현장 ${summary.sites}곳은 미배정이 되고, 팀장 고유코드(${account.leaderCode || '-'})와 계정이 지워져 다시 로그인할 수 없습니다. ` +
+        `계약서 ${summary.contracts}건 · 근무태도 ${summary.checks}건 · 지난 보고는 기록으로 남습니다. 되돌릴 수 없습니다.`,
+      confirmLabel: '팀장 제거',
+      cancelLabel: '취소',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    if (button) setBusy(button, true, '제거 중…');
+    try {
+      const result = await store.deleteAccount(accountId, { actor: state.session });
+      await render();
+      toast(`${result.account.name} ${result.account.title} 계정을 제거했습니다. 담당 ${result.sites}곳은 미배정이 되었습니다.`, {
+        duration: 8000,
+      });
+    } catch (error) {
+      toast(error.message || '팀장을 제거하지 못했습니다.', { tone: 'error' });
+    } finally {
+      if (button) setBusy(button, false);
+    }
+  }
+
+  /*
+   * 사진 원본 내려받기 — **최고관리자(대표) · 관리자 모드에서만** (v2.16.4)
+   * 부관리자(본부장) · 고객사 · 담당팀에게는 버튼도, 내려받기 항목도 만들지 않습니다.
+   */
+  function isCeoNow() {
+    return isCeoActor(state.session);
+  }
+
+  function canDownloadOriginals() {
+    return isCeoNow() && getWorkMode() === 'admin';
+  }
+
+  function downloadBaseFor(report, groupKey = '') {
+    const code = String((report && report.siteCode) || '').replace(/[^0-9A-Za-z-]/g, '');
+    const date = String((report && report.date) || '').replace(/-/g, '');
+    return ['kec', code || 'site', date || 'report', groupKey].filter(Boolean).join('_');
+  }
+
+  /** 보고서 사진들 → 내려받기 목록(최고관리자만). groupKey 를 주면 그 묶음만. */
+  function reportDownloadItems(report, groupKey = '') {
+    if (!report || !canDownloadOriginals()) return [];
+    const groups = groupKey ? PHOTO_GROUPS.filter((group) => group.key === groupKey) : PHOTO_GROUPS;
+    const items = [];
+    groups.forEach((group) => {
+      const photos = (report.photos && report.photos[group.key]) || [];
+      photos.forEach((photo, index) => {
+        const item = store.photoItemFor(photo, {
+          base: `${downloadBaseFor(report, group.key)}_${index + 1}`,
+          actor: state.session,
+        });
+        if (item) items.push({ ...item, group: group.key });
+      });
+    });
+    return items;
+  }
+
+  /** 라이트박스 항목에 원본 내려받기 정보를 붙입니다(최고관리자만). */
+  function withDownload(item, ref, base) {
+    const download = store.photoItemFor(ref, { base, actor: state.session });
+    if (!download) return item;
+    return { ...item, originalUrl: download.isOriginal ? download.url : '', downloadUrl: download.url, filename: download.filename };
+  }
+
+  async function downloadReportPhotos(reportId, groupKey, button) {
+    if (!canDownloadOriginals()) {
+      toast('사진 원본은 최고관리자(대표)만 내려받을 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const report = await store.getReport(reportId);
+    if (!report) {
+      toast('보고를 찾지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const items = reportDownloadItems(report, groupKey);
+    if (!items.length) {
+      toast('내려받을 사진이 없습니다.', { tone: 'error' });
+      return;
+    }
+    if (button) setBusy(button, true, '내려받는 중…');
+    try {
+      const result = await downloadFiles(items, {
+        onEach: (index, total) => toast(`사진 내려받는 중… (${index + 1}/${total})`, { duration: 1200 }),
+      });
+      const label = items.filter((item) => item.isOriginal).length;
+      toast(
+        result.failed
+          ? `${result.downloaded + result.opened}/${result.total}장을 내려받았습니다. ${result.failed}장은 받지 못했습니다.`
+          : `${result.total}장을 내려받았습니다.${label ? ` (원본 ${label}장)` : ' (화면용 사진)'}`,
+        { tone: result.failed ? 'error' : 'default', duration: 7000 },
+      );
+    } finally {
+      if (button) setBusy(button, false);
+    }
+  }
 
   function approvalThumbsTemplate(report, groupKey) {
     const photos = (report.photos && report.photos[groupKey]) || [];
@@ -1074,13 +1240,17 @@ export function createAdminView(container) {  const state = {
         <div class="approval-group">
           <div class="approval-group__head">
             <strong>${esc(group.label)}</strong>
-            <span>${count}장</span>
+            <span>${count}장${canDownloadOriginals() && count ? ` · <button class="link-btn" type="button" data-download-report-photos="${esc(report.id)}" data-photo-group="${esc(group.key)}">내려받기</button>` : ''}</span>
           </div>
           ${approvalThumbsTemplate(report, group.key)}
         </div>`;
     }).join('');
 
-    const detailButton = `<button class="btn btn--quiet btn--sm" type="button" data-report-detail="${esc(report.id)}">상세 · 인쇄</button>`;
+    const detailButton = `<button class="btn btn--quiet btn--sm" type="button" data-report-detail="${esc(report.id)}">상세 · 인쇄</button>${
+      canDownloadOriginals() && countReportPhotos(report)
+        ? `<button class="btn btn--quiet btn--sm" type="button" data-download-report-photos="${esc(report.id)}">사진 ${countReportPhotos(report)}장 내려받기</button>`
+        : ''
+    }`;
     let actions = '';
     if (pending) {
       actions = `
@@ -1653,19 +1823,28 @@ export function createAdminView(container) {  const state = {
     const complaint = await store.getComplaint(siteId, complaintId, { actor: state.session });
     if (!complaint) return;
     const items = [];
-    for (const photo of complaint.photos || []) {
+    const base = downloadBaseFor({ siteCode: complaint.siteCode || '', date: String(complaint.createdAt || '').slice(0, 10) }, 'complaint');
+    const photos = complaint.photos || [];
+    for (let index = 0; index < photos.length; index += 1) {
+      const photo = photos[index];
       const url = await store.photoFullUrl(photo);
       if (!url) continue;
-      items.push({
-        url,
-        caption: [
-          complaint.siteName,
-          complaint.title,
-          complaint.createdAt ? fmtDateLong(String(complaint.createdAt).slice(0, 10)) : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      });
+      items.push(
+        withDownload(
+          {
+            url,
+            caption: [
+              complaint.siteName,
+              complaint.title,
+              complaint.createdAt ? fmtDateLong(String(complaint.createdAt).slice(0, 10)) : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          },
+          photo,
+          `${base}_${index + 1}`,
+        ),
+      );
     }
     if (!items.length) {
       toast('사진을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
@@ -1921,15 +2100,24 @@ export function createAdminView(container) {  const state = {
     const issue = await findIssue(siteId, issueId);
     if (!issue) return;
     const items = [];
-    for (const photo of issue.photos || []) {
+    const base = downloadBaseFor({ siteCode: issue.siteCode || '', date: issue.date || '' }, 'issue');
+    const photos = issue.photos || [];
+    for (let index = 0; index < photos.length; index += 1) {
+      const photo = photos[index];
       const url = await store.photoFullUrl(photo);
       if (!url) continue;
-      items.push({
-        url,
-        caption: [issue.siteName, issueTitleOf(issue), issue.date ? fmtDateLong(issue.date) : '', issue.leader]
-          .filter(Boolean)
-          .join(' · '),
-      });
+      items.push(
+        withDownload(
+          {
+            url,
+            caption: [issue.siteName, issueTitleOf(issue), issue.date ? fmtDateLong(issue.date) : '', issue.leader]
+              .filter(Boolean)
+              .join(' · '),
+          },
+          photo,
+          `${base}_${index + 1}`,
+        ),
+      );
     }
     if (!items.length) {
       toast('사진을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
@@ -2048,15 +2236,23 @@ export function createAdminView(container) {  const state = {
     if (!photos.length) return;
     const groupLabel = (PHOTO_GROUPS.find((group) => group.key === groupKey) || {}).label || '현장 사진';
     const items = [];
-    for (const photo of photos) {
+    const base = downloadBaseFor(report, groupKey);
+    for (let index = 0; index < photos.length; index += 1) {
+      const photo = photos[index];
       const url = await store.photoFullUrl(photo);
       if (!url) continue;
-      items.push({
-        url,
-        caption: [groupLabel, photo.caption || '', `${fmtDateLong(report.date)} ${fmtTime(report.time)} · ${report.leader}`]
-          .filter(Boolean)
-          .join(' · '),
-      });
+      items.push(
+        withDownload(
+          {
+            url,
+            caption: [groupLabel, photo.caption || '', `${fmtDateLong(report.date)} ${fmtTime(report.time)} · ${report.leader}`]
+              .filter(Boolean)
+              .join(' · '),
+          },
+          photo,
+          `${base}_${index + 1}`,
+        ),
+      );
     }
     if (!items.length) {
       toast('사진을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
@@ -3785,7 +3981,7 @@ export function createAdminView(container) {  const state = {
 
       ${evaluationPanelTemplate({ staffContracts, sites, month: evalMonth, monthEvaluations, allEvaluations, metrics: evalMetrics })}
 
-      ${staffAccountPanelTemplate({ accounts, sites, state })}
+      ${staffAccountPanelTemplate({ accounts, sites, state, canRemove: isCeoNow() })}
 
       <section class="panel">
         <div class="section-head">
@@ -4993,6 +5189,16 @@ export function createAdminView(container) {  const state = {
     }
 
     /* ---------------- 보고 확인 · 고객사 제출 ---------------- */
+    const downloadReportPhotosButton = event.target.closest('[data-download-report-photos]');
+    if (downloadReportPhotosButton) {
+      await downloadReportPhotos(
+        downloadReportPhotosButton.dataset.downloadReportPhotos,
+        downloadReportPhotosButton.dataset.photoGroup || '',
+        downloadReportPhotosButton,
+      );
+      return;
+    }
+
     const approvalPhoto = event.target.closest('[data-approval-photo]');
     if (approvalPhoto) {
       await openApprovalPhoto(
@@ -5617,6 +5823,18 @@ export function createAdminView(container) {  const state = {
       } catch (error) {
         toast(error.message || '코드를 재발급하지 못했습니다.', { tone: 'error' });
       }
+      return;
+    }
+
+    const removeAccountButton = event.target.closest('[data-remove-account]');
+    if (removeAccountButton) {
+      await removeStaffAccount(removeAccountButton.dataset.removeAccount, removeAccountButton);
+      return;
+    }
+
+    const removeSiteButton = event.target.closest('[data-remove-site]');
+    if (removeSiteButton) {
+      await removeSiteCard(removeSiteButton.dataset.removeSite, removeSiteButton);
       return;
     }
 

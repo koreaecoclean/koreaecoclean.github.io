@@ -1346,7 +1346,7 @@ function staffAccountValues(account) {
   };
 }
 
-export function staffAccountPanelTemplate({ accounts, sites, state }) {
+export function staffAccountPanelTemplate({ accounts, sites, state, canRemove = false }) {
   const leaders = (accounts || []).filter((account) => account.role === 'leader');
   const managers = leaders.filter((account) => account.canManageStaff || account.staffRole === 'manager');
   const inactive = leaders.filter((account) => account.active === false);
@@ -1457,6 +1457,7 @@ export function staffAccountPanelTemplate({ accounts, sites, state }) {
               <button class="link-btn" type="button" data-staff-account-guide="${esc(account.id)}">로그인 안내</button>
               <button class="link-btn" type="button" data-regen-leader="${esc(account.id)}">코드 재발급</button>
               <button class="link-btn" type="button" data-toggle-account="${esc(account.id)}">${account.active === false ? '사용 재개' : '사용 중지'}</button>
+              ${canRemove ? `<button class="link-btn link-btn--danger" type="button" data-remove-account="${esc(account.id)}">팀장 제거</button>` : ''}
             </div>
           </div>`,
                 )

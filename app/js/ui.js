@@ -3,6 +3,10 @@
  * No framework: plain DOM, template strings, and a couple of overlays.
  */
 
+import { downloadFile } from './photos.js';
+import { getSession, getWorkMode } from './auth.js';
+import { isCeoActor } from './store.js';
+
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -211,6 +215,20 @@ export function toast(message, options = {}) {
 
 const lightboxState = { items: [], index: 0 };
 
+/**
+ * 사진 원본 내려받기는 최고관리자(대표) · 관리자 모드에서만 — v2.16.4
+ * 화면(버튼)과 호출 양쪽에서 확인합니다. 담당자료(session)를 읽지 못하면 막습니다.
+ */
+async function downloadAllowed(item) {
+  if (!item || !(item.originalUrl || item.downloadUrl)) return false;
+  try {
+    const session = await getSession();
+    return isCeoActor(session) && getWorkMode() === 'admin';
+  } catch (error) {
+    return false;
+  }
+}
+
 function renderLightbox() {
   const box = $('#lightbox');
   if (!box) return;
@@ -227,9 +245,42 @@ function renderLightbox() {
   $('#lightbox-next').disabled = index === items.length - 1;
   $('#lightbox-prev').hidden = items.length < 2;
   $('#lightbox-next').hidden = items.length < 2;
+
+  const download = $('#lightbox-download');
+  if (download) {
+    const available = !!(item.originalUrl || item.downloadUrl);
+    download.hidden = !available;
+    download.disabled = false;
+    download.textContent = item.originalUrl ? '원본 내려받기' : '사진 내려받기';
+    download.setAttribute('aria-label', item.originalUrl ? '이 사진 원본 내려받기' : '이 사진 내려받기');
+  }
 }
 
-/** items: [{ url, caption }] */
+/** 현재 라이트박스 사진을 실제 파일로 내려받습니다(최고관리자만). */
+async function downloadCurrentPhoto() {
+  const item = lightboxState.items[lightboxState.index];
+  if (!item) return;
+  if (!(await downloadAllowed(item))) {
+    toast('사진 원본은 최고관리자(대표)만 내려받을 수 있습니다.', { tone: 'error' });
+    return;
+  }
+  const button = $('#lightbox-download');
+  if (button) {
+    button.disabled = true;
+    button.textContent = '내려받는 중…';
+  }
+  const url = item.originalUrl || item.downloadUrl || item.url;
+  const outcome = await downloadFile(url, { filename: item.filename, fallbackName: 'kec-photo.jpg' });
+  if (button) {
+    button.disabled = false;
+    button.textContent = item.originalUrl ? '원본 내려받기' : '사진 내려받기';
+  }
+  if (outcome === 'downloaded') toast(item.originalUrl ? '원본 사진을 내려받았습니다.' : '사진을 내려받았습니다.');
+  else if (outcome === 'opened') toast('새 창에서 사진을 열었습니다. 길게 눌러 저장해 주세요.');
+  else toast('사진을 내려받지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
+}
+
+/** items: [{ url, caption, originalUrl?, downloadUrl?, filename? }] */
 export function openLightbox(items, startIndex = 0) {
   if (!items || !items.length) return;
   lightboxState.items = items;
@@ -264,6 +315,7 @@ export function initLightbox() {
     if (action === 'close') closeLightbox();
     if (action === 'prev') stepLightbox(-1);
     if (action === 'next') stepLightbox(1);
+    if (action === 'download') downloadCurrentPhoto();
     if (action === 'stage' && event.target === $('#lightbox-stage')) closeLightbox();
   });
   document.addEventListener('keydown', (event) => {
