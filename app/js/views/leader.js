@@ -584,6 +584,7 @@ export function createLeaderView(container) {
                  placeholder="전화번호" aria-label="전화번호" maxlength="15">
           <input class="pin-input pin-input--text" id="l-password" type="password" autocomplete="current-password"
                  placeholder="비밀번호" aria-label="비밀번호" maxlength="30">
+          <button class="link-btn gate__eye" type="button" data-show-password="l-password" aria-label="비밀번호 보기">보기</button>
           <input class="pin-input pin-input--text" id="l-code" type="text" autocomplete="off" spellcheck="false"
                  placeholder="팀장 고유코드 (예: TL-0000)" aria-label="팀장 고유코드" maxlength="12">
           ${state.loginError ? `<p class="pin-error">${esc(state.loginError)}</p>` : ''}

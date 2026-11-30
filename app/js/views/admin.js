@@ -225,10 +225,12 @@ export function createAdminView(container) {  const state = {
           <div class="field">
             <label for="a-phone">전화번호</label>
             <input class="input" id="a-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000">
+            <span class="field__hint">010-4994-1638 처럼 넣으시면 됩니다. (+82가 붙어도 같은 번호로 봅니다)</span>
           </div>
           <div class="field">
             <label for="a-password">비밀번호</label>
             <input class="input" id="a-password" type="password" autocomplete="current-password" placeholder="비밀번호">
+            <div class="inline-actions"><button class="link-btn link-btn--dark" type="button" data-show-password="a-password" aria-label="비밀번호 보기">보기</button></div>
           </div>
           <div class="field">
             <label for="a-code">팀장 고유코드 <span class="tiny muted">(본부장만)</span></label>

@@ -119,8 +119,18 @@ export function normalizeCode(value) {
   return String(value || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
 }
 
+/**
+ * 전화번호 → 숫자만. (v2.18.2)
+ *  · 휴대폰 연락처에서 자동완성으로 들어오는 국가번호(+82 · 0082)를 떼고,
+ *    맨 앞 0이 빠진 번호에는 0을 붙여 같은 번호로 봅니다.
+ *    예) '+82 10-4994-1638' · '0082 10-4994-1638' · '821049941638' → '01049941638'
+ */
 export function normalizePhone(value) {
-  return String(value || '').replace(/[^0-9]/g, '');
+  let digits = String(value || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('0082')) digits = digits.slice(4);
+  else if (digits.startsWith('82') && digits.length >= 12) digits = digits.slice(2);
+  if (digits.length >= 9 && digits.length <= 10 && !digits.startsWith('0')) digits = `0${digits}`;
+  return digits;
 }
 
 /** 01012345678 → 010-1234-5678 (best effort, any other length returned as digits). */

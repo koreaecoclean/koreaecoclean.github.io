@@ -181,6 +181,32 @@ export function isKoreanPhone(value) {
 /* ------------------------------------------------------------------ */
 
 
+/**
+ * v2.18.2 — 비밀번호 칸의 [보기] 버튼.
+ *  로그인 화면에서 한글 자판·자동완성 때문에 비밀번호가 잘못 들어가는 일이 있어,
+ *  입력한 값을 그대로 확인하고 다시 숨길 수 있게 합니다.
+ */
+export function initPasswordToggles() {
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-show-password]');
+    if (!button) return;
+    event.preventDefault();
+    const input = document.getElementById(button.dataset.showPassword);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? '숨기기' : '보기';
+    button.setAttribute('aria-label', show ? '비밀번호 숨기기' : '비밀번호 보기');
+    if (show) {
+      input.focus({ preventScroll: true });
+      if (input.setSelectionRange) {
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      }
+    }
+  });
+}
+
 export function toast(message, options = {}) {
   const { actionLabel = '', onAction = null, tone = 'default', duration = 3400 } = options;
   const region = $('#toast-region');

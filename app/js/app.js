@@ -2,7 +2,7 @@
  * app.js — app shell: boot, tab navigation (role aware), PWA lifecycle.
  */
 
-import { $, toast, initLightbox } from './ui.js';
+import { $, toast, initLightbox, initPasswordToggles } from './ui.js';
 import { store } from './store.js';
 import { getSession, prepareAuth } from './auth.js';
 import { consumeInviteHash, inviteTab } from './invite.js';
@@ -266,6 +266,7 @@ function registerServiceWorker() {
 
 async function boot() {
   initLightbox();
+  initPasswordToggles();
   bindNavigation();
   bindInstallPrompt();
   bindSyncStatus();

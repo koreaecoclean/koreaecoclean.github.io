@@ -1008,6 +1008,8 @@ body {
 
 .gate .btn--primary { color: var(--brand-950); background: #fff; }
 .gate .btn--ghost { color: #fff; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); }
+/* v2.18.2 — 비밀번호 칸 아래 [보기] 단추 */
+.gate__eye { align-self: flex-end; margin: -4px 2px 0; }
 .gate__hint {
   display: flex;
   align-items: center;

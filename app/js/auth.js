@@ -11,7 +11,7 @@
  * 역할(role)을 서버에서 검증하세요. README 7장 참고.
  */
 
-import { store, normalizeCode, normalizePhone } from './store.js';
+import { store, normalizeCode, normalizePhone, prettyPhone } from './store.js';
 import { DEMO_ACCOUNTS } from './seed.js';
 import { emailForPhone } from './supabase-client.js';
 
@@ -35,8 +35,18 @@ async function signInWithPasswordServer(phone, password) {
     return await auth.signIn(email, password);
   } catch (error) {
     if (error && error.status === 400) {
-      if (known) throw new AuthError('bad-password', '비밀번호가 일치하지 않습니다.');
-      throw new AuthError('no-account', '등록된 계정을 찾지 못했습니다. 대표에게 문의해 주세요.');
+      // v2.18.2 — 어느 값이 틀렸는지 화면에서 바로 알 수 있게, 시도한 번호를 같이 보여 줍니다.
+      const shown = prettyPhone(phone) || '입력한 번호';
+      if (known) {
+        throw new AuthError(
+          'bad-password',
+          `${shown} 계정의 비밀번호가 맞지 않습니다. 대표가 알려 준 비밀번호를 띄어쓰기·한글 자판 없이 그대로 입력해 주세요.`,
+        );
+      }
+      throw new AuthError(
+        'no-account',
+        `${shown} 번호로 등록된 계정을 찾지 못했습니다. 전화번호를 다시 확인해 주세요.`,
+      );
     }
     throw new AuthError('auth-failed', '서버 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
   }
@@ -345,7 +355,10 @@ export async function loginStaff({ phone, password, leaderCode }) {
   }
   await requireActive(account);
   if (!verifyPassword(account, String(password).trim())) {
-    throw new AuthError('bad-password', '비밀번호가 일치하지 않습니다.');
+    throw new AuthError(
+      'bad-password',
+      `${prettyPhone(digits)} 계정의 비밀번호가 맞지 않습니다. 대표가 알려 준 비밀번호를 띄어쓰기·한글 자판 없이 그대로 입력해 주세요.`,
+    );
   }
   if (!account.leaderCode || normalizeCode(account.leaderCode) !== normalizeCode(leaderCode)) {
     throw new AuthError('bad-leader-code', '팀장 고유코드가 일치하지 않습니다. 대표에게 재발급을 요청해 주세요.');
@@ -388,7 +401,10 @@ export async function loginAdmin({ phone, password, leaderCode = '' }) {
   }
   await requireActive(account);
   if (!verifyPassword(account, String(password || '').trim())) {
-    throw new AuthError('bad-password', '비밀번호가 일치하지 않습니다.');
+    throw new AuthError(
+      'bad-password',
+      `${prettyPhone(digits)} 계정의 비밀번호가 맞지 않습니다. 대표가 알려 준 비밀번호를 띄어쓰기·한글 자판 없이 그대로 입력해 주세요.`,
+    );
   }
   if (isManager) {
     if (!normalizeCode(leaderCode)) {
