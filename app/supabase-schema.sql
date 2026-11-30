@@ -161,9 +161,12 @@ returns text language sql immutable as $fn$
 $fn$;
 
 -- ------------------------------------------------------------
--- 4) 계정 → Supabase Auth 사용자 생성 · 비밀번호 동기화
---    비밀번호가 있는 계정만 Auth 사용자를 만듭니다(없으면 기존 구성원 범위만 갱신).
--- ------------------------------------------------------------
+-- 4) 계정 → Supabase Auth 사용자 생성 · 비밀번호 · 로그인 이메일 동기화
+--    v2.17.3 — 전화번호를 바꿔도 Auth 로그인 이메일이 함께 따라갑니다.
+--      (예전에는 비밀번호를 다시 넣지 않으면 옛 이메일로 남아 본인 로그인이 막혔습니다.
+--       이메일은 항상 '전화번호 숫자@members.koreaecoclean.app' 규칙입니다.)
+--    이 계정에 이미 연결된 Auth 사용자를 먼저 찾고(kec_members.user_id), 없을 때만
+--    이메일로 찾거나 새로 만듭니다 — 번호를 바꿔도 같은 사람 계정이 유지됩니다.
 create or replace function public.kec_provision_account(
   p_account_id text,
   p_phone      text,
@@ -181,24 +184,29 @@ declare
   v_email text;
   v_uid   uuid;
   v_role  text := case when p_role in ('admin','manager','leader','customer') then p_role else 'leader' end;
+  v_pw    text := nullif(btrim(coalesce(p_password, '')), '');
 begin
   if coalesce(p_account_id, '') = '' then return null; end if;
   v_email := public.kec_email_for_phone(v_phone);
 
-  -- 비밀번호가 없으면(고객 · 초대 입장) Auth 사용자를 만들지 않고 범위만 맞춥니다.
-  if v_email = '' or coalesce(btrim(p_password), '') = '' then
-    update public.kec_members
-       set role = v_role, active = coalesce(p_active, true),
-           site_ids = coalesce(p_site_ids, '{}'::text[]),
-           name = coalesce(p_name, ''), phone = v_phone,
-           quote_id = coalesce(p_quote_id, ''), updated_at = now()
-     where account_id = p_account_id;
-    return null;
+  -- 이 계정에 연결된 Auth 사용자 → 같은 이메일의 사용자 → 없음 순서로 찾습니다.
+  select m.user_id into v_uid from public.kec_members m where m.account_id = p_account_id limit 1;
+  if v_uid is null and v_email <> '' then
+    select u.id into v_uid from auth.users u where lower(u.email) = lower(v_email) limit 1;
   end if;
 
-  select u.id into v_uid from auth.users u where lower(u.email) = lower(v_email) limit 1;
-
   if v_uid is null then
+    -- 비밀번호가 없으면(고객 · 초대 입장) Auth 사용자를 만들지 않고 범위만 맞춥니다.
+    if v_email = '' or v_pw is null then
+      update public.kec_members
+         set role = v_role, active = coalesce(p_active, true),
+             site_ids = coalesce(p_site_ids, '{}'::text[]),
+             name = coalesce(p_name, ''), phone = v_phone,
+             quote_id = coalesce(p_quote_id, ''), updated_at = now()
+       where account_id = p_account_id;
+      return null;
+    end if;
+
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
       created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
@@ -206,7 +214,7 @@ begin
       email_change, email_change_token_new
     ) values (
       '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
-      v_email, extensions.crypt(btrim(p_password), extensions.gen_salt('bf')), now(),
+      v_email, extensions.crypt(v_pw, extensions.gen_salt('bf')), now(),
       now(), now(), '{"provider":"email","providers":["email"]}'::jsonb,
       jsonb_build_object('name', coalesce(p_name, ''), 'phone', v_phone),
       false, false, '', '', '', ''
@@ -218,10 +226,23 @@ begin
             now(), now(), now())
     on conflict do nothing;
   else
-    update auth.users
-       set encrypted_password = extensions.crypt(btrim(p_password), extensions.gen_salt('bf')),
-           updated_at = now()
-     where id = v_uid;
+    if v_pw is not null then
+      update auth.users
+         set encrypted_password = extensions.crypt(v_pw, extensions.gen_salt('bf')),
+             updated_at = now()
+       where id = v_uid;
+    end if;
+    -- 전화번호가 바뀌면 로그인 이메일도 함께 옮깁니다(비밀번호를 다시 넣지 않아도 로그인 유지).
+    if v_email <> '' and not exists (
+      select 1 from auth.users u where lower(u.email) = lower(v_email) and u.id <> v_uid
+    ) then
+      update auth.users set email = v_email, updated_at = now()
+       where id = v_uid and lower(email) is distinct from lower(v_email);
+      update auth.identities
+         set identity_data = jsonb_set(coalesce(identity_data, '{}'::jsonb), '{email}', to_jsonb(v_email), true),
+             updated_at = now()
+       where user_id = v_uid and provider = 'email';
+    end if;
   end if;
 
   insert into public.kec_members (user_id, account_id, role, active, site_ids, phone, name, quote_id, updated_at)
