@@ -713,7 +713,7 @@ export function managerDashboardTemplate({ session, sites, lastBySite, myContrac
         <span class="avatar" aria-hidden="true">${esc(session.name.slice(0, 1))}</span>
         <div>
           <strong>${esc(session.name)} ${esc(session.title || '본부장')}</strong>
-          <span>${esc(session.phone || '')} · 본인 담당 현장만</span>
+          <span>${esc(session.phone || '')} · 전체 현장 관리 · 직원 평가</span>
         </div>
       </div>
       <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
@@ -1483,7 +1483,7 @@ export function staffAccountPanelTemplate({ accounts, sites, state, canRemove = 
               <label for="sa-role">역할</label>
               <select class="select" id="sa-role">
                 <option value="leader" ${values.staffRole === 'leader' ? 'selected' : ''}>관리팀장 — 담당 현장 관리 · 현장 보고</option>
-                <option value="manager" ${values.staffRole === 'manager' ? 'selected' : ''}>부관리자(본부장) — 본인 담당 현장만 (금액 · 평가 비노출)</option>
+                <option value="manager" ${values.staffRole === 'manager' ? 'selected' : ''}>부관리자(본부장) — 전체 현장 · 직원 평가 (금액 비노출)</option>
               </select>
             </div>
             <div class="field">
@@ -1537,6 +1537,6 @@ export function staffAccountPanelTemplate({ accounts, sites, state, canRemove = 
             : '<p class="tiny muted">아직 등록된 직원 계정이 없습니다. 위에서 첫 직원을 등록하세요.</p>'
         }
       </div>
-      <p class="hint">부관리자(본부장)도 직원과 같이 본인 담당 현장만 봅니다. 직원 평가 · 다른 팀장의 관리 · 고객 계약서·견적서 · 금액은 대표만 봅니다. 고유코드를 재발급하면 이전 코드는 즉시 사용할 수 없습니다.</p>
+      <p class="hint">부관리자(본부장)는 모든 현장의 청소공정 · 보고 · 일정 · 민원 · 비품 요청을 보고 직원 평가(100점 · 등급)를 매깁니다. 고객 계약금 · 수수료 · 청구 · 고객 개인정보 · 계약서 · 견적서는 대표만 봅니다. 고유코드를 재발급하면 이전 코드는 즉시 사용할 수 없습니다.</p>
     </section>`;
 }

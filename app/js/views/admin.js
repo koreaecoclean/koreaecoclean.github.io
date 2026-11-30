@@ -4242,7 +4242,7 @@ export function createAdminView(container) {  const state = {
         <div class="section-head">
           <div>
             <h2>직원 100점 평가</h2>
-            <p>대표 전용 · ${esc(billingMonthLabel(month))}</p>
+            <p>대표 · 부관리자(본부장) · ${esc(billingMonthLabel(month))}</p>
           </div>
         </div>
         <div class="billing-month">
@@ -4258,7 +4258,7 @@ export function createAdminView(container) {  const state = {
         </div>
         <p class="tiny muted" style="margin:-4px 0 10px">
           현장 지표(일정 완료율 · GPS · 보고 승인율 · 수정 요청 · 컴플레인)는 자동 계산한 <strong>참고 값</strong>이고,
-          점수는 대표가 정합니다. 총점 0~100점에서 컴플레인 감점(최대 10점)을 빼고 등급(A~F)을 자동으로 매깁니다.
+          점수는 대표 · 부관리자(본부장)가 정합니다. 총점 0~100점에서 컴플레인 감점(최대 10점)을 빼고 등급(A~F)을 자동으로 매깁니다.
         </p>
         <div class="stack-10">
           ${rows
