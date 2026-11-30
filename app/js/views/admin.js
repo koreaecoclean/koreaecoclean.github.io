@@ -215,8 +215,9 @@ export function createAdminView(container) {  const state = {
         <p class="tiny muted">
           <strong>최고관리자(대표)</strong>는 전화번호와 비밀번호로,
           <strong>부관리자(본부장)</strong>은 팀장 고유코드까지 함께 입력해 입장합니다.
-          부관리자 화면에는 <strong>본인 담당 현장의 제한 정보만</strong> 나오고,
-          금액 · 직원 평가 · 다른 팀장의 관리 · 고객 계약서 · 견적서는 표시되지 않습니다.
+          부관리자(본부장)는 <strong>모든 현장</strong>의 청소공정 · 보고 · 일정 · 민원 · 비품 요청과
+          <strong>직원 평가(100점 · 등급)</strong>를 봅니다.
+          고객 계약금 · 수수료 · 청구 · 고객 개인정보 · 계약서 · 견적서는 대표만 봅니다.
           비밀번호가 기억나지 않으면 대표가 <strong>직원 계정 → 수정</strong>에서 새 비밀번호를 정해 줄 수 있습니다.
         </p>
         <form class="form" id="admin-login" style="margin-top:14px" novalidate>
