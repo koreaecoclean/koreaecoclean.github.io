@@ -27,6 +27,7 @@ import {
   customerInvitePanelTemplate,
 } from './admin-docs.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
+import { pushRoute } from '../history.js';
 import { supplyNeedsBoardTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 import { processPresetFieldHtml, handlePresetClick } from './presets.js';
 import {
@@ -6297,6 +6298,8 @@ export function createAdminView(container) {  const state = {
 
     const groupTab = event.target.closest('[data-admin-group-tab]');
     if (groupTab) {
+      // v2.18.4 — 관리자 서브탭을 옮기면 기록을 한 칸 쌓습니다(뒤로가기로 직전 탭).
+      pushRoute({ tab: 'admin', group: groupTab.dataset.adminGroupTab });
       setAdminGroup(groupTab.dataset.adminGroupTab, { scroll: true });
       return;
     }
@@ -6865,5 +6868,16 @@ export function createAdminView(container) {  const state = {
     mounted = true;
   }
 
-  return { render };
+  /* ---------------- v2.18.4 — 뒤로가기 기록 ---------------- */
+
+  function route() {
+    return { group: state.adminGroup || 'summary' };
+  }
+
+  async function restore(saved = {}) {
+    if (saved.group) state.adminGroup = saved.group;
+    await render();
+  }
+
+  return { render, route, restore };
 }

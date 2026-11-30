@@ -6,6 +6,7 @@
 import { downloadFile } from './photos.js';
 import { getSession, getWorkMode } from './auth.js';
 import { isCeoActor } from './store.js';
+import { pushOverlay, overlayClosed } from './history.js';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -324,10 +325,14 @@ export function openLightbox(items, startIndex = 0) {
   lightboxState.items = items;
   lightboxState.index = Math.max(0, Math.min(startIndex, items.length - 1));
   const box = $('#lightbox');
+  if (!box) return;
+  const wasOpen = !box.hidden;
   box.hidden = false;
   document.body.style.overflow = 'hidden';
   renderLightbox();
   $('#lightbox-close').focus({ preventScroll: true });
+  // v2.18.4 — 사진을 크게 보는 중에 뒤로가기를 누르면 앱이 아니라 이 사진만 닫힙니다.
+  if (!wasOpen) pushOverlay('lightbox', closeLightbox);
 }
 
 export function closeLightbox() {
@@ -336,6 +341,7 @@ export function closeLightbox() {
   box.hidden = true;
   document.body.style.overflow = '';
   $('#lightbox-img').src = '';
+  overlayClosed('lightbox');
 }
 
 function stepLightbox(delta) {
@@ -399,6 +405,8 @@ export function confirmDialog({
       dialog.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey);
       closeDialog = null;
+      // v2.18.4 — 확인창이 열린 채로 뒤로가기를 누르면 확인창만 닫힙니다.
+      overlayClosed('dialog');
       resolve(result);
     };
     const onClick = (event) => {
@@ -418,6 +426,7 @@ export function confirmDialog({
     dialog.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
     ok.focus({ preventScroll: true });
+    pushOverlay('dialog', () => dismissDialog());
   });
 }
 

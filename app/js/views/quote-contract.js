@@ -18,6 +18,7 @@ import {
 } from '../ui.js';
 import { store, QUOTE_STATUS, AGREEMENT_STATUS, isAgreementClosed, verifyAgreementHash } from '../store.js';
 import { getSession } from '../auth.js';
+import { pushOverlay, overlayClosed } from '../history.js';
 import { CATEGORY_META, STAFF_TYPES, SUPPLIER, PAYMENT_ACCOUNT, categoryMetaOf } from '../seed.js';
 import { companySealImg } from '../seal.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
@@ -65,9 +66,12 @@ function ensureModal() {
 
 export function closeSheet() {
   if (!modal) return;
+  const wasOpen = !modal.hidden;
   modal.hidden = true;
   document.body.classList.remove('sheet-open');
   active = null;
+  // v2.18.4 — 서식 시트가 열린 채로 뒤로가기를 누르면 앱이 아니라 시트만 닫힙니다.
+  if (wasOpen) overlayClosed('sheet');
 }
 
 /**
@@ -81,8 +85,10 @@ export function openDocumentSheet({ title, html, actions = '', onAction = null }
 
 function renderSheet({ title, html, actions = '', afterMount = null }) {
   const box = ensureModal();
+  const wasOpen = !box.hidden;
   box.hidden = false;
   document.body.classList.add('sheet-open');
+  if (!wasOpen) pushOverlay('sheet', closeSheet);
   $('[data-sheet-title]', box).textContent = title;
   $('[data-sheet-body]', box).innerHTML = `${html}${
     actions ? `<div class="sheet-actions">${actions}</div>` : ''
@@ -257,6 +263,8 @@ function openSignModal(holder) {
   const box = ensureSignModal();
   box.hidden = false;
   document.body.classList.add('sign-open');
+  // v2.18.4 — 서명 창이 열린 채로 뒤로가기를 누르면 서명만 취소됩니다.
+  pushOverlay('sign', closeSignModal);
   const canvas = $('#sign-modal-canvas', box);
   const pad = createSignaturePad(canvas);
   pad.fit();
@@ -269,9 +277,11 @@ function openSignModal(holder) {
 
 function closeSignModal() {
   if (!signModal) return;
+  const wasOpen = !signModal.hidden;
   signModal.hidden = true;
   document.body.classList.remove('sign-open');
   signSession = null;
+  if (wasOpen) overlayClosed('sign');
 }
 
 function updateSignaturePreview(holder) {

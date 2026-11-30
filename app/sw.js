@@ -7,7 +7,7 @@
    Bump CACHE_VERSION whenever shell files change.
    ============================================================ */
 
-const CACHE_VERSION = 'v2.18.3';
+const CACHE_VERSION = 'v2.18.4';
 const CACHE_NAME = `kec-shell-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -17,6 +17,7 @@ const PRECACHE = [
   './css/styles.css',
   './js/app.js',
   './js/ui.js',
+  './js/history.js',
   './js/store.js',
   './js/supabase-client.js',
   './js/invite.js',

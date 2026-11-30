@@ -4,6 +4,7 @@
 
 import { $, toast, initLightbox, initPasswordToggles } from './ui.js';
 import { store } from './store.js';
+import { startHistory, pushRoute, setRouteProvider, isRestoring, syncRoute, historyDepth, historyKinds } from './history.js';
 import { getSession, prepareAuth } from './auth.js';
 import { consumeInviteHash, inviteTab } from './invite.js';
 import { createHomeView } from './views/home.js';
@@ -54,12 +55,12 @@ async function updateNav() {
 
 export async function switchTab(tab, options = {}) {
   const name = TAB_NAMES.includes(tab) ? tab : 'home';
+  // v2.18.4 — 사용자가 직접 옮긴 화면은 기록에 한 칸 쌓아, 뒤로가기로 되돌아옵니다.
+  //  (부팅 · 뒤로가기 복원은 push 없이 그립니다.)
+  if (options.push) pushRoute({ tab: name, ...(options.route || {}) });
   activeTab = name;
   paintTab(name);
 
-  if (window.location.hash !== `#${name}`) {
-    window.history.replaceState(null, '', `#${name}`);
-  }
   await updateNav();
 
   // 화면을 옮길 때 서버에 한 번 물어봅니다(다른 기기의 최신 내용을 곧 반영).
@@ -77,6 +78,44 @@ export async function switchTab(tab, options = {}) {
   }
 
   window.scrollTo({ top: 0, behavior: 'instant' });
+  // 화면이 다 그려진 뒤의 상태(방 안 탭 · 열어 둔 업장 …)를 기록 칸에 다시 적습니다.
+  syncRoute();
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.18.4 — 뒤로가기 기록 복원                                       */
+/* ------------------------------------------------------------------ */
+
+/** 지금 보이는 화면을 기록 한 칸에 적을 모양으로 만듭니다. */
+function currentRoute() {
+  const name = TAB_NAMES.includes(activeTab) ? activeTab : 'home';
+  const view = views[name];
+  let extra = null;
+  try {
+    extra = view && typeof view.route === 'function' ? view.route() : null;
+  } catch (error) {
+    console.warn('[app] 화면 기록을 읽지 못했습니다', error);
+  }
+  return { tab: name, ...(extra || {}) };
+}
+
+/** 뒤로가기로 돌아온 화면을 다시 그립니다(기록을 새로 쌓지 않습니다). */
+async function restoreRoute(route) {
+  const saved = route || {};
+  const name = TAB_NAMES.includes(saved.tab) ? saved.tab : 'home';
+  activeTab = name;
+  paintTab(name);
+  updateNav().catch(() => {});
+
+  const view = views[name];
+  try {
+    if (view && typeof view.restore === 'function') await view.restore(saved);
+    else await view.render({});
+  } catch (error) {
+    console.error('[app] 화면을 되돌리지 못했습니다', error);
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  syncRoute();
 }
 
 function bindNavigation() {
@@ -84,13 +123,18 @@ function bindNavigation() {
     const tabButton = event.target.closest('[data-tab]');
     if (tabButton) {
       event.preventDefault();
-      switchTab(tabButton.dataset.tab);
+      switchTab(tabButton.dataset.tab, { push: true });
     }
   });
 
   document.addEventListener('kec:navigate', (event) => {
     const detail = event.detail || {};
-    switchTab(detail.tab || 'home', { siteCode: detail.siteCode });
+    const nextTab = detail.tab || 'home';
+    switchTab(nextTab, {
+      push: true,
+      route: nextTab === 'customer' && detail.siteCode ? { siteCode: detail.siteCode } : {},
+      siteCode: detail.siteCode,
+    });
   });
 
   document.addEventListener('kec:session-changed', () => {
@@ -103,11 +147,13 @@ function bindNavigation() {
     // 앱이 이미 열려 있는 상태에서 초대 링크를 눌러도 그 화면으로 이동합니다.
     const invite = consumeInviteHash(window.location.hash);
     if (invite) {
-      switchTab(inviteTab(invite));
+      switchTab(inviteTab(invite), { push: true });
       return;
     }
+    // v2.18.4 — 뒤로가기로 주소(#탭)가 바뀐 것은 이미 화면을 되돌렸으므로 다시 그리지 않습니다.
+    if (isRestoring()) return;
     const name = window.location.hash.replace('#', '');
-    if (TAB_NAMES.includes(name) && name !== activeTab) switchTab(name);
+    if (TAB_NAMES.includes(name) && name !== activeTab) switchTab(name, { push: true });
   });
 
   // Arrow keys move between the visible tabs (role="tablist").
@@ -119,7 +165,7 @@ function bindNavigation() {
     const names = visible.map((tab) => tab.dataset.tab);
     const index = Math.max(0, names.indexOf(activeTab));
     const next = event.key === 'ArrowRight' ? (index + 1) % names.length : (index - 1 + names.length) % names.length;
-    switchTab(names[next]);
+    switchTab(names[next], { push: true });
     $(`#tab-${names[next]}`)?.focus({ preventScroll: true });
   });
 
@@ -293,6 +339,13 @@ async function boot() {
   const initial = inviteCode ? inviteTab(inviteCode) : TAB_NAMES.includes(fromHash) ? fromHash : 'home';
   await switchTab(initial);
 
+  // v2.18.4 — 첫 화면을 기록에 적고, 뒤로가기 감시를 시작합니다.
+  setRouteProvider(currentRoute);
+  startHistory({
+    applyRoute: restoreRoute,
+    onExitToast: (message) => toast(message, { duration: 2000 }),
+  });
+
   document.body.dataset.appReady = 'true';
   document.documentElement.dataset.store = store.adapterName;
   document.documentElement.dataset.sync = store.remote ? store.remote.status : 'local';
@@ -312,4 +365,9 @@ async function boot() {
 boot();
 
 /* Tiny debug handle for local testing in the console. */
-window.__kec = { store, views, switchTab };
+window.__kec = {
+  store,
+  views,
+  switchTab,
+  history: { depth: historyDepth, kinds: historyKinds },
+};

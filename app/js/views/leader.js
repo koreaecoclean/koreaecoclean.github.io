@@ -31,6 +31,7 @@ import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../see
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, prepareSamplePhoto, makePlaceholderPhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
+import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupplyTotal } from './supply.js';
@@ -191,9 +192,12 @@ function ensureBaselineSheet() {
 
 function closeBaselineSheet() {
   if (!baselineSheet || baselineSheet.hidden) return;
+  const wasOpen = !baselineSheet.hidden;
   baselineSheet.hidden = true;
   document.body.classList.remove('baseline-sheet-open');
   baselineSheetState.onChanged = null;
+  // v2.18.4 — 사진 시트가 열린 채로 뒤로가기를 누르면 앱이 아니라 시트만 닫힙니다.
+  if (wasOpen) overlayClosed('baseline');
 }
 
 /** 팀장 화면의 '처음 상태 사진' 카드 → 시트를 엽니다. */
@@ -202,8 +206,10 @@ async function openBaselineSheet(siteId, options = {}) {
   const box = ensureBaselineSheet();
   baselineSheetState.siteId = siteId;
   baselineSheetState.onChanged = typeof options.onChanged === 'function' ? options.onChanged : null;
+  const wasOpen = !box.hidden;
   box.hidden = false;
   document.body.classList.add('baseline-sheet-open');
+  if (!wasOpen) pushOverlay('baseline', closeBaselineSheet);
   await paintBaselineSheet();
 }
 
@@ -3181,6 +3187,8 @@ export function createLeaderView(container) {
 
     const leaderTab = event.target.closest('[data-leader-tab]');
     if (leaderTab) {
+      // v2.18.4 — 탭을 옮기면 기록을 한 칸 쌓습니다(뒤로가기로 직전 탭).
+      pushRoute({ tab: 'leader', siteId: state.siteId || '', leaderTab: leaderTab.dataset.leaderTab, teamLeadId: state.teamLeadId || '' });
       state.leaderTab = leaderTab.dataset.leaderTab;
       await render();
       return;
@@ -3293,6 +3301,7 @@ export function createLeaderView(container) {
 
     const pickLead = event.target.closest('[data-pick-lead]');
     if (pickLead) {
+      pushRoute({ tab: 'leader', siteId: '', leaderTab: state.leaderTab, teamLeadId: pickLead.dataset.pickLead });
       state.teamLeadId = pickLead.dataset.pickLead;
       state.siteId = null;
       state.draft = null;
@@ -3303,6 +3312,11 @@ export function createLeaderView(container) {
 
     const leadBack = event.target.closest('[data-lead-back]');
     if (leadBack) {
+      // v2.18.4 — 화면 안 「뒤로」도 기록을 되돌려, 휴대폰 뒤로가기와 같은 자리로 갑니다.
+      if (canGoBack()) {
+        goBack();
+        return;
+      }
       state.teamLeadId = '';
       await render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3318,6 +3332,8 @@ export function createLeaderView(container) {
     const pick = event.target.closest('[data-pick-site]');
     if (pick) {
       closeBaselineSheet();
+      // v2.18.4 — 업장을 열면 기록을 한 칸 쌓아, 뒤로가기로 업장 목록에 돌아옵니다.
+      pushRoute({ tab: 'leader', siteId: pick.dataset.pickSite, leaderTab: state.leaderTab, teamLeadId: state.teamLeadId });
       state.siteId = pick.dataset.pickSite;
       state.sent = null;
       state.editingReportId = '';
@@ -3428,6 +3444,11 @@ export function createLeaderView(container) {
     }
     if (action === 'change-site') {
       closeBaselineSheet();
+      // v2.18.4 — 다른 업장을 고르면 기록을 되돌려 업장 목록으로 갑니다.
+      if (canGoBack()) {
+        goBack();
+        return;
+      }
       state.siteId = null;
       state.draft = null;
       state.editingReportId = '';
@@ -3517,5 +3538,42 @@ export function createLeaderView(container) {
     return true;
   }
 
-  return { render, openSite };
+  /* ---------------- v2.18.4 — 뒤로가기 기록 ---------------- */
+
+  /** 지금 화면을 기록 한 칸에 적을 모양으로 돌려줍니다. */
+  function route() {
+    return {
+      siteId: state.siteId || '',
+      leaderTab: state.leaderTab || 'sites',
+      teamLeadId: state.teamLeadId || '',
+    };
+  }
+
+  /** 뒤로가기로 돌아온 화면을 다시 그립니다(기록은 새로 쌓지 않습니다). */
+  async function restore(saved = {}) {
+    const nextSiteId = saved.siteId || '';
+    const siteChanged = nextSiteId !== (state.siteId || '');
+    state.leaderTab = saved.leaderTab || 'sites';
+    state.teamLeadId = saved.teamLeadId || '';
+    if (siteChanged) {
+      state.siteId = nextSiteId || null;
+      state.draft = null;
+      state.sent = null;
+      state.editingReportId = '';
+      state.editingReport = null;
+      state.existingPhotos = null;
+      state.issueDraft = { note: '', photos: [] };
+      if (state.siteId) {
+        const session = await getSession();
+        const site = session ? await store.getSiteFor(session, state.siteId).catch(() => null) : null;
+        if (site && session) {
+          state.session = session;
+          startDraft(session, site);
+        }
+      }
+    }
+    await render();
+  }
+
+  return { render, openSite, route, restore };
 }

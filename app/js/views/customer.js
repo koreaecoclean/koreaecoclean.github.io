@@ -44,6 +44,7 @@ import {
 import { processPresetFieldHtml, handlePresetClick } from './presets.js';
 import { preparePhoto } from '../photos.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
+import { pushRoute } from '../history.js';
 
 const FILTERS = [
   { key: 'all', label: '전체' },
@@ -1719,6 +1720,8 @@ export function createCustomerView(container) {
 
     const roomTab = event.target.closest('[data-room-tab]');
     if (roomTab) {
+      // v2.18.4 — 방 안 탭을 옮기면 기록을 한 칸 쌓습니다(뒤로가기로 직전 탭).
+      pushRoute({ tab: 'customer', roomTab: roomTab.dataset.roomTab, siteCode: state.previewCode || '' });
       state.roomTab = roomTab.dataset.roomTab;
       await render();
       return;
@@ -1766,6 +1769,8 @@ export function createCustomerView(container) {
 
     const previewButton = event.target.closest('[data-preview-site]');
     if (previewButton) {
+      // v2.18.4 — 다른 업체방으로 옮겨도 뒤로가기로 돌아옵니다.
+      pushRoute({ tab: 'customer', roomTab: state.roomTab || '', siteCode: previewButton.dataset.previewSite });
       state.previewCode = previewButton.dataset.previewSite;
       await render();
       return;
@@ -1843,5 +1848,17 @@ export function createCustomerView(container) {
     await render();
   }
 
-  return { render, focusSite };
+  /* ---------------- v2.18.4 — 뒤로가기 기록 ---------------- */
+
+  function route() {
+    return { roomTab: state.roomTab || '', siteCode: state.previewCode || '' };
+  }
+
+  async function restore(saved = {}) {
+    state.roomTab = saved.roomTab || '';
+    state.previewCode = saved.siteCode || '';
+    await render();
+  }
+
+  return { render, focusSite, route, restore };
 }
