@@ -414,6 +414,9 @@ export function createLeaderView(container) {
     draft: null,
     sent: null,
     loginError: '',
+    // v2.18.3 — 로그인에 실패해도 방금 넣은 전화번호·고유코드는 남겨 둡니다(비밀번호만 다시).
+    loginPhone: '',
+    loginCode: '',
     staffError: '',
     myContracts: [],
     leaderTab: 'sites',
@@ -581,12 +584,12 @@ export function createLeaderView(container) {
         <p>전화번호 · 비밀번호 · <strong>팀장 고유코드</strong> 세 가지로 입장합니다. 고유코드는 대표가 발급·관리합니다.</p>
         <form class="gate__form" id="leader-login" novalidate>
           <input class="pin-input pin-input--text" id="l-phone" type="tel" inputmode="tel" autocomplete="tel"
-                 placeholder="전화번호" aria-label="전화번호" maxlength="15">
+                 placeholder="전화번호" aria-label="전화번호" maxlength="15" value="${esc(state.loginPhone || '')}">
           <input class="pin-input pin-input--text" id="l-password" type="password" autocomplete="current-password"
                  placeholder="비밀번호" aria-label="비밀번호" maxlength="30">
           <button class="link-btn gate__eye" type="button" data-show-password="l-password" aria-label="비밀번호 보기">보기</button>
           <input class="pin-input pin-input--text" id="l-code" type="text" autocomplete="off" spellcheck="false"
-                 placeholder="팀장 고유코드 (예: TL-0000)" aria-label="팀장 고유코드" maxlength="12">
+                 placeholder="팀장 고유코드 (예: TL-0000)" aria-label="팀장 고유코드" maxlength="12" value="${esc(state.loginCode || '')}">
           ${state.loginError ? `<p class="pin-error">${esc(state.loginError)}</p>` : ''}
           <button class="btn btn--primary" type="submit">입장</button>
           <button class="btn btn--ghost" type="button" data-action="go-admin">대표(관리자) 로그인</button>
@@ -2983,6 +2986,8 @@ export function createLeaderView(container) {
     if (event.target.id !== 'leader-login') return;
     event.preventDefault();
     state.loginError = '';
+    state.loginPhone = $('#l-phone', container)?.value || '';
+    state.loginCode = $('#l-code', container)?.value || '';
     try {
       const session = await loginStaff({
         phone: $('#l-phone', container)?.value || '',

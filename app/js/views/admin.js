@@ -98,6 +98,9 @@ export function createAdminView(container) {  const state = {
     adminGroup: 'summary',
     isCeo: false,
     loginError: '',
+    // v2.18.3 — 로그인에 실패해도 방금 넣은 전화번호·고유코드는 남겨 둡니다(비밀번호만 다시).
+    loginPhone: '',
+    loginCode: '',
     busy: false,
     newSiteOpen: false,
     newSiteError: '',
@@ -224,7 +227,7 @@ export function createAdminView(container) {  const state = {
         <form class="form" id="admin-login" style="margin-top:14px" novalidate>
           <div class="field">
             <label for="a-phone">전화번호</label>
-            <input class="input" id="a-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000">
+            <input class="input" id="a-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(state.loginPhone || '')}">
             <span class="field__hint">010-4994-1638 처럼 넣으시면 됩니다. (+82가 붙어도 같은 번호로 봅니다)</span>
           </div>
           <div class="field">
@@ -234,7 +237,7 @@ export function createAdminView(container) {  const state = {
           </div>
           <div class="field">
             <label for="a-code">팀장 고유코드 <span class="tiny muted">(본부장만)</span></label>
-            <input class="input" id="a-code" type="text" autocomplete="off" spellcheck="false" placeholder="예: TL-0000" maxlength="12">
+            <input class="input" id="a-code" type="text" autocomplete="off" spellcheck="false" placeholder="예: TL-0000" maxlength="12" value="${esc(state.loginCode || '')}">
           </div>
           ${state.loginError ? `<p class="field__error">${esc(state.loginError)}</p>` : ''}
           <button class="btn btn--primary btn--block" type="submit">관리자 로그인</button>
@@ -5719,6 +5722,8 @@ export function createAdminView(container) {  const state = {
     if (event.target.id !== 'admin-login') return;
     event.preventDefault();
     state.loginError = '';
+    state.loginPhone = $('#a-phone', container)?.value || '';
+    state.loginCode = $('#a-code', container)?.value || '';
     try {
       const session = await loginAdmin({
         phone: $('#a-phone', container)?.value || '',
