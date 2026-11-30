@@ -174,6 +174,9 @@ export function closeSiteEditor() {
   const wasOpen = !box.hidden;
   box.hidden = true;
   document.body.classList.remove('site-editor-open');
+  // 저장 중에 닫혀도 버튼이 잠긴 채 남지 않게 합니다.
+  const button = $('[data-se-save]', box);
+  if (button) setBusy(button, false);
   editing = null;
   savedCallback = null;
   saving = false;
@@ -473,6 +476,14 @@ function parseDates(text) {
     .filter(Boolean);
 }
 
+/** 적었는데 날짜로 읽지 못한 토막 — 조용히 사라지지 않게 알려 줌니다. */
+function unreadableDates(text) {
+  return String(text || '')
+    .split(/[,\s·]+/)
+    .map((value) => value.trim())
+    .filter((value) => value && !datePart(value));
+}
+
 /**
  * 비고에 적힌 부가세 문구를 고른 값과 맞춥니다.
  *  · 「부가세 별도」만 적혀 있는데 ‘포함’을 고르면 그 글만 바꿔 두고,
@@ -513,6 +524,28 @@ async function onSubmit(event) {
   const selectedLeaders = current.leaders.filter((leader) => leaderIds.includes(leader.id));
   const kept = selectedLeaders.find((leader) => current.site.manager && leader.name === current.site.manager);
   const primary = kept || selectedLeaders[0] || null;
+  // 계정이 없는 이름으로만 적혀 있던 담당(예전 자료)은, 팀장을 새로 고르지 않았다면 지우지 않습니다.
+  const legacyManager = current.site.manager || '';
+  const legacyHasAccount = current.leaders.some((leader) => leader.name === legacyManager);
+  const managerName = selectedLeaders.length
+    ? primary
+      ? primary.name
+      : ''
+    : legacyHasAccount
+      ? ''
+      : legacyManager;
+
+  const offDatesRaw = valueOf('offDates');
+  const offDatesBad = unreadableDates(offDatesRaw);
+  if (offDatesBad.length) {
+    toast(`특정 휴무일은 2026-12-25 처럼 날짜로 적어 주세요. (읽지 못한 값: ${offDatesBad.slice(0, 3).join(', ')})`, {
+      tone: 'error',
+      duration: 6000,
+    });
+    const input = $('[data-se-field="offDates"]', box);
+    if (input) input.focus({ preventScroll: true });
+    return;
+  }
 
   const patch = {
     name,
@@ -530,7 +563,7 @@ async function onSubmit(event) {
     startDate: valueOf('startDate'),
     endDate: valueOf('endDate'),
     manageStartDate: valueOf('manageStartDate'),
-    manager: selectedLeaders.length ? (primary ? primary.name : '') : '',
+    manager: managerName,
     managerRole: valueOf('managerRole') || (primary ? primary.title || '팀장' : '팀장'),
     leaderIds,
     contract: {
@@ -553,7 +586,7 @@ async function onSubmit(event) {
       startTime: valueOf('startTime'),
       endTime: valueOf('endTime'),
       offDays: checkedValues('[data-se-off-day]'),
-      offDates: parseDates(valueOf('offDates')),
+      offDates: parseDates(offDatesRaw),
     },
     actor: current.session.name,
   };
@@ -566,6 +599,8 @@ async function onSubmit(event) {
     toast(`${saved.name} 업장 정보를 저장했습니다.`);
     const after = savedCallback;
     saving = false;
+    // 다음에 다시 열었을 때 저장 단추가 잠겨 있지 않게 바로 풀어 둡니다.
+    setBusy(button, false);
     closeSiteEditor();
     if (after) {
       try {
