@@ -78,6 +78,11 @@ create index if not exists ecoclean_items_updated_idx
 create index if not exists ecoclean_items_collection_idx
   on public.ecoclean_items (collection);
 
+-- v2.18.1 — 정해진 청소공정 · 비품 프리셋은 새 collection 없이 meta 한 줄에 저장합니다.
+--   id = 'presets', data = { "key":"presets", "value": { "process": [...], "supply": [...], "updatedBy", "updatedAt" } }
+--   쓰기: kec_can_write 가 admin(대표)만 허용 · 읽기: kec_can_see 가 모든 역할 허용('session' 행만 제외)
+--   → 고객 · 담당팀 · 부관리자는 목록을 읽어 버튼으로 쓰고, 대표만 넣고 뺍니다.
+
 create or replace function public.ecoclean_items_touch()
 returns trigger language plpgsql as $fn$
 begin

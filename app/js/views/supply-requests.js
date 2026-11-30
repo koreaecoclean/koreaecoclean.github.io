@@ -14,11 +14,11 @@ import { esc, fmtDateLong, localDateOf, toast, confirmDialog } from '../ui.js';
 import {
   store,
   SUPPLY_REQUEST_STATUS,
-  SUPPLY_REQUEST_PRESETS,
   supplyRequestStatus,
   supplyRequestSummary,
   normalizeSupplyRequests,
 } from '../store.js';
+import { presetChipsHtml, supplyPresetManageHtml } from './presets.js';
 
 /** 날짜 표시 — '2026-11-30' 또는 ISO 타임스탬프 모두. */
 function dayText(value) {
@@ -121,11 +121,9 @@ function siteBlockHtml(site, viewer, { heading = '' } = {}) {
         <summary>비품 요청 추가</summary>
         <form class="form need-form" data-need-add data-need-site="${esc(site.id)}" novalidate>
           <div class="field">
-            <label>자주 쓰는 품목 (누르면 품목명에 들어갑니다)</label>
-            <div class="chips need-presets">
-              ${SUPPLY_REQUEST_PRESETS.map(
-                (label) => `<button class="chip chip--preset" type="button" data-need-preset="${esc(label)}">${esc(label)}</button>`,
-              ).join('')}
+            <label>정해진 비품 (누르면 품목명에 들어갑니다)</label>
+            <div class="chips need-presets" data-preset-chips="supply" data-preset-removable="0">
+              ${presetChipsHtml('supply')}
             </div>
           </div>
           <div class="field">
@@ -170,6 +168,7 @@ export function supplyNeedsPanelTemplate(site, { viewer = { role: 'customer' }, 
             : '담당 업장의 비품 요청입니다. 품목 · 수량을 확인하고 준비중 · 전달완료로 상태를 바꿔 주세요. 다른 업장의 요청은 보이지 않습니다.')
         }
       </p>
+      ${supplyPresetManageHtml({ editable: viewer.role === 'admin' })}
       ${siteBlockHtml(site, viewer)}
     </section>`;
 }
@@ -200,6 +199,7 @@ export function supplyNeedsBoardTemplate(sites, { viewer = { role: 'admin' }, em
         고객사가 올린 비품 요청입니다. 품목 · 수량을 확인하고 <strong>준비중 → 전달완료</strong>로 상태를 바꿔 주세요.
         타 업체 요청은 이 화면에 나오지 않습니다.${emptyHint ? ` ${emptyHint}` : ''}
       </p>
+      ${supplyPresetManageHtml({ editable: viewer.role === 'admin' })}
       ${
         rows.length
           ? `<div class="stack-10">${rows
@@ -216,20 +216,6 @@ export function supplyNeedsBoardTemplate(sites, { viewer = { role: 'admin' }, em
 
 /** 처리했으면 true — 호출한 화면은 그대로 return 합니다. */
 export async function handleSupplyNeedsClick(event, { actor = null, after = null } = {}) {
-  const preset = event.target.closest('[data-need-preset]');
-  if (preset) {
-    const form = preset.closest('form');
-    const input = form ? form.querySelector('[data-need-item]') : null;
-    if (input) {
-      input.value = preset.dataset.needPreset || '';
-      input.focus({ preventScroll: true });
-      Array.from(preset.closest('.need-presets')?.querySelectorAll('[data-need-preset]') || []).forEach((chip) => {
-        chip.setAttribute('aria-pressed', String(chip === preset));
-      });
-    }
-    return true;
-  }
-
   const remove = event.target.closest('[data-need-remove]');
   if (remove) {
     const siteId = remove.dataset.needSite || '';

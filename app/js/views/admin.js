@@ -28,6 +28,7 @@ import {
 } from './admin-docs.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
 import { supplyNeedsBoardTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
+import { processPresetFieldHtml, handlePresetClick } from './presets.js';
 import {
   DRIVE_FOLDER_ROOT,
   DRIVE_TARGET_ACCOUNT,
@@ -726,6 +727,7 @@ export function createAdminView(container) {  const state = {
 
             <p class="details-head">직원용 현장 정보 (팀장 화면에 표시)</p>
             ${opsField('process', '청소 공정', ops.process, 3)}
+            ${processPresetFieldHtml({ editable: true })}
             ${opsField('accessMethod', '출입방법', ops.accessMethod, 2)}
             <div class="field-row">
               ${opsField('trashLocation', '쓰레기 배출위치', ops.trashLocation, 2)}
@@ -4823,6 +4825,8 @@ export function createAdminView(container) {  const state = {
 
     state.session = session;
     state.isCeo = session.role === 'admin';
+    // v2.18.1 — 정해진 청소공정 · 비품 버튼 목록.
+    await store.loadPresets().catch(() => null);
     // 관리 화면은 관리자 모드입니다 — 직원 모드로 있다가 들어오면 관리자 모드로 돌아옵니다.
     if (state.isCeo && getWorkMode() !== 'admin') setWorkMode('admin');
 
@@ -5734,6 +5738,7 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onClick(event) {
+    if (await handlePresetClick(event, { actor: state.session })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     // v2.18.0 — 부관리자(본부장) 현장 카드 → 담당팀 화면에서 그 현장 열기
     const managerOpen = event.target.closest('[data-manager-open-site]');

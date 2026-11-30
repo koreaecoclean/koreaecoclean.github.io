@@ -35,6 +35,7 @@ import { openReportSheet } from './report-sheet.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupplyTotal } from './supply.js';
 import { supplyNeedsPanelTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
+import { handlePresetClick } from './presets.js';
 
 const SAMPLE_POOL = {
   security: [['photo-lock', '출입문 잠금장치 · 손잡이 확인']],
@@ -2558,6 +2559,8 @@ export function createLeaderView(container) {
 
     // 직원에게는 배정된 업장만, 계약 금액·고객 개인정보를 뺀 제한 정보로 내려줍니다.
     const sites = await store.listSitesFor(state.session);
+    // v2.18.1 — 정해진 비품 버튼 목록(다른 기기에서 바뀌었을 수 있음).
+    await store.loadPresets().catch(() => null);
     // v2.8.2 — 팀장 목록(다른 직원의 관리)은 대표(최고관리자)만 봅니다.
     //  부관리자(본부장)도 직원으로서 본인 배정 업장만 봅니다.
     const managerRole = state.session.role === 'admin';
@@ -3062,6 +3065,7 @@ export function createLeaderView(container) {
   }
 
   async function onClick(event) {
+    if (await handlePresetClick(event, { actor: state.session })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     /* -------- v2.17.0 — 고객 민원 · 문의 답변 -------- */
     const complaintCheck = event.target.closest('[data-site-complaint-check]');

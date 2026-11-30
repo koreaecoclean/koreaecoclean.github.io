@@ -3606,6 +3606,88 @@ function normalizeSite(site) {
 }
 
 /* ------------------------------------------------------------------ */
+/* v2.18.1 — 정해진 청소공정 · 비품 프리셋 (서버 meta 'presets')        */
+/*  · 최고관리자(대표)가 이름을 넣고 지우면 서버 meta 한 줄에 저장돼     */
+/*    모든 기기가 같은 목록을 씁니다(RLS: 대표만 쓰기 · 전원 읽기).      */
+/*  · 고객 · 담당팀은 읽어서 클릭만 합니다.                             */
+/*  · 저장 행이 없으면 아래 기본값을 그대로 씁니다(서버에 쓰지 않음).    */
+/* ------------------------------------------------------------------ */
+
+export const PRESET_SETTING_KEY = 'presets';
+export const PRESET_NAME_MAX = 40;
+export const PRESET_COUNT_MAX = 40;
+
+/** 정해진 청소공정 — 대표가 클릭 한 번으로 업체방 공정에 이어 붙입니다. */
+export const PROCESS_PRESET_DEFAULTS = Object.freeze([
+  '칠판 정리',
+  '분리수거',
+  '책상 지우개가루·이물질 제거',
+  '바닥 청소기',
+  '물청소·물걸레',
+  '마감 정리',
+  '화장실 세정·소독',
+  '소모품(휴지·손세정제) 보충',
+  '탕비실·싱크대·거름망 세척',
+]);
+
+/** 정해진 비품 — v2.18.0 의 기본 7종(SUPPLY_REQUEST_PRESETS)을 그대로 씁니다. */
+const SUPPLY_PRESET_BASE = ['종량제봉투', '분리수거 봉투', '휴지', '손티슈', '거름망', '물티슈', '손세정제'];
+export const SUPPLY_PRESET_DEFAULTS = Object.freeze(SUPPLY_PRESET_BASE.slice());
+
+export const PRESET_KINDS = Object.freeze({
+  process: { key: 'process', label: '청소공정', defaults: PROCESS_PRESET_DEFAULTS },
+  supply: { key: 'supply', label: '비품', defaults: SUPPLY_PRESET_DEFAULTS },
+});
+
+/** 이름 하나 — 앞뒤 · 겹친 공백을 정리하고 40자로 자릅니다. */
+export function normalizePresetName(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, PRESET_NAME_MAX);
+}
+
+/** 목록 — 빈 이름 · 대소문자만 다른 중복을 빼고 40개까지. */
+export function normalizePresetList(list, defaults = []) {
+  const source = Array.isArray(list) ? list : defaults;
+  const out = [];
+  for (const raw of source) {
+    const name = normalizePresetName(raw);
+    if (!name) continue;
+    if (out.some((row) => row.toLowerCase() === name.toLowerCase())) continue;
+    out.push(name);
+    if (out.length >= PRESET_COUNT_MAX) break;
+  }
+  return out;
+}
+
+export function presetDefaultsOf(kind) {
+  const info = PRESET_KINDS[kind];
+  return info ? Array.from(info.defaults) : [];
+}
+
+/** meta 'presets' 값 → { process, supply } (없는 종류는 기본값). */
+export function normalizePresets(value) {
+  const source = value && typeof value === 'object' ? value : {};
+  const pick = (kind) =>
+    Array.isArray(source[kind]) ? normalizePresetList(source[kind], []) : presetDefaultsOf(kind);
+  return { process: pick('process'), supply: pick('supply') };
+}
+
+/**
+ * 청소공정 글에 프리셋 이름을 이어 붙입니다.
+ *  · 빈 칸 → 이름만 · 한 줄 → ` → 이름` · 여러 줄 → 새 줄에 이름
+ */
+export function appendProcessPreset(text, name) {
+  const preset = normalizePresetName(name);
+  const current = String(text ?? '').replace(/\s+$/, '');
+  if (!preset) return current;
+  if (!current) return preset;
+  if (/[→>]$/.test(current)) return `${current} ${preset}`;
+  return `${current}${current.includes('\n') ? '\n' : ' → '}${preset}`;
+}
+
+/* ------------------------------------------------------------------ */
 /* v2.18.0 — 비품 요청 모델 (업장 안 `supplyRequests[]`)               */
 /*  고객사가 요청하고 담당팀 · 대표가 준비 · 전달을 확인합니다.        */
 /* ------------------------------------------------------------------ */
@@ -3618,15 +3700,8 @@ export const SUPPLY_REQUEST_STATUS = {
 };
 
 /** 원터치로 넣는 기본 품목 — 목록에 없는 비품은 직접 입력합니다. */
-export const SUPPLY_REQUEST_PRESETS = [
-  '종량제봉투',
-  '분리수거 봉투',
-  '휴지',
-  '손티슈',
-  '거름망',
-  '물티슈',
-  '손세정제',
-];
+/** v2.18.1 부터는 아래 목록이 '기본값'입니다 — 대표가 앱에서 넣고 뺀 목록이 서버(meta 'presets')에 저장됩니다. */
+export const SUPPLY_REQUEST_PRESETS = SUPPLY_PRESET_BASE.slice();
 
 /** 상태 키 — 예전 · 잘못된 값도 ‘요청됨’으로 읽습니다. */
 export function supplyRequestStatusKey(row) {
@@ -4510,6 +4585,8 @@ export class Store {
     /** 동기화가 감싸기 전의 기기 저장소 — 서버가 확정한 값을 조용히 적을 때 씁니다. */
     this.rawAdapter = null;
     this.syncStatus = 'local';
+    /** v2.18.1 — 정해진 청소공정 · 비품 프리셋 캐시 (meta 'presets'). */
+    this._presets = null;
   }
 
   init() {
@@ -4539,6 +4616,8 @@ export class Store {
     }
     await this._seedIfEmpty();
     await this._migrate();
+    // v2.18.1 — 정해진 청소공정 · 비품 프리셋을 미리 읽어 둡니다(화면이 바로 그립니다).
+    await this.loadPresets().catch(() => null);
     // 기기에 남아 있던 다른 업체 자료를 지웁니다(고객 · 관리팀장 계정).
     await this.pruneLocalScope();
     // ③ 5초 주기 · 화면 복귀 · 네트워크 복구 때 서버 변경을 받아 옵니다.
@@ -4695,6 +4774,8 @@ export class Store {
     try {
       const result = await this.remote.resume(this._localAdapter || this.rawAdapter || this.adapter);
       this.syncStatus = this.remote.status;
+      // v2.18.1 — 로그인 직후 서버가 준 프리셋 목록을 캐시에 올립니다.
+      await this.loadPresets().catch(() => null);
       return result;
     } catch (error) {
       console.warn('[store] 로그인 후 동기화 실패', error);
@@ -10560,6 +10641,97 @@ export class Store {
     });
     this._notify();
     return { ok: true, siteId: site.id, removedId: toText(requestId), supplyRequests: saved.supplyRequests };
+  }
+
+  /*
+   * v2.18.1 — 정해진 청소공정 · 비품 프리셋
+   *  · meta 'presets' 한 줄 { process: [], supply: [] } 에 저장합니다.
+   *    (새 collection 을 만들지 않고, 서버 RLS 는 meta 쓰기를 대표만 허용합니다.)
+   *  · 읽기는 모든 역할이 하므로 고객 · 담당팀도 버튼을 눌러 쓸 수 있습니다.
+   */
+
+  /** 서버(또는 기기) meta 에서 프리셋 목록을 읽어 캐시합니다. */
+  async getPresets() {
+    let row = null;
+    try {
+      row = await this.adapter.get('meta', PRESET_SETTING_KEY);
+    } catch (error) {
+      row = null;
+    }
+    const presets = normalizePresets(row && row.value);
+    this._presets = presets;
+    return presets;
+  }
+
+  /** 화면이 그리기 전에 부르는 읽기 — getPresets 와 같습니다(이름만 다름). */
+  async loadPresets() {
+    return this.getPresets();
+  }
+
+  /** 화면용 동기 캐시 — 아직 읽기 전이면 기본값. */
+  presetsFor(kind) {
+    const presets = this._presets || normalizePresets(null);
+    return (presets[kind] || []).slice();
+  }
+
+  /** 목록 저장 — 대표만. 저장한 값을 캐시 · 서버(meta) · 다른 기기에 바로 반영합니다. */
+  async _savePresets(presets, { actor = null } = {}) {
+    const value = {
+      process: normalizePresetList(presets && presets.process, []),
+      supply: normalizePresetList(presets && presets.supply, []),
+      updatedBy: toText(actor && actor.name) || '대표',
+      updatedAt: new Date().toISOString(),
+    };
+    await this.adapter.put('meta', { key: PRESET_SETTING_KEY, value });
+    this._presets = normalizePresets(value);
+    // 화면 다시 그리기는 부르지 않습니다 — 대표가 쓰던 청소공정 글 · 비품 메모가 지워지지 않게.
+    //  목록 버튼 상자는 views/presets.js 의 refreshPresetChips() 가 그 자리에서 다시 그립니다.
+    return this._presets;
+  }
+
+  /** 이름 추가 — 최고관리자(대표)만. */
+  async addPreset(kind, name, { actor = null } = {}) {
+    const info = PRESET_KINDS[kind];
+    if (!info) throw new StoreError('preset-kind', '알 수 없는 프리셋 종류입니다.');
+    this._requireCeo(actor, `정해진 ${info.label} 목록 수정`);
+    const value = normalizePresetName(name);
+    if (!value) throw new StoreError('preset-name-empty', '추가할 이름을 입력해 주세요.');
+    const presets = await this.getPresets();
+    const list = presets[kind].slice();
+    if (list.some((row) => row.toLowerCase() === value.toLowerCase())) {
+      throw new StoreError('preset-exists', `이미 정해진 ${info.label} 목록에 있는 이름입니다.`);
+    }
+    if (list.length >= PRESET_COUNT_MAX) {
+      throw new StoreError('preset-full', `목록은 ${PRESET_COUNT_MAX}개까지 넣을 수 있습니다.`);
+    }
+    list.push(value);
+    const saved = await this._savePresets({ ...presets, [kind]: list }, { actor });
+    return { presets: saved, name: value, list: saved[kind].slice() };
+  }
+
+  /** 이름 삭제 — 최고관리자(대표)만. 이미 올린 요청 · 공정 글은 건드리지 않습니다. */
+  async removePreset(kind, name, { actor = null } = {}) {
+    const info = PRESET_KINDS[kind];
+    if (!info) throw new StoreError('preset-kind', '알 수 없는 프리셋 종류입니다.');
+    this._requireCeo(actor, `정해진 ${info.label} 목록 수정`);
+    const value = normalizePresetName(name);
+    const presets = await this.getPresets();
+    const list = presets[kind].filter((row) => row !== value);
+    if (list.length === presets[kind].length) {
+      throw new StoreError('preset-not-found', `정해진 ${info.label} 목록에서 찾지 못했습니다.`);
+    }
+    const saved = await this._savePresets({ ...presets, [kind]: list }, { actor });
+    return { presets: saved, name: value, list: saved[kind].slice() };
+  }
+
+  /** 기본값으로 되돌리기 — 최고관리자(대표)만. */
+  async resetPresets(kind, { actor = null } = {}) {
+    const info = PRESET_KINDS[kind];
+    if (!info) throw new StoreError('preset-kind', '알 수 없는 프리셋 종류입니다.');
+    this._requireCeo(actor, `정해진 ${info.label} 목록 수정`);
+    const presets = await this.getPresets();
+    const saved = await this._savePresets({ ...presets, [kind]: presetDefaultsOf(kind) }, { actor });
+    return { presets: saved, list: saved[kind].slice() };
   }
 
   /**

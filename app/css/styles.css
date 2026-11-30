@@ -4714,3 +4714,87 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
 }
 .need-site__head strong { font-size: 14px; }
 .need-empty { margin: 4px 0; }
+
+/* ==================================================================== */
+/* v2.18.1 — 정해진 청소공정 · 정해진 비품 (프리셋 추가/삭제 · 클릭)     */
+/* ==================================================================== */
+
+.preset-field {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfbf8;
+}
+.preset-field > label { margin-bottom: 6px; display: block; }
+.preset-chips { gap: 6px; align-items: center; }
+.preset-chip {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface, #fff);
+}
+.preset-chip .chip--preset {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12.5px;
+  padding: 7px 10px;
+  color: var(--ink, #222);
+  font-weight: 700;
+}
+.preset-chip .chip--preset:hover { background: var(--green-100, #eef5ee); }
+.preset-chip .chip--preset.is-on,
+.preset-chip .chip--preset[aria-pressed="true"] {
+  background: var(--green-700, #2f5d3a);
+  color: #fff;
+}
+.chip-x {
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: #f6f6f2;
+  color: #8a8a80;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 9px;
+  cursor: pointer;
+}
+.chip-x:hover { background: #fbe9e7; color: #b3261e; }
+.preset-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.preset-add__input {
+  flex: 1 1 180px;
+  min-width: 140px;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.preset-manage {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong, #d8d8cf);
+  border-radius: 12px;
+  background: #fbfbf8;
+}
+.preset-manage__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.preset-manage__head strong { font-size: 13.5px; }
+.preset-empty { display: inline-block; padding: 2px 0; }
+.preset-chip .chip--static {
+  cursor: default;
+  background: transparent;
+  border: 0;
+  color: var(--ink, #222);
+}
+.preset-chip .chip--static:hover { background: transparent; }

@@ -41,6 +41,7 @@ import {
   handleSupplyNeedsClick,
   handleSupplyNeedsSubmit,
 } from './supply-requests.js';
+import { processPresetFieldHtml, handlePresetClick } from './presets.js';
 import { preparePhoto } from '../photos.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 
@@ -1043,6 +1044,7 @@ export function createCustomerView(container) {
         ${
           canEdit
             ? `<form class="form" data-customer-process-form="${esc(site.id)}" novalidate>
+                 ${processPresetFieldHtml({ editable: true })}
                  <div class="field">
                    <label for="cp-process-${esc(site.id)}">청소 공정 (줄바꿈으로 단계를 나눠도 됩니다)</label>
                    <textarea class="textarea" id="cp-process-${esc(site.id)}" rows="8" maxlength="4000"
@@ -1207,6 +1209,8 @@ export function createCustomerView(container) {
 
     const session = await getSession();
     if (token !== renderToken) return;
+    // v2.18.1 — 정해진 청소공정 · 비품 버튼 목록(다른 기기에서 바뀌었을 수 있음).
+    await store.loadPresets().catch(() => null);
 
     if (session && (session.role === 'leader' || session.role === 'admin')) {
       // v2.16.2 — 관리팀장에게는 본인 배정 업장만 넘깁니다(타 업체 업장 · 사진 비노출).
@@ -1313,6 +1317,8 @@ export function createCustomerView(container) {
   async function renderStaffPreview(session, sites) {
     // v2.18.0 — 대표 미리보기에서 청소공정을 바로 고쳐 저장하려면 로그인한 사람이 필요합니다.
     state.actor = session;
+    // v2.18.1 — 정해진 청소공정 · 비품 버튼 목록.
+    await store.loadPresets().catch(() => null);
     // sites 는 이미 그 사람의 열람 범위(대표=전체, 관리팀장=배정 업장)만 담겨 있습니다.
     // 배정 업장이 없으면 다른 업체 업장으로 대신 채우지 않습니다 (v2.16.2).
     const pool = sites;
@@ -1686,6 +1692,7 @@ export function createCustomerView(container) {
   }
 
   async function onClick(event) {
+    if (await handlePresetClick(event, { actor: state.actor })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.actor, after: render })) return;
     const extraAccept = event.target.closest('[data-extra-quote-accept]');
     if (extraAccept) {
