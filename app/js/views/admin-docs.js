@@ -624,8 +624,14 @@ export function managerSitesTemplate(sites, lastBySite) {
                         <dt>출입방법</dt><dd>${esc(ops.accessMethod || '미등록')}</dd>
                         <dt>쓰레기 배출위치</dt><dd>${esc(ops.trashLocation || '미등록')}</dd>
                         <dt>주차방법</dt><dd>${esc(ops.parkingMethod || '미등록')}</dd>
+                        <dt>도급가</dt><dd data-manager-outsource="${esc(site.id)}">${
+                          Number(site.staffPay && site.staffPay.amount) > 0 ? money(site.staffPay.amount) : '미등록'
+                        }</dd>
                       </dl>
                       <p class="hint">최근 보고 ${last ? `${esc(last.date)} ${esc(last.time || '')} · ${esc(last.leader || '')}` : '없음'} · 사진 ${last ? ((last.photos && ((last.photos.security || []).length + (last.photos.cleaning || []).length + (last.photos.issue || []).length)) || 0) : 0}장</p>
+                      <div class="btn-row">
+                        <button class="btn btn--quiet btn--sm" type="button" data-manager-open-site="${esc(site.code)}">담당팀 화면으로 열기 · 보고 · 사진 · 일정</button>
+                      </div>
                     </article>`;
                 })
                 .join('')
@@ -714,12 +720,13 @@ export function managerDashboardTemplate({ session, sites, lastBySite, myContrac
     </div>
     <section class="panel">
       <div class="admin-stats">
-        <div><strong>${sites.length}</strong><span>내 담당 현장</span></div>
+        <div><strong>${sites.length}</strong><span>관리 현장</span></div>
         <div><strong>${Object.values(lastBySite).filter(Boolean).length}</strong><span>보고 있는 현장</span></div>
         <div><strong>${myContract ? '1' : '0'}</strong><span>내 계약서</span></div>
       </div>
       <p class="hint" style="margin:10px 0 0">
-        다른 직원의 관리업장 · 직원 평가 · 고객 계약 관련 서류와 고객 금액은 이 화면에 나오지 않습니다.
+        부관리자(본부장)는 <strong>다른 팀장이 담당하는 현장까지 모두</strong> 확인하고, 아래에서 <strong>직원 평가(100점 · 등급)</strong>를 매길 수 있습니다.
+        고객 금액 · 담당자 연락처 · 계약서 · 견적서는 이 화면에 나오지 않습니다.
       </p>
     </section>
     ${managerSitesTemplate(sites, lastBySite)}

@@ -4618,3 +4618,99 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
   line-height: 1;
 }
 .drive-manual .progress-line { margin-top: 6px; }
+
+/* ==================================================================== */
+/* v2.18.0 — 비품 요청 · 업체방 청소공정                                 */
+/* ==================================================================== */
+
+.process-text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.75;
+  font-size: 14px;
+  color: var(--ink, #222);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f7f7f4;
+  border: 1px solid var(--line);
+}
+.customer-process .section-head { align-items: flex-start; }
+
+.need-panel__hint { margin: -4px 0 12px; }
+.need-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.need-list { display: flex; flex-direction: column; gap: 8px; }
+.need-row {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--surface, #fff);
+}
+.need-row[data-need-status="delivered"] { background: #f6faf4; }
+.need-row[data-need-status="canceled"] { opacity: .7; }
+.need-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.need-row__item { font-size: 14.5px; }
+.need-row__spec {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-600, #8a6d1f);
+  background: var(--gold-100, #fdf6e3);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+.need-row__memo {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #444;
+  white-space: pre-line;
+}
+.need-row__meta { margin: 6px 0 0; }
+.need-row__locked { margin: 6px 0 0; }
+.need-row__edit { margin-top: 8px; }
+.need-row__edit > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--green-700, #2f5d3a);
+  padding: 4px 0;
+}
+.need-form { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.need-form .field { margin: 0; }
+.need-presets { gap: 6px; }
+.need-presets .chip--preset { font-size: 12.5px; }
+.need-presets .chip--preset[aria-pressed="true"] {
+  background: var(--green-700, #2f5d3a);
+  border-color: var(--green-700, #2f5d3a);
+  color: #fff;
+  font-weight: 800;
+}
+.need-new { margin-top: 12px; }
+.need-new > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 0;
+  color: var(--green-700, #2f5d3a);
+}
+.need-site { border-top: 1px dashed var(--line); padding-top: 12px; }
+.need-site:first-child { border-top: 0; padding-top: 0; }
+.need-site__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.need-site__head strong { font-size: 14px; }
+.need-empty { margin: 4px 0; }

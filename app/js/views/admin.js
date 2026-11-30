@@ -27,6 +27,7 @@ import {
   customerInvitePanelTemplate,
 } from './admin-docs.js';
 import { inviteUrl, quoteInviteMessage } from '../invite.js';
+import { supplyNeedsBoardTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 import {
   DRIVE_FOLDER_ROOT,
   DRIVE_TARGET_ACCOUNT,
@@ -4668,6 +4669,8 @@ export function createAdminView(container) {  const state = {
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
 
+      ${supplyNeedsBoardTemplate(sites, { viewer: { role: 'admin', name: session.name } })}
+
       ${siteOpsListTemplate(sites, leaders, complaints)}
 
       ${scheduleSettingsTemplate(sites, schedule)}
@@ -4852,7 +4855,8 @@ export function createAdminView(container) {  const state = {
     }
 
     if (!state.isCeo) {
-      // 부관리자(본부장) — 본인에게 배정된 업장만. 다른 직원의 관리·평가·계약은 열리지 않습니다.
+      // 부관리자(본부장) — v2.18.0: 다른 팀장이 담당하는 **모든 업장**의 현장 · 보고 · 민원 · 비품요청을 보고
+      //  직원 평가(100점/등급)도 확인 · 작성합니다. 금액 · 고객 개인정보 · 계약서 · 견적서는 0건입니다.
       const sites = await store.listSitesFor(session);
       const allowed = sites;
       const myContracts = await store.listStaffContracts(
@@ -4864,16 +4868,43 @@ export function createAdminView(container) {  const state = {
         const reports = await store.listReports({ siteId: site.id, limit: 1 }, { actor: session });
         lastBySite[site.id] = reports[0] || null;
       }
-      // v2.17.0 — 부관리자도 본인 관할 업장의 고객 민원 · 문의를 보고 답변합니다(금액 · 평가는 제외).
+      // v2.17.0 — 부관리자도 본인 관할 업장의 고객 민원 · 문의를 보고 답변합니다(금액은 제외).
       const complaints = await store.listComplaints({}, { actor: session }).catch(() => []);
+      // v2.18.0 — 직원 평가(100점 · 등급) 확인 · 작성. 계약 금액은 store 가 지우고 넘깁니다.
+      const staffContracts = await store.listStaffContracts({}, { actor: session }).catch(() => []);
+      const evalMonth = evaluationMonthKey(state.evaluation.month || billingMonthKey(''));
+      state.evaluation.month = evalMonth;
+      const monthEvaluations = await store
+        .listStaffEvaluations({ month: evalMonth }, { actor: session })
+        .catch(() => []);
+      const allEvaluations = await store.listStaffEvaluations({}, { actor: session }).catch(() => []);
+      const openEvalContract = state.evaluation.open
+        ? staffContracts.find((contract) => contract.id === state.evaluation.open) || null
+        : null;
+      let evalMetrics = null;
+      if (openEvalContract) {
+        evalMetrics = await store
+          .staffEvaluationMetrics({ staffContractId: openEvalContract.id, month: evalMonth }, { actor: session })
+          .catch(() => null);
+      }
       if (token !== renderToken) return;
-      container.innerHTML = managerDashboardTemplate({
-        session,
-        sites: allowed,
-        lastBySite,
-        myContracts,
-        complaints,
-      });
+      container.innerHTML =
+        managerDashboardTemplate({
+          session,
+          sites: allowed,
+          lastBySite,
+          myContracts,
+          complaints,
+        }) +
+        evaluationPanelTemplate({
+          staffContracts,
+          sites: allowed,
+          month: evalMonth,
+          monthEvaluations,
+          allEvaluations,
+          metrics: evalMetrics,
+        }) +
+        supplyNeedsBoardTemplate(allowed, { viewer: { role: 'leader', name: session.name } });
       return;
     }
 
@@ -5548,6 +5579,7 @@ export function createAdminView(container) {  const state = {
   /* ---------------- events ---------------- */
 
   async function onSubmit(event) {
+    if (await handleSupplyNeedsSubmit(event, { actor: state.session, after: render })) return;
     if (event.target.matches('[data-schedule-form]')) {
       event.preventDefault();
       await submitScheduleConfig(event.target);
@@ -5701,6 +5733,15 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onClick(event) {
+    if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
+    // v2.18.0 — 부관리자(본부장) 현장 카드 → 담당팀 화면에서 그 현장 열기
+    const managerOpen = event.target.closest('[data-manager-open-site]');
+    if (managerOpen) {
+      document.dispatchEvent(
+        new CustomEvent('kec:navigate', { detail: { tab: 'leader', siteCode: managerOpen.dataset.managerOpenSite } }),
+      );
+      return;
+    }
     /* ---------------- 5단계 — 일정 · GPS ---------------- */
     const scheduleLeader = event.target.closest('[data-schedule-leader]');
     if (scheduleLeader) {

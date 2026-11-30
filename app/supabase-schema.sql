@@ -1,8 +1,8 @@
 -- ============================================================
--- 코리아 에코크린 PWA — Supabase 스키마 v2.16.2 (보안 잠금 · 재검증)
+-- 코리아 에코크린 PWA — Supabase 스키마 v2.18.0
 --
 --  Supabase 대시보드 → SQL Editor 에 통째로 붙여넣고 RUN 하세요.
---  이 파일은 2026-11-29 에 실제로 실행한 SQL 과 같습니다(Success 확인). v2.16.2 는 재검증만 했습니다.
+--  이 파일은 2026-11-30 v2.18.0 적용분(비품 요청 · 청소공정 · 부관리자 권한)까지 반영했습니다.
 --  여러 번 실행해도 안전합니다(정책 · 함수 · 트리거를 지우고 다시 만듭니다).
 --
 -- 프로젝트
@@ -336,14 +336,20 @@ set search_path = public, extensions, pg_temp as $fn$
   select case public.kec_role()
     when 'admin' then true
     when 'manager' then case p_collection
-      when 'sites'         then p_id = any(public.kec_site_ids())
-      when 'reports'       then (p_data->>'siteId') = any(public.kec_site_ids())
+      -- v2.18.0 — 부관리자(본부장)는 **모든 업장과 그 보고**를 봅니다(다른 팀장 담당 포함).
+      --  금액 · 고객 개인정보 · 계약서 · 견적서는 읽기 자체가 막혀 있고(아래 컬렉션 허용 목록에 없음),
+      --  업장(sites)은 kec_mask → kec_private_site 가 민감 필드를 값 자체로 지웁니다.
+      when 'sites'         then true
+      when 'reports'       then true
       when 'inviteCodes'   then (p_data->>'siteId') = any(public.kec_site_ids())
       when 'leaderCodes'   then (p_data->>'siteId') = any(public.kec_site_ids())
                            or (p_data->>'accountId') = public.kec_account_id()
       when 'supplyCatalog' then true
       when 'supplyOrders'  then (p_data->>'requesterAccountId') = public.kec_account_id()
                            or (p_data->>'toAccountId') = public.kec_account_id()
+      -- v2.18.0 — 직원 평가(100점 · 등급) 확인 · 작성. 계약 금액은 kec_mask 가 지웁니다.
+      when 'staffContracts' then true
+      when 'attitudeLogs'  then true
       when 'meta'          then p_id <> 'session'
       when 'accounts'      then p_id = public.kec_account_id()
       else false end
@@ -381,6 +387,10 @@ set search_path = public, extensions, pg_temp as $fn$
   select case public.kec_role()
     when 'admin' then true
     when '' then false
+    when 'manager' then public.kec_can_see(p_collection, p_id, p_data)
+      -- v2.18.0 — 본부장은 현장 · 보고 · 비품 요청과 **직원 평가(attitudeLogs)** 를 씁니다.
+      --  견적서 · 고객 계약서 · 직원 계약서(도급) · 1회용 코드는 여전히 대표만입니다.
+      and p_collection in ('sites','reports','supplyOrders','attitudeLogs')
     else public.kec_can_see(p_collection, p_id, p_data)
       and p_collection in ('sites','reports','quotes','contracts','staffContracts','supplyOrders')
   end;
@@ -390,6 +400,57 @@ $fn$;
 -- 7) 보호 필드 — 서버가 값 자체를 지켜 줍니다 (금액 · 출입 정보 · 내부 평가)
 --    role 이 admin 이 아니면 되돌립니다.
 -- ------------------------------------------------------------
+-- ------------------------------------------------------------
+-- 6-1) 고객이 쓰는 비품 요청 — v2.18.0
+--   고객은 자기 업장 `supplyRequests[]` 를 더하고 고칠 수 있지만,
+--   진행 상태 · 요청자 · 이력은 서버 값(이전 행)을 그대로 지킵니다.
+--   (고객이 마음대로 「전달완료」로 바꾸거나 이력을 꾸미지 못하게 합니다.)
+-- ------------------------------------------------------------
+create or replace function public.kec_customer_supply_requests(p_old jsonb, p_new jsonb)
+returns jsonb language plpgsql immutable
+set search_path = public, extensions, pg_temp as $fn$
+declare
+  v_out jsonb := '[]'::jsonb;
+  e jsonb;
+  o jsonb;
+begin
+  if jsonb_typeof(p_new) <> 'array' then return coalesce(p_old, '[]'::jsonb); end if;
+  for e in select value from jsonb_array_elements(p_new) loop
+    select x.value into o
+      from jsonb_array_elements(coalesce(p_old, '[]'::jsonb)) x
+     where x.value->>'id' = e->>'id'
+     limit 1;
+    if o is null then
+      -- 새 요청: 상태는 항상 「요청됨」부터, 요청자 · 요청 시각은 고객이 적은 그대로 둡니다.
+      v_out := v_out || jsonb_build_array(
+        e || jsonb_build_object(
+          'status', 'requested',
+          'source', 'customer',
+          'history', coalesce(e->'history', '[]'::jsonb),
+          'createdAt', coalesce(e->>'createdAt', e->>'requestedAt', ''),
+          'requestedAt', coalesce(e->>'requestedAt', e->>'createdAt', '')
+        )
+      );
+    else
+      -- 기존 요청: 품목 · 수량 · 비고 · 메모만 고칩니다. 상태 · 요청자 · 이력은 원본 유지.
+      v_out := v_out || jsonb_build_array(
+        e || jsonb_build_object(
+          'status', coalesce(o->>'status', 'requested'),
+          'requestedBy', coalesce(o->>'requestedBy', ''),
+          'requestedAt', coalesce(o->>'requestedAt', ''),
+          'createdAt', coalesce(o->>'createdAt', o->>'requestedAt', ''),
+          'source', coalesce(o->>'source', 'customer'),
+          'readyAt', coalesce(o->>'readyAt', ''),
+          'deliveredAt', coalesce(o->>'deliveredAt', ''),
+          'canceledAt', coalesce(o->>'canceledAt', ''),
+          'history', coalesce(o->'history', '[]'::jsonb)
+        )
+      );
+    end if;
+  end loop;
+  return v_out;
+end $fn$;
+
 create or replace function public.kec_guard_item()
 returns trigger language plpgsql security definer
 set search_path = public, extensions, pg_temp as $fn$
@@ -406,9 +467,12 @@ begin
   d := new.data;
 
   if v_role = 'customer' then
-    -- 고객은 자기 업장에서 '불편사항 · 요청'과 이력만 남길 수 있습니다.
+    -- 고객은 자기 업장에서 '불편사항 · 요청' · '비품 요청'과 이력만 남길 수 있습니다.
     new.data := old.data
       || case when d ? 'complaints' then jsonb_build_object('complaints', d->'complaints') else '{}'::jsonb end
+      || case when d ? 'supplyRequests'
+                then jsonb_build_object('supplyRequests', public.kec_customer_supply_requests(old.data->'supplyRequests', d->'supplyRequests'))
+                else '{}'::jsonb end
       || case when d ? 'history'    then jsonb_build_object('history', d->'history')       else '{}'::jsonb end
       || case when d ? 'updatedAt'  then jsonb_build_object('updatedAt', d->'updatedAt')   else '{}'::jsonb end;
     return new;
@@ -418,6 +482,10 @@ begin
   if old.data ? 'invoices' then d := jsonb_set(d, '{invoices}', old.data->'invoices', true); else d := d - 'invoices'; end if;
   if old.data ? 'payouts'  then d := jsonb_set(d, '{payouts}',  old.data->'payouts',  true); else d := d - 'payouts';  end if;
   if old.data ? 'contract' then d := jsonb_set(d, '{contract}', old.data->'contract', true); else d := d - 'contract'; end if;
+
+  -- v2.18.0 — 청소공정(ops)은 최고관리자(대표)만 고칩니다. 담당팀 · 부관리자가 자기 업장을 저장해도
+  --   (예: 비품 요청 상태 변경) 청소공정은 원본 그대로 유지됩니다.
+  if old.data ? 'ops' then d := jsonb_set(d, '{ops}', old.data->'ops', true); else d := d - 'ops'; end if;
 
   -- v2.17.1 — 고객사 개인정보(담당자 · 대표자 · 사업자번호 · 세금계산서 메일 · 방문 설문)도 대표만 고칩니다.
   foreach v_key in array array['clientName','contactName','contactPhone','bizNumber','ceoName','taxEmail','survey'] loop
@@ -534,8 +602,13 @@ returns jsonb language sql stable security definer
 set search_path = public, extensions, pg_temp as $fn$
   select case public.kec_role()
     when 'admin' then p_data - 'password'
-    when 'manager' then case when p_collection = 'sites'
-      then public.kec_private_site(p_data, true)
+    when 'manager' then case
+      when p_collection = 'sites' then public.kec_private_site(p_data, true)
+      -- v2.18.0 — 본부장은 직원 평가를 위해 명부(이름 · 담당 현장 · 근무 조건)를 봅니다.
+      --  계약 금액 · 계좌 · 주민번호는 값 자체를 지웁니다.
+      when p_collection = 'staffContracts' then p_data - 'password'
+        - 'monthlyAmount' - 'dailyAmount' - 'hourlyAmount' - 'feeRate'
+        - 'bankName' - 'bankAccount' - 'accountHolder' - 'residentId'
       else p_data - 'password' end
     when 'leader' then case when p_collection = 'sites'
       then jsonb_set(

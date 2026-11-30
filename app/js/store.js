@@ -3590,6 +3590,8 @@ function normalizeSite(site) {
     issues: normalizeIssues(site.issues),
     // 10단계(v2.15.0) — 고객 컴플레인(접수 → 조치 중 → 해결).
     complaints: normalizeComplaints(site.complaints),
+    // v2.18.0 — 고객사가 올린 비품 요청(요청됨 → 준비중 → 전달완료).
+    supplyRequests: normalizeSupplyRequests(site.supplyRequests),
     // 9단계 — 고객 청구(site.invoices[]) · 팀장 도급 정산(site.payouts[]).
     invoices: normalizeInvoices(site.invoices),
     payouts: normalizePayouts(site.payouts),
@@ -3600,6 +3602,85 @@ function normalizeSite(site) {
       .map((id) => toText(id))
       .filter(Boolean),
     history: normalizeHistory(site.history),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.18.0 — 비품 요청 모델 (업장 안 `supplyRequests[]`)               */
+/*  고객사가 요청하고 담당팀 · 대표가 준비 · 전달을 확인합니다.        */
+/* ------------------------------------------------------------------ */
+
+export const SUPPLY_REQUEST_STATUS = {
+  requested: { key: 'requested', label: '요청됨', short: '요청', badge: 'badge--wait' },
+  preparing: { key: 'preparing', label: '준비중', short: '준비', badge: 'badge--revise' },
+  delivered: { key: 'delivered', label: '전달완료', short: '완료', badge: 'badge--done' },
+  canceled: { key: 'canceled', label: '취소', short: '취소', badge: 'badge--stop' },
+};
+
+/** 원터치로 넣는 기본 품목 — 목록에 없는 비품은 직접 입력합니다. */
+export const SUPPLY_REQUEST_PRESETS = [
+  '종량제봉투',
+  '분리수거 봉투',
+  '휴지',
+  '손티슈',
+  '거름망',
+  '물티슈',
+  '손세정제',
+];
+
+/** 상태 키 — 예전 · 잘못된 값도 ‘요청됨’으로 읽습니다. */
+export function supplyRequestStatusKey(row) {
+  const key = row && typeof row === 'object' ? String(row.status || '') : '';
+  return SUPPLY_REQUEST_STATUS[key] ? key : 'requested';
+}
+
+/** 상태 표시(라벨 · 배지). */
+export function supplyRequestStatus(row) {
+  return SUPPLY_REQUEST_STATUS[supplyRequestStatusKey(row)];
+}
+
+/** 비품 요청 한 건 — 품목 · 수량/규격 · 비고 · 상태 · 요청자 · 이력. */
+export function normalizeSupplyRequest(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    id: toText(source.id),
+    item: toText(source.item).slice(0, 40),
+    spec: toText(source.spec).slice(0, 60),
+    memo: toText(source.memo).slice(0, 300),
+    note: toText(source.note).slice(0, 200),
+    status: supplyRequestStatusKey(source),
+    requestedBy: toText(source.requestedBy),
+    requestedAt: toText(source.requestedAt) || toText(source.createdAt),
+    updatedBy: toText(source.updatedBy),
+    source: ['customer', 'leader', 'admin'].includes(source.source) ? source.source : 'customer',
+    readyAt: toText(source.readyAt),
+    deliveredAt: toText(source.deliveredAt),
+    canceledAt: toText(source.canceledAt),
+    createdAt: toText(source.createdAt) || toText(source.requestedAt),
+    updatedAt: toText(source.updatedAt),
+    history: normalizeHistory(source.history),
+  };
+}
+
+export function normalizeSupplyRequests(list) {
+  const rows = (Array.isArray(list) ? list : [])
+    .map(normalizeSupplyRequest)
+    .filter((row) => row.item);
+  return rows.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+/** 업장의 비품 요청 요약 — 목록 머리 · 대시보드에 씁니다. */
+export function supplyRequestSummary(list) {
+  const rows = normalizeSupplyRequests(list);
+  const count = (key) => rows.filter((row) => row.status === key).length;
+  return {
+    total: rows.length,
+    requested: count('requested'),
+    preparing: count('preparing'),
+    delivered: count('delivered'),
+    canceled: count('canceled'),
+    open: count('requested') + count('preparing'),
+    items: rows,
   };
 }
 
@@ -3767,6 +3848,9 @@ export function siteForCustomer(site) {
     checklist: site.checklist,
     baseline: normalizeBaseline(site.baseline),
     room: normalizeRoom(site.room),
+    // v2.18.0 — 업체방에서 보는 청소공정(읽기) 과 비품 요청 목록.
+    ops: { process: normalizeOps(site.ops).process },
+    supplyRequests: normalizeSupplyRequests(site.supplyRequests),
     quoteId: site.quoteId,
     contractId: site.contractId,
     // 5단계 — 고객은 자기 업장의 방문 요일·시간·휴무만 봅니다(직원 위치·좌표·거리는 넘기지 않음).
@@ -3819,6 +3903,8 @@ export function canOpenSite(session, siteId) {
   if (!session) return false;
   if (isCeoActor(session)) return true;
   if (!isStaffActor(session)) return false;
+  // v2.18.0 — 부관리자(본부장)는 모든 업장을 엽니다(타 업체 격리는 팀장에게만).
+  if (isManagerActor(session)) return true;
   return assignedSiteIdsOf(session).includes(toText(siteId));
 }
 
@@ -3855,6 +3941,8 @@ export function siteForStaff(site) {
     baseline: normalizeBaseline(site.baseline),
     locked: site.locked,
     annexHours: site.annexHours,
+    // v2.18.0 — 담당팀도 본인 업장의 비품 요청을 보고 상태를 고칩니다.
+    supplyRequests: normalizeSupplyRequests(site.supplyRequests),
     staffContractIds: site.staffContractIds || [],
     // 4단계 — 인수인계(고객 계약 금액·계약서·견적서는 포함하지 않음) · 담당 확정 · 보안정보 표시 여부.
     handover: { ...handover, photos: resolveHandoverPhotos(site, handover.photos) },
@@ -3895,6 +3983,27 @@ export function isManagerActor(session) {
 }
 
 /**
+ * v2.18.0 — 부관리자(본부장)에게 넘기는 직원 계약서.
+ *  직원 평가를 위해 이름 · 담당 현장 · 근무 조건은 그대로 두고
+ *  **계약 금액(월 · 일 · 시급) · 수수료율**만 지웁니다. (대표만 금액을 봅니다.)
+ */
+export function redactStaffContractForManager(contract) {
+  if (!contract || typeof contract !== 'object') return contract;
+  return {
+    ...contract,
+    monthlyAmount: 0,
+    dailyAmount: 0,
+    hourlyAmount: 0,
+    feeRate: 0,
+    bankName: '',
+    bankAccount: '',
+    accountHolder: '',
+    residentId: '',
+    hiddenAmount: true,
+  };
+}
+
+/**
  * v2.17.1 — 고객사 개인정보 · 계약 금액은 최고관리자(대표) 밖에서 **값 자체를 지웁니다**.
  *  · 화면이 어떤 저장소 함수를 부르든(store.listSites · store.getSite) 이 목록이 빠진 채로 옵니다.
  *  · 담당팀에게 남는 것은 현장 운영에 필요한 것(청소공정 · 출입 · 주소 · 일정 · 사진 · 본인 도급가)뿐입니다.
@@ -3928,17 +4037,11 @@ export function redactSiteForStaff(site, { manager = false } = {}) {
   if (!site || typeof site !== 'object') return site;
   const out = { ...site };
   for (const key of CUSTOMER_PRIVATE_SITE_FIELDS) delete out[key];
-  // 계약 금액 — 부관리자는 전부, 담당팀은 본인 도급가만.
-  if (manager) {
-    delete out.contract;
-  } else {
-    out.contract = { subcontractAmount: normalizeContract(site.contract).subcontractAmount };
-  }
+  // v2.18.0 — 도급가는 대표 · 부관리자(본부장) · 담당팀 모두 봅니다.
+  //  고객 계약금 · 수수료 · 청구 · 정산은 어떤 직원에게도 넘기지 않습니다(본인이 받는 도급가만).
+  out.contract = { subcontractAmount: normalizeContract(site.contract).subcontractAmount };
   delete out.invoices;
   delete out.payouts;
-  if (out.handover && typeof out.handover === 'object' && manager) {
-    out.handover = { ...out.handover, pay: { amount: 0, payDay: '', terms: '' } };
-  }
   if (Array.isArray(out.complaints)) out.complaints = out.complaints.map(stripComplaintReporter);
   if (Array.isArray(out.assignments)) {
     out.assignments = out.assignments.map((row) => {
@@ -3960,14 +4063,7 @@ export function siteForSession(session, site) {
   const mine = site.manager && session.name && site.manager === session.name;
   safe.manager = mine ? site.manager : '';
   safe.managerRole = mine ? site.managerRole : '';
-  // v2.17.1 — 부관리자(본부장)에게는 도급가 · 인수인계 금액도 넘기지 않습니다.
-  if (isManagerActor(session)) {
-    delete safe.staffPay;
-    safe.handover = {
-      ...safe.handover,
-      pay: { amount: 0, payDay: '', terms: '' },
-    };
-  }
+  // v2.18.0 — 부관리자(본부장)도 업장 도급가 · 지급 조건을 봅니다(고객 금액은 여전히 0건).
   return safe;
 }
 
@@ -3979,6 +4075,28 @@ function denyStaff(actor, what) {
   if (isStaffActor(actor)) {
     throw new StoreError('permission-denied', `${what}은(는) 대표(최고관리자)만 볼 수 있습니다.`);
   }
+}
+
+/**
+ * v2.18.0 — 부관리자(본부장)는 허용하고 일반 직원(팀장)만 막습니다.
+ *  직원 평가 · 계약 명부처럼 본부장에게 열어 준 것에 씁니다.
+ */
+function denyStaffExceptManager(actor, what) {
+  if (isStaffActor(actor) && !isManagerActor(actor)) {
+    throw new StoreError('permission-denied', `${what}은(는) 대표(최고관리자)와 부관리자(본부장)만 볼 수 있습니다.`);
+  }
+}
+
+/**
+ * v2.18.0 — 직원이 볼 수 있는 업장 목록.
+ *  · 부관리자(본부장): 다른 팀장이 담당하는 **모든 업장**
+ *  · 팀장: 본인에게 배정된 업장만 (v2.8.2 그대로)
+ */
+function sitesVisibleToStaff(actor, sites) {
+  if (!Array.isArray(sites)) return [];
+  if (isManagerActor(actor)) return sites.slice();
+  const mine = new Set(assignedSiteIdsOf(actor));
+  return sites.filter((site) => mine.has(site.id));
 }
 
 /**
@@ -4490,6 +4608,8 @@ export class Store {
     const scope = this.sessionScope;
     if (!scope || scope.role === 'admin') return null;
     if (scope.role === 'customer') return scope.siteId ? [scope.siteId] : [];
+    // v2.18.0 — 부관리자(본부장)는 모든 업장을 봅니다(행 범위 제한 없음).
+    if (scope.manager) return null;
     return scope.assignedSiteIds.slice();
   }
 
@@ -4497,12 +4617,14 @@ export class Store {
   _rowInScope(table, row) {
     const scope = this.sessionScope;
     if (!scope || scope.role === 'admin' || !row) return true;
+    const manager = !!scope.manager;
     const siteIds = this._scopeSiteIds() || [];
     const has = (value) => value !== undefined && value !== null && value !== '' && siteIds.indexOf(String(value)) >= 0;
     const me = scope.accountId;
 
-    if (table === 'sites') return has(row.id);
-    if (table === 'reports') return has(row.siteId);
+    // v2.18.0 — 본부장은 모든 업장 · 보고를 읽습니다(금액·개인정보는 마스킹).
+    if (table === 'sites') return manager || has(row.id);
+    if (table === 'reports') return manager || has(row.siteId);
     if (table === 'accounts') return row.id === me;
     if (table === 'meta') return true;
 
@@ -4517,7 +4639,13 @@ export class Store {
     }
 
     // 관리팀장 · 부관리자(본부장)
-    if (table === 'staffContracts') return row.accountId === me || (!!row.phone && normalizePhone(row.phone) === normalizePhone(scope.phone));
+    //  v2.18.0 — 본부장은 직원 평가를 매기므로 직원 계약서(이름·담당 현장)와 평가 기록을 봅니다.
+    //  계약 금액은 redactStaffContractForManager 가 지우고, 고객 견적·계약은 여전히 0건입니다.
+    if (table === 'staffContracts') {
+      if (manager) return true;
+      return row.accountId === me || (!!row.phone && normalizePhone(row.phone) === normalizePhone(scope.phone));
+    }
+    if (table === 'staffChecks') return manager;
     if (table === 'grants') return row.accountId === me;
     if (table === 'supplyCatalog') return true;
     if (table === 'supplyOrders') return row.requesterAccountId === me || row.toAccountId === me;
@@ -5441,8 +5569,8 @@ export class Store {
       return sites.filter((site) => ids.includes(site.id)).map((site) => siteForCustomer(site));
     }
     if (!isStaffActor(session)) return [];
-    const mine = new Set(assignedSiteIdsOf(session));
-    return sites.filter((site) => mine.has(site.id)).map((site) => siteForSession(session, site));
+    // v2.18.0 — 부관리자(본부장)는 모든 업장, 팀장은 배정된 업장만.
+    return sitesVisibleToStaff(session, sites).map((site) => siteForSession(session, site));
   }
 
   /** 업장 한 곳 — 직원은 배정된 곳만, 고객은 계약·진행 중 견적의 업장만. */
@@ -7343,8 +7471,7 @@ export class Store {
       const ids = await this._customerSiteIds(actor);
       sites = all.filter((site) => ids.includes(site.id));
     } else if (isStaffActor(actor)) {
-      const mine = new Set(assignedSiteIdsOf(actor));
-      sites = all.filter((site) => mine.has(site.id));
+      sites = sitesVisibleToStaff(actor, all);
     }
 
     // 보고가 있는 날짜는 도착 기록이 없어도 완료로 봅니다(현장 보고와 일정 연결).
@@ -9152,10 +9279,12 @@ export class Store {
 
   async listStaffContracts({ accountId = null, siteId = null, status = null } = {}, { actor = null } = {}) {
     // 직원은 자기 계약서만 — 다른 직원의 계약·급여는 대표만 봅니다.
-    if (isStaffActor(actor) && (!accountId || accountId !== actor.accountId)) {
+    //  v2.18.0 — 부관리자(본부장)는 직원 평가를 위해 명부(이름·담당 현장)를 봅니다. 금액은 지웁니다.
+    if (isStaffActor(actor) && !isManagerActor(actor) && (!accountId || accountId !== actor.accountId)) {
       throw new StoreError('permission-denied', '다른 직원의 계약서는 본인 것만 볼 수 있습니다.');
     }
     let rows = (await this.adapter.getAll('staffContracts')).map(normalizeStaffContract);
+    if (isManagerActor(actor)) rows = rows.map(redactStaffContractForManager);
     if (accountId) rows = rows.filter((row) => row.accountId === accountId);
     if (siteId) rows = rows.filter((row) => row.siteIds.includes(siteId));
     if (status) rows = rows.filter((row) => row.status === status);
@@ -9169,7 +9298,9 @@ export class Store {
     if (!row) return null;
     requireOwnStaffRecord(actor, row, '다른 직원의 계약서');
     if (this.sessionScope && this.sessionScope.role !== 'admin' && !this._rowInScope('staffContracts', row)) return null;
-    return normalizeStaffContract(row);
+    const contract = normalizeStaffContract(row);
+    // v2.18.0 — 부관리자(본부장)에게는 계약 금액을 넘기지 않습니다.
+    return isManagerActor(actor) ? redactStaffContractForManager(contract) : contract;
   }
 
   async findStaffContractByInviteCode(code) {
@@ -9555,9 +9686,10 @@ export class Store {
 
   async listStaffChecks({ staffContractId = null, accountId = null, siteId = null } = {}, { actor = null } = {}) {
     if (isCustomerActor(actor)) {
-      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자)만 볼 수 있습니다.');
+      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자) · 부관리자(본부장)만 볼 수 있습니다.');
     }
-    denyStaff(actor, '직원 평가(근무태도)');
+    // v2.18.0 — 부관리자(본부장)도 직원 평가를 봅니다(일반 팀장은 거절).
+    denyStaffExceptManager(actor, '직원 평가(근무태도)');
     let rows = (await this.adapter.getAll('staffChecks')).map(normalizeStaffCheck);
     if (staffContractId) rows = rows.filter((row) => row.staffContractId === staffContractId);
     if (accountId) rows = rows.filter((row) => row.accountId === accountId);
@@ -9565,10 +9697,10 @@ export class Store {
     return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }
 
-  /** 근무태도 A~F — 대표(최고관리자)만 체크합니다(v2.8.2). */
+  /** 근무태도 A~F — 대표(최고관리자) · 부관리자(본부장). v2.18.0에서 본부장에게 열었습니다. */
   async addStaffCheck(input = {}, { actor = null } = {}) {
-    if (actor && !isCeoActor(actor)) {
-      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자)만 매길 수 있습니다.');
+    if (actor && !isCeoActor(actor) && !isManagerActor(actor)) {
+      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자) · 부관리자(본부장)만 매길 수 있습니다.');
     }
     const contract = await this.getStaffContract(input.staffContractId);
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약을 찾을 수 없습니다.');
@@ -9601,9 +9733,10 @@ export class Store {
    */
   async listStaffEvaluations({ month = '', accountId = '', staffContractId = '', limit = 0 } = {}, { actor = null } = {}) {
     if (isCustomerActor(actor)) {
-      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자)만 볼 수 있습니다.');
+      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자) · 부관리자(본부장)만 볼 수 있습니다.');
     }
-    denyStaff(actor, '직원 100점 평가');
+    // v2.18.0 — 부관리자(본부장)도 100점 평가를 봅니다(일반 팀장은 거절).
+    denyStaffExceptManager(actor, '직원 100점 평가');
     let rows = (await this.adapter.getAll('staffChecks'))
       .map(normalizeStaffCheck)
       .filter((row) => row.kind === 'score');
@@ -9630,9 +9763,9 @@ export class Store {
     { actor = null } = {},
   ) {
     if (isCustomerActor(actor)) {
-      throw new StoreError('permission-denied', '직원 평가 지표는 대표(최고관리자)만 볼 수 있습니다.');
+      throw new StoreError('permission-denied', '직원 평가 지표는 대표(최고관리자) · 부관리자(본부장)만 볼 수 있습니다.');
     }
-    denyStaff(actor, '직원 평가 지표');
+    denyStaffExceptManager(actor, '직원 평가 지표');
     const key = evaluationMonthKey(month);
     const [year, monthNumber] = key.split('-').map(Number);
     const from = `${key}-01`;
@@ -9775,8 +9908,9 @@ export class Store {
    * 컴플레인 감점은 저장 시점에 다시 계산합니다.
    */
   async saveStaffEvaluation(input = {}, { actor = null } = {}) {
-    if (!isCeoActor(actor)) {
-      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자)만 매길 수 있습니다.');
+    // v2.18.0 — 부관리자(본부장)도 평가를 등록 · 수정합니다.
+    if (!isCeoActor(actor) && !isManagerActor(actor)) {
+      throw new StoreError('permission-denied', '직원 평가는 대표(최고관리자) · 부관리자(본부장)만 매길 수 있습니다.');
     }
     const contract = await this.getStaffContract(toText(input.staffContractId));
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약을 찾을 수 없습니다.');
@@ -9874,8 +10008,7 @@ export class Store {
       return sites.filter((site) => ids.includes(site.id));
     }
     if (isStaffActor(actor)) {
-      const mine = new Set(assignedSiteIdsOf(actor));
-      return sites.filter((site) => mine.has(site.id));
+      return sitesVisibleToStaff(actor, sites);
     }
     return [];
   }
@@ -10211,6 +10344,243 @@ export class Store {
     return (saved.complaints || []).find((row) => row.id === next.id) || next;
   }
 
+  /*
+   * v2.18.0 — 비품 요청 (업장 안 `supplyRequests[]`)
+   *  · 고객사가 자기 업장에 필요한 비품(종량제봉투 · 휴지 · 물티슈 …)을 요청하고 진행 상태를 확인합니다.
+   *  · 담당팀(팀장 · 부관리자) · 대표는 본인 관할 업장의 요청만 보고 품목 · 수량 · 상태를 고칩니다.
+   *  · `collection` check 제약 · RLS · 마스킹 뷰를 그대로 쓰기 위해 complaints[] · invoices[] 처럼
+   *    업장 레코드(sites.data) 안 배열로 저장합니다.
+   */
+
+  /** 업장의 비품 요청 배열을 저장합니다(업장 레코드 안). */
+  async _saveSiteSupplyRequests(site, list) {
+    const now = new Date().toISOString();
+    const next = normalizeSite({ ...site, supplyRequests: normalizeSupplyRequests(list), updatedAt: now });
+    await this.adapter.put('sites', next);
+    return next;
+  }
+
+  /** 이 사람이 비품 요청을 올리고 고칠 수 있는 업장 — 고객 본인 업장 · 담당팀 배정 업장 · 대표 전체. */
+  async _supplySitesFor(actor) {
+    const sites = await this.listSites();
+    if (!actor) return [];
+    if (isCeoActor(actor)) return sites;
+    if (isCustomerActor(actor)) {
+      const ids = await this._customerSiteIds(actor);
+      return sites.filter((site) => ids.includes(site.id));
+    }
+    if (isStaffActor(actor)) {
+      return sitesVisibleToStaff(actor, sites);
+    }
+    return [];
+  }
+
+  /**
+   * 비품 요청 목록 — 권한 범위 안의 업장만.
+   *  · 고객: 본인 업장 · 담당팀: 배정 업장 · 대표: 전체
+   */
+  async listSupplyRequests({ siteId = '', status = '' } = {}, { actor = null } = {}) {
+    let sites = await this._supplySitesFor(actor);
+    const wanted = toText(siteId);
+    if (wanted) {
+      if (!sites.some((site) => site.id === wanted)) {
+        throw new StoreError('permission-denied', '다른 업장의 비품 요청은 볼 수 없습니다.');
+      }
+      sites = sites.filter((site) => site.id === wanted);
+    }
+    const rows = [];
+    for (const site of sites) {
+      for (const row of normalizeSupplyRequests(site.supplyRequests)) {
+        if (status && supplyRequestStatusKey(row) !== status) continue;
+        rows.push({
+          ...row,
+          siteId: site.id,
+          siteCode: site.code,
+          siteName: site.name,
+          statusLabel: supplyRequestStatus(row).label,
+        });
+      }
+    }
+    return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+
+  /**
+   * 비품 요청 추가 — 고객(본인 업장) · 담당팀(배정 업장) · 대표.
+   * 품목은 기본 목록에서 고르거나 직접 입력합니다.
+   */
+  async addSupplyRequest(input = {}, { actor = null } = {}) {
+    const allowed = await this._supplySitesFor(actor);
+    if (!allowed.length) {
+      throw new StoreError('permission-denied', '비품 요청을 올릴 수 있는 업장이 없습니다.');
+    }
+    const wanted = toText(input.siteId);
+    const site = wanted
+      ? allowed.find((row) => row.id === wanted) || null
+      : allowed.length === 1
+        ? allowed[0]
+        : null;
+    if (!site) {
+      throw new StoreError('permission-denied', '본인 업장(담당 업장)에만 비품 요청을 올릴 수 있습니다.');
+    }
+    const item = toText(input.item).slice(0, 40);
+    if (!item) throw new StoreError('supply-need-item', '품목명을 선택하거나 입력해 주세요.');
+    const spec = toText(input.spec).slice(0, 60);
+    const memo = toText(input.memo).slice(0, 300);
+    const now = new Date().toISOString();
+    const who = toText(input.actor) || (actor && actor.name) || '앱';
+    const request = normalizeSupplyRequest({
+      id: uid('srq'),
+      item,
+      spec,
+      memo,
+      status: 'requested',
+      requestedBy: who,
+      requestedAt: now,
+      source: isCustomerActor(actor) ? 'customer' : isCeoActor(actor) ? 'admin' : 'leader',
+      createdAt: now,
+      updatedAt: now,
+      history: withHistory(
+        [],
+        makeHistoryEntry({ actor: who, action: '비품 요청', note: `${item}${spec ? ` · ${spec}` : ''}` }),
+      ),
+    });
+    const saved = await this._saveSiteSupplyRequests(site, [request, ...(site.supplyRequests || [])]);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action: '비품 요청 등록',
+      note: `${item}${spec ? ` · ${spec}` : ''}`,
+    });
+    this._notify();
+    return (saved.supplyRequests || []).find((row) => row.id === request.id) || request;
+  }
+
+  /**
+   * 비품 요청 수정.
+   *  · 고객: 담당팀이 확인하기 전(요청됨)까지만 품목 · 수량 · 비고를 고칩니다. 상태는 못 바꿉니다.
+   *  · 담당팀 · 대표: 품목 · 수량 · 비고와 진행 상태(요청됨 → 준비중 → 전달완료 / 취소)를 고칩니다.
+   */
+  async updateSupplyRequest(siteId, requestId, patch = {}, { actor = null } = {}) {
+    const allowed = await this._supplySitesFor(actor);
+    const site = allowed.find((row) => row.id === toText(siteId));
+    if (!site) {
+      throw new StoreError('permission-denied', '본인 업장(담당 업장)의 비품 요청만 고칠 수 있습니다.');
+    }
+    const list = (site.supplyRequests || []).slice();
+    const index = list.findIndex((row) => row.id === toText(requestId));
+    if (index < 0) throw new StoreError('no-supply-request', '비품 요청을 찾을 수 없습니다.');
+    const before = list[index];
+    const customer = isCustomerActor(actor);
+    if (customer && supplyRequestStatusKey(before) !== 'requested') {
+      throw new StoreError(
+        'supply-need-locked',
+        '담당팀이 확인한 요청은 고칠 수 없습니다. 필요하면 새로 요청해 주세요.',
+      );
+    }
+    const item = patch.item !== undefined ? toText(patch.item).slice(0, 40) : before.item;
+    if (!item) throw new StoreError('supply-need-item', '품목명을 입력해 주세요.');
+    const spec = patch.spec !== undefined ? toText(patch.spec).slice(0, 60) : before.spec;
+    const memo = patch.memo !== undefined ? toText(patch.memo).slice(0, 300) : before.memo;
+    let status = supplyRequestStatusKey(before);
+    if (!customer && patch.status !== undefined && patch.status !== '') {
+      if (!SUPPLY_REQUEST_STATUS[patch.status]) {
+        throw new StoreError('supply-need-status', '알 수 없는 진행 상태입니다.');
+      }
+      status = patch.status;
+    }
+    const note = patch.note !== undefined ? toText(patch.note).slice(0, 200) : before.note;
+    const now = new Date().toISOString();
+    const who = toText(patch.by) || (actor && actor.name) || '앱';
+    const changes = [];
+    if (item !== before.item) changes.push({ field: '품목', from: before.item, to: item });
+    if (spec !== before.spec) changes.push({ field: '수량 · 규격', from: before.spec || '없음', to: spec || '없음' });
+    if (memo !== before.memo) changes.push({ field: '비고', from: before.memo || '없음', to: memo || '없음' });
+    if (status !== supplyRequestStatusKey(before)) {
+      changes.push({
+        field: '상태',
+        from: supplyRequestStatus(before).label,
+        to: SUPPLY_REQUEST_STATUS[status].label,
+      });
+    }
+    const next = normalizeSupplyRequest({
+      ...before,
+      item,
+      spec,
+      memo,
+      note,
+      status,
+      updatedBy: who,
+      updatedAt: now,
+      readyAt: status === 'preparing' ? before.readyAt || now : before.readyAt || '',
+      deliveredAt: status === 'delivered' ? before.deliveredAt || now : '',
+      canceledAt: status === 'canceled' ? before.canceledAt || now : '',
+      history: withHistory(
+        before.history,
+        makeHistoryEntry({
+          actor: who,
+          action: status !== supplyRequestStatusKey(before) ? `비품 ${SUPPLY_REQUEST_STATUS[status].label}` : '비품 요청 수정',
+          note,
+          changes,
+        }),
+      ),
+    });
+    list[index] = next;
+    const saved = await this._saveSiteSupplyRequests(site, list);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action: status !== supplyRequestStatusKey(before) ? `비품 ${SUPPLY_REQUEST_STATUS[status].label}` : '비품 요청 수정',
+      note: `${before.item}${spec ? ` · ${spec}` : ''}`,
+    });
+    this._notify();
+    return (saved.supplyRequests || []).find((row) => row.id === next.id) || next;
+  }
+
+  /** 비품 요청 삭제 — 고객은 담당팀이 확인하기 전까지만 지웁니다. */
+  async removeSupplyRequest(siteId, requestId, { actor = null } = {}) {
+    const allowed = await this._supplySitesFor(actor);
+    const site = allowed.find((row) => row.id === toText(siteId));
+    if (!site) {
+      throw new StoreError('permission-denied', '본인 업장(담당 업장)의 비품 요청만 지울 수 있습니다.');
+    }
+    const list = (site.supplyRequests || []).slice();
+    const index = list.findIndex((row) => row.id === toText(requestId));
+    if (index < 0) throw new StoreError('no-supply-request', '비품 요청을 찾을 수 없습니다.');
+    const before = list[index];
+    if (isCustomerActor(actor) && supplyRequestStatusKey(before) !== 'requested') {
+      throw new StoreError(
+        'supply-need-locked',
+        '담당팀이 확인한 요청은 지울 수 없습니다. 취소가 필요하면 담당팀에 알려 주세요.',
+      );
+    }
+    list.splice(index, 1);
+    const saved = await this._saveSiteSupplyRequests(site, list);
+    await this.recordHistory('sites', site.id, {
+      actor: toText(actor && actor.name) || '앱',
+      action: '비품 요청 삭제',
+      note: `${before.item}${before.spec ? ` · ${before.spec}` : ''}`,
+    });
+    this._notify();
+    return { ok: true, siteId: site.id, removedId: toText(requestId), supplyRequests: saved.supplyRequests };
+  }
+
+  /**
+   * 청소공정(ops.process) 바로 수정 — **최고관리자(대표)만**.
+   * 업체방을 미리보면서 그 자리에서 저장할 때 씁니다. 고객사 · 담당팀 · 부관리자는 거절됩니다.
+   */
+  async updateSiteProcess(siteId, process, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '청소공정 수정은 최고관리자(대표)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const text = toText(process).slice(0, 4000);
+    const saved = await this.updateSiteDetails(
+      site.id,
+      { ops: { ...site.ops, process: text }, actor: toText(actor.name) || '대표' },
+      { actor },
+    );
+    return saved;
+  }
+
   /* ---------------- 청소장비 · 배접봉투 (대표 · 구입 직원) ---------------- */
 
   async listSupplyCatalog({ activeOnly = true } = {}) {
@@ -10438,7 +10808,8 @@ export class Store {
   async listReports({ siteId = null, leader = null, status = null, limit = 0 } = {}, { actor = null } = {}) {
     let reports = await this.adapter.getAll('reports');
     // 직원은 본인 배정 업장의 보고만 — 다른 팀장 관리업장 보고는 보이지 않습니다.
-    if (isStaffActor(actor)) {
+    //  v2.18.0 — 부관리자(본부장)는 모든 업장의 보고를 봅니다.
+    if (isStaffActor(actor) && !isManagerActor(actor)) {
       const mine = new Set(assignedSiteIdsOf(actor));
       reports = reports.filter((report) => mine.has(report.siteId));
     }
@@ -10780,8 +11151,7 @@ export class Store {
   async listIssues({ siteId = null, status = null, open = null, limit = 0 } = {}, { actor = null } = {}) {
     let sites = await this.listSites();
     if (isStaffActor(actor)) {
-      const mine = new Set(assignedSiteIdsOf(actor));
-      sites = sites.filter((site) => mine.has(site.id));
+      sites = sitesVisibleToStaff(actor, sites);
     } else if (isCustomerActor(actor)) {
       const mine = await this._customerSiteIds(actor);
       sites = sites.filter((site) => mine.includes(site.id));

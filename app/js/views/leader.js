@@ -26,7 +26,7 @@ import {
   openLightbox,
   modeSwitchTemplate,
 } from '../ui.js';
-import { store, StoreError, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, SCHEDULE_DAYS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, scheduleDayText, scheduleTimeText, durationText, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel } from '../store.js';
+import { store, StoreError, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, SCHEDULE_DAYS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, scheduleDayText, scheduleTimeText, durationText, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel } from '../store.js';
 import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../seed.js';
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, prepareSamplePhoto, makePlaceholderPhoto, dataUrlBytes } from '../photos.js';
@@ -34,6 +34,7 @@ import { openStaffContractSheet } from './quote-contract.js';
 import { openReportSheet } from './report-sheet.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupplyTotal } from './supply.js';
+import { supplyNeedsPanelTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 
 const SAMPLE_POOL = {
   security: [['photo-lock', '출입문 잠금장치 · 손잡이 확인']],
@@ -1103,9 +1104,8 @@ export function createLeaderView(container) {
    */
   function staffPayTemplate(site, session) {
     if (!session || session.role !== 'leader') return '';
-    // v2.17.1 — 부관리자(본부장)에게는 도급가 · 정산 금액을 보여 주지 않습니다.
-    if (session.account && session.account.canManageStaff) return '';
-    if (/본부장/.test(session.title || '')) return '';
+    // v2.18.0 — 부관리자(본부장)도 업장 도급가를 봅니다(전체 인원 도급가 확인 지시).
+    const managerView = isManagerActor(session) || /본부장/.test(session.title || '');
     const pay = site.staffPay || {};
     const amount = Number(pay.amount) || 0;
     // 1,430,000 처럼 천단위로 보여 줍니다(기기 로케일 데이터에 기대지 않습니다).
@@ -1114,14 +1114,14 @@ export function createLeaderView(container) {
     return `
       <section class="panel staff-pay-card" data-staff-pay="${esc(site.id)}">
         <div class="section-head">
-          <h2>내 도급 조건</h2>
+          <h2>${managerView ? '이 업장 도급 조건' : '내 도급 조건'}</h2>
           <p>이 업장에 정해진 금액</p>
         </div>
         <dl class="kv kv--left">
           <dt>도급금액</dt>
           <dd data-staff-pay-amount>${esc(amountText)}</dd>
           <dt>지급일</dt>
-          <dd>내 도급계약서 확인</dd>
+          <dd>${managerView ? '익월 15일 지급' : '내 도급계약서 확인'}</dd>
         </dl>
         <p class="hint">고객과의 계약 조건은 이 화면에 나오지 않습니다. 문의는 대표에게 해 주세요.</p>
       </section>`;
@@ -1592,7 +1592,7 @@ export function createLeaderView(container) {
                 : `<section>
                  <div class="section-head">
                    <h2>관리업장</h2>
-                   <p>${sites.length}곳 배정</p>
+                   <p>${sites.length}곳 ${isManagerActor(session) ? '· 부관리자 전체' : '배정'}</p>
                  </div>
                  <div class="pick-list">${rows.join('')}</div>
                  <p class="hint" style="margin-top:10px">현장을 고르면 사진·점검 항목을 기록하는 보고서가 열립니다.</p>
@@ -1884,6 +1884,8 @@ export function createLeaderView(container) {
             : ''
           : opsCardTemplate(site)
       }
+
+      ${supplyNeedsPanelTemplate(site, { viewer: { role: 'leader', name: session.name } })}
 
       ${state.siteStaff.length ? siteStaffTemplate(site, state.siteStaff) : ''}
 
@@ -2572,8 +2574,10 @@ export function createLeaderView(container) {
     }
     state.managerMode = managerRole && !staffMode;
     const assigned = state.session.assignedSiteIds || [];
+    // v2.18.0 — 부관리자(본부장)는 다른 팀장 담당 현장까지 모두 엽니다(일반 팀장은 배정 업장만).
+    const managerStaff = isManagerActor(state.session);
     // 직원 모드(대표)는 배정과 관계없이 모든 현장에서 보고서를 쓸 수 있습니다.
-    const allowed = state.managerMode || staffMode
+    const allowed = state.managerMode || staffMode || managerStaff
       ? sites
       : assigned.length
         ? sites.filter((site) => assigned.includes(site.id))
@@ -2934,6 +2938,7 @@ export function createLeaderView(container) {
   }
 
   async function onSubmit(event) {
+    if (await handleSupplyNeedsSubmit(event, { actor: state.session, after: render })) return;
     if (event.target.matches('[data-site-complaint-reply-form]')) {
       event.preventDefault();
       await submitSiteComplaintReply(event.target);
@@ -3057,6 +3062,7 @@ export function createLeaderView(container) {
   }
 
   async function onClick(event) {
+    if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     /* -------- v2.17.0 — 고객 민원 · 문의 답변 -------- */
     const complaintCheck = event.target.closest('[data-site-complaint-check]');
     if (complaintCheck) {

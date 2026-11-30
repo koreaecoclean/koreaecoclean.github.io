@@ -36,6 +36,11 @@ import {
 } from '../auth.js';
 import { openQuoteSheet, openAgreementSheet } from './quote-contract.js';
 import { openReportSheet } from './report-sheet.js';
+import {
+  supplyNeedsPanelTemplate,
+  handleSupplyNeedsClick,
+  handleSupplyNeedsSubmit,
+} from './supply-requests.js';
 import { preparePhoto } from '../photos.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 
@@ -51,6 +56,8 @@ const GROUP_LABEL = Object.fromEntries(PHOTO_GROUPS.map((group) => [group.key, g
 export function createCustomerView(container) {
   const state = {
     session: null,
+    // v2.18.0 — 지금 화면을 보는 사람(고객 본인 또는 대표 · 팀장 미리보기). 청소공정 저장 권한 판단에 씁니다.
+    actor: null,
     site: null,
     filter: 'all',
     sort: 'desc',
@@ -1016,13 +1023,52 @@ export function createCustomerView(container) {
     return parts.length ? parts.join(' · ') : '없음';
   }
 
-  function manageTabTemplate(site, stats, viewer, schedule, invoices, complaints = []) {    const last = stats.last;
-    const reports = filterReports(stats.reports);
+  /**
+   * v2.18.0 — 청소공정(ops.process) 섹션.
+   *  · 고객사 · 담당팀: 보기만.
+   *  · 최고관리자(대표)가 업체방을 미리볼 때: 그 자리에서 고쳐 저장합니다(서버 즉시 저장).
+   */
+  function opsProcessTemplate(site, viewer) {
+    const process = String((site.ops && site.ops.process) || '').trim();
+    const canEdit = !!(viewer && viewer.role === 'admin');
+    return `
+      <section class="panel customer-process" data-customer-process="${esc(site.id)}">
+        <div class="section-head">
+          <div>
+            <h2>🧽 청소 공정</h2>
+            <p>${canEdit ? '최고관리자 — 이 자리에서 고쳐 바로 저장' : '이 현장의 청소 순서'}</p>
+          </div>
+          <span class="badge ${canEdit ? 'badge--done' : 'badge'}">${canEdit ? '수정 가능' : '보기'}</span>
+        </div>
+        ${
+          canEdit
+            ? `<form class="form" data-customer-process-form="${esc(site.id)}" novalidate>
+                 <div class="field">
+                   <label for="cp-process-${esc(site.id)}">청소 공정 (줄바꿈으로 단계를 나눠도 됩니다)</label>
+                   <textarea class="textarea" id="cp-process-${esc(site.id)}" rows="8" maxlength="4000"
+                             data-customer-process-input placeholder="예: ① 공통: 칠판 정리 → 분리수거 → 책상 소독">${esc(process)}</textarea>
+                   <span class="field__hint">저장하면 고객사 방 · 담당팀 방에 바로 반영됩니다. 고객사 · 담당팀은 보기만 합니다.</span>
+                 </div>
+                 <div class="btn-row">
+                   <button class="btn btn--primary btn--sm" type="submit">청소공정 저장</button>
+                 </div>
+               </form>`
+            : `<p class="process-text" data-customer-process-text>${process ? esc(process) : '<span class="muted">아직 등록된 청소공정이 없습니다. 담당팀에 문의해 주세요.</span>'}</p>`
+        }
+      </section>`;
+  }
+
+  function manageTabTemplate(site, stats, viewer, schedule, invoices, complaints = []) {
+    const last = stats.last;    const reports = filterReports(stats.reports);
     const nextLabel = stats.nextDate ? `${fmtDateLong(stats.nextDate)} 예정` : '일정 확인 필요';
     const room = site.room || {};
     const roomLabel = room.status === 'active' ? '운영 중' : room.status === 'ended' ? '종료' : '연결 중';
     return `
       ${compareTemplate(site, stats)}
+
+      ${opsProcessTemplate(site, viewer)}
+
+      ${supplyNeedsPanelTemplate(site, { viewer })}
 
       ${visitScheduleTemplate(schedule)}
 
@@ -1178,6 +1224,7 @@ export function createCustomerView(container) {
     }
 
     state.session = session;
+    state.actor = session;
 
     if (session.quoteId) {
       // 3단계 — 고객은 자기에게 온 견적만 열 수 있습니다(store 가 한 번 더 막습니다).
@@ -1264,6 +1311,8 @@ export function createCustomerView(container) {
   }
 
   async function renderStaffPreview(session, sites) {
+    // v2.18.0 — 대표 미리보기에서 청소공정을 바로 고쳐 저장하려면 로그인한 사람이 필요합니다.
+    state.actor = session;
     // sites 는 이미 그 사람의 열람 범위(대표=전체, 관리팀장=배정 업장)만 담겨 있습니다.
     // 배정 업장이 없으면 다른 업체 업장으로 대신 채우지 않습니다 (v2.16.2).
     const pool = sites;
@@ -1299,6 +1348,8 @@ export function createCustomerView(container) {
       name: session.name,
       title: session.title || (session.role === 'admin' ? '대표' : '팀장'),
       phone: session.phone || '',
+      // v2.18.0 — 업체방 미리보기에서 청소공정 수정 칸은 최고관리자(대표)에게만 보입니다.
+      role: session.role,
       preview: true,
     };
 
@@ -1373,6 +1424,12 @@ export function createCustomerView(container) {
   }
 
   async function onSubmit(event) {
+    if (event.target.matches('[data-customer-process-form]')) {
+      event.preventDefault();
+      await saveSiteProcess(event.target);
+      return;
+    }
+    if (await handleSupplyNeedsSubmit(event, { actor: state.actor, after: render })) return;
     if (event.target.matches('[data-customer-complaint-form]')) {
       event.preventDefault();
       await submitComplaint(event.target);
@@ -1530,6 +1587,22 @@ export function createCustomerView(container) {
     }
   }
 
+  /** v2.18.0 — 업체방에서 최고관리자(대표)가 청소공정을 바로 저장합니다. */
+  async function saveSiteProcess(form) {
+    const siteId = form.dataset.customerProcessForm || (state.site && state.site.id) || '';
+    const text = form.querySelector('[data-customer-process-input]')?.value || '';
+    const button = form.querySelector('button[type=submit]');
+    if (button) button.disabled = true;
+    try {
+      await store.updateSiteProcess(siteId, text, { actor: state.actor });
+      toast('청소공정을 저장했습니다. 고객사 방 · 담당팀 방에 바로 반영됩니다.');
+      await render();
+    } catch (error) {
+      if (button) button.disabled = false;
+      toast(error.message || '청소공정을 저장하지 못했습니다.', { tone: 'error' });
+    }
+  }
+
   async function submitComplaint(form) {
     const siteId = (state.site && state.site.id) || (state.session && state.session.siteId) || '';
     if (!state.session || !siteId) return;
@@ -1613,6 +1686,7 @@ export function createCustomerView(container) {
   }
 
   async function onClick(event) {
+    if (await handleSupplyNeedsClick(event, { actor: state.actor, after: render })) return;
     const extraAccept = event.target.closest('[data-extra-quote-accept]');
     if (extraAccept) {
       await decideExtraQuote(extraAccept.dataset.extraQuoteAccept, 'approved', extraAccept);
