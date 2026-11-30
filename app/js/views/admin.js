@@ -30,6 +30,7 @@ import { inviteUrl, quoteInviteMessage } from '../invite.js';
 import { pushRoute } from '../history.js';
 import { supplyNeedsBoardTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 import { processPresetFieldHtml, handlePresetClick } from './presets.js';
+import { openSiteEditor } from './site-editor.js';
 import {
   DRIVE_FOLDER_ROOT,
   DRIVE_TARGET_ACCOUNT,
@@ -1020,7 +1021,14 @@ export function createAdminView(container) {  const state = {
             <h2>${esc(site.name)}</h2>
             <p>${esc(meta.short || '')} · ${esc(site.code)}</p>
           </div>
-          <span class="badge ${unused.length ? 'badge--done' : 'badge--wait'}">미사용 ${unused.length}</span>
+          <div class="code-card__side">
+            <span class="badge ${unused.length ? 'badge--done' : 'badge--wait'}">미사용 ${unused.length}</span>
+            ${
+              isCeoNow()
+                ? `<button class="btn btn--edit btn--sm" type="button" data-open-site-editor="${esc(site.id)}">✏️ 업장 정보 수정</button>`
+                : ''
+            }
+          </div>
         </div>
 
         ${
@@ -3172,6 +3180,11 @@ export function createAdminView(container) {  const state = {
                     <dt>담당팀</dt><dd>${esc(team || '미배정')}</dd>
                   </dl>
                   <div class="btn-row btn-row--stack">
+                    ${
+                      isCeoNow()
+                        ? `<button class="btn btn--edit btn--sm" type="button" data-open-site-editor="${esc(site.id)}">✏️ 업장 정보 수정</button>`
+                        : ''
+                    }
                     <button class="btn btn--quiet btn--sm" type="button" data-open-site-tools="${esc(site.id)}">계약 · 운영 정보 관리</button>
                     ${
                       isCeoNow()
@@ -6242,6 +6255,17 @@ export function createAdminView(container) {  const state = {
       await render();
       const card = container.querySelector(`[data-site-card="${state.openDetails}"]`);
       if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+
+    // v2.18.5 — 업장 정보 통합 수정 창 (대표 전용). 저장하면 이 화면을 다시 그립니다.
+    const editSite = event.target.closest('[data-open-site-editor]');
+    if (editSite) {
+      if (!isCeoNow()) {
+        toast('업장 정보 수정은 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+        return;
+      }
+      await openSiteEditor(editSite.dataset.openSiteEditor, { onSaved: () => render() });
       return;
     }
 

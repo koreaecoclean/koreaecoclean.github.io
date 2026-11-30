@@ -4800,3 +4800,139 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
   color: var(--ink, #222);
 }
 .preset-chip .chip--static:hover { background: transparent; }
+
+/* ============================================================
+   27. 업장 정보 통합 수정 창 (v2.18.5)
+   업장 카드 · 업체방 미리보기의 [업장 정보 수정] → 한 장에서 전부 고침
+   ============================================================ */
+body.site-editor-open { overflow: hidden; }
+
+.site-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 170;
+  display: flex;
+  flex-direction: column;
+  background: #eef1ea;
+}
+.site-editor[hidden] { display: none !important; }
+.site-editor__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  padding-top: calc(9px + env(safe-area-inset-top));
+  background: var(--brand-800);
+  color: #fff;
+  flex: none;
+}
+.site-editor__bar strong {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-editor__bar .btn--quiet { color: #fff; background: rgba(255, 255, 255, .14); }
+.site-editor__bar .badge { background: rgba(255, 255, 255, .16); color: #eaf4e4; }
+
+.site-editor__form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.site-editor__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 12px 22px;
+}
+.site-editor__body > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.site-editor__foot {
+  flex: none;
+  border-top: 1px solid var(--line);
+  background: #fff;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 20px -18px rgba(13, 58, 34, .6);
+}
+.site-editor__foot > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.site-editor__note {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.site-editor__foot .btn-row { margin: 0; }
+.site-editor__foot .btn { flex: 1; }
+
+.se-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--brand-800);
+  color: #fff;
+  border-radius: var(--radius);
+}
+.se-head strong { display: block; font-size: 15px; letter-spacing: -.01em; }
+.se-head span { display: block; margin-top: 2px; font-size: 11.5px; color: #cfe3d4; }
+.se-head .badge { background: rgba(255, 255, 255, .16); color: #eaf4e4; white-space: nowrap; }
+
+.se-section {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px 6px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-xs);
+}
+.se-section > h3 {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--brand-900);
+  letter-spacing: -.01em;
+}
+.se-section .details-head { margin: 14px 0 8px; }
+.se-section .field { margin-bottom: 10px; }
+.se-section .field-row { gap: 10px; }
+.se-days { row-gap: 6px; }
+.se-leaders { row-gap: 6px; }
+.se-req { color: var(--danger); }
+.se-foot-hint { max-width: 640px; margin: 2px auto 8px; line-height: 1.5; }
+
+/* 업장 카드의 눈에 띄는 수정 단추 (v2.18.5) */
+.btn--edit {
+  background: var(--brand-100);
+  border-color: var(--brand-300);
+  color: var(--brand-900);
+  font-weight: 800;
+}
+.btn--edit:hover { background: #d3e9da; }
+
+@media (min-width: 720px) {
+  .site-editor { align-items: center; background: rgba(8, 38, 21, .55); }
+  .site-editor__bar,
+  .site-editor__form {
+    width: min(720px, 100%);
+  }
+  .site-editor__form {
+    height: min(88vh, 900px);
+    background: #eef1ea;
+    border-radius: 0 0 var(--radius) var(--radius);
+    overflow: hidden;
+  }
+  .site-editor__bar { border-radius: var(--radius) var(--radius) 0 0; }
+}
+
+.code-card__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: none;
+}

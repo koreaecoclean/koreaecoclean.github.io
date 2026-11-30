@@ -1132,6 +1132,7 @@ function toAmount(value) {
  */
 export function normalizeContract(contract) {
   const source = contract && typeof contract === 'object' ? contract : {};
+  const note = String(source.note || '');
   return {
     contractAmount: toAmount(source.contractAmount),
     subcontractAmount: toAmount(source.subcontractAmount),
@@ -1140,7 +1141,13 @@ export function normalizeContract(contract) {
     // v2.16.2 — 계약 종료일 (업장 시작일은 site.startDate)
     endDate: String(source.endDate || ''),
     billingDay: String(source.billingDay || ''),
-    note: String(source.note || ''),
+    // v2.18.5 — 부가세 구분(포함 · 별도). 예전 자료는 비고 글의 ‘부가세 포함’에서 읽어 옵니다.
+    //  청구를 만들 때 이 값으로 부가세를 붙일지 정합니다(빈 칸 · 글만 있던 자료도 그대로 동작).
+    vatIncluded:
+      source.vatIncluded === undefined || source.vatIncluded === null
+        ? /부가세\s*포함/.test(note)
+        : !!source.vatIncluded,
+    note,
   };
 }
 
@@ -2056,6 +2063,7 @@ const SITE_FIELD_LABELS = {
 const CONTRACT_FIELD_LABELS = {
   contractAmount: '계약금',
   subcontractAmount: '도급금액',
+  vatIncluded: '부가세 구분',
   feeAmount: '수수료',
   contractDate: '계약일',
   endDate: '계약 종료일',
@@ -2075,7 +2083,11 @@ function siteHistorySnapshot(site) {
   const snapshot = {};
   for (const key of Object.keys(SITE_FIELD_LABELS)) snapshot[key] = toText(site[key]);
   const contract = normalizeContract(site.contract);
-  for (const key of Object.keys(CONTRACT_FIELD_LABELS)) snapshot[key] = contract[key];
+  for (const key of Object.keys(CONTRACT_FIELD_LABELS)) {
+    // 부가세는 true/false 대신 사람이 읽는 말로 남깁니다(v2.18.5).
+    if (key === 'vatIncluded') snapshot[key] = contract.vatIncluded ? '포함' : '별도';
+    else snapshot[key] = contract[key];
+  }
   const ops = normalizeOps(site.ops);
   for (const key of Object.keys(OPS_FIELD_LABELS)) snapshot[key] = ops[key];
   return snapshot;
@@ -6032,12 +6044,44 @@ export class Store {
   }
 
   /**
+   * v2.18.5 — 업장 한 곳의 담당 팀장 배정을 **적어 준 목록 그대로** 맞춥니다.
+   *  · 고른 팀장 계정에는 이 업장을 넣고, 고르지 않은 팀장 계정에서는 뻐니다.
+   *  · 여러 명을 함께 배정해도 됩니다(예: 팀장 + 본부장).
+   *  · 팀장 계정의 담당 업장(assignedSiteIds)만 바꾸고 다른 정보는 건드리지 않습니다.
+   */
+  async syncSiteLeaders(siteId, leaderIds = [], { actor = null } = {}) {
+    denyStaff(actor, '담당 팀장 배정');
+    if (isCustomerActor(actor)) {
+      throw new StoreError('permission-denied', '담당 팀장 배정은(는) 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const keep = new Set((Array.isArray(leaderIds) ? leaderIds : []).map((id) => toText(id)).filter(Boolean));
+    const now = new Date().toISOString();
+    const changed = [];
+    for (const account of await this.adapter.getAll('accounts')) {
+      if (account.role !== 'leader') continue;
+      const current = new Set(account.assignedSiteIds || []);
+      const should = keep.has(account.id);
+      if (should === current.has(siteId)) continue;
+      if (should) current.add(siteId);
+      else current.delete(siteId);
+      const next = { ...account, assignedSiteIds: [...current], updatedAt: now };
+      await this.adapter.put('accounts', next);
+      changed.push(next);
+    }
+    return changed;
+  }
+
+  /**
    * 관리자 화면의 현장 계약 · 운영 정보 저장.
    * `contract` / `ops` patches are merged into the stored objects key by key, so a
    * form that edits only some fields never wipes the others.
    */
   async updateSiteDetails(siteId, patch = {}, { actor = null } = {}) {
     denyStaff(actor, '계약 · 운영 정보 수정');
+    // v2.18.5 — 고객사 계정도 거절합니다(업장 정보는 대표만 고침).
+    if (isCustomerActor(actor)) {
+      throw new StoreError('permission-denied', '계약 · 운영 정보 수정은(는) 대표(최고관리자)만 할 수 있습니다.');
+    }
     const site = await this.getSite(siteId);
     if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
     const next = { ...site };
@@ -6090,6 +6134,10 @@ export class Store {
       }));
     }
     await this.adapter.put('sites', next);
+    // v2.18.5 — 담당 팀장을 목록 그대로 맞춥니다(통합 업장 정보 수정).
+    if (Array.isArray(patch.leaderIds)) {
+      await this.syncSiteLeaders(siteId, patch.leaderIds, { actor });
+    }
     // 업장에서 고친 고객사 정보(대표자·사업자번호·주소·담당자)는 연결된 견적서의
     // **비어 있는 칸**에도 채워, 견적서·계약서에 같은 값을 다시 적지 않게 합니다.
     if (site.quoteId) {
@@ -6302,7 +6350,8 @@ export class Store {
         missing.push({ siteId: site.id, name: site.name, reason: '계약금 미등록' });
         continue;
       }
-      const vatIncluded = /부가세\s*포함/.test(contract.note || '');
+      // v2.18.5 — 부가세 구분은 업장 정보의 ‘부가세 구분’을 따릅니다(예전 자료는 비고 글에서 읽어 옴).
+      const vatIncluded = contract.vatIncluded;
       const amount = contract.contractAmount;
       const vat = vatIncluded ? 0 : vatOf(amount);
       const now = new Date().toISOString();

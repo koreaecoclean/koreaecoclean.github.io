@@ -45,6 +45,7 @@ import { processPresetFieldHtml, handlePresetClick } from './presets.js';
 import { preparePhoto } from '../photos.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { pushRoute } from '../history.js';
+import { openSiteEditor } from './site-editor.js';
 
 const FILTERS = [
   { key: 'all', label: '전체' },
@@ -1186,6 +1187,7 @@ export function createCustomerView(container) {
           <div class="site-head__stat"><strong>${stats.last ? `${daysBetween(stats.last.date)}일` : '-'}</strong><span>마지막 방문</span></div>
         </div>
         <div class="site-head__actions">
+          ${viewer.role === 'admin' && viewer.preview ? `<button class="link-btn" type="button" data-open-site-editor="${esc(site.id)}">✏️ 업장 정보 수정</button>` : ''}
           <button class="link-btn" type="button" data-action="copy-code">현장 코드 복사</button>
           <button class="link-btn" type="button" data-action="toggle-sort">${state.sort === 'desc' ? '최신순' : '오래된순'}</button>
           ${viewer.preview ? '' : '<button class="link-btn" type="button" data-action="logout">로그아웃</button>'}
@@ -1297,12 +1299,18 @@ export function createCustomerView(container) {
   /* ---------------- staff preview (팀장·대표) ---------------- */
 
   function previewBanner(session, site, sites) {
+    const canEdit = session.role === 'admin';
     return `
       <section class="preview-banner">
         <div>
-          <strong>${icons.camera} 팀장 미리보기</strong>
+          <strong>${icons.camera} ${canEdit ? '대표 미리보기' : '팀장 미리보기'}</strong>
           <span>${esc(session.name)} ${esc(session.title || '')}님이 보는 화면입니다. 고객에게는 이 기록만 보입니다.</span>
         </div>
+        ${
+          canEdit
+            ? `<button class="btn btn--edit btn--sm" type="button" data-open-site-editor="${esc(site.id)}">✏️ 업장 정보 수정</button>`
+            : ''
+        }
         <div class="chips">
           ${sites
             .map(
@@ -1773,6 +1781,13 @@ export function createCustomerView(container) {
       pushRoute({ tab: 'customer', roomTab: state.roomTab || '', siteCode: previewButton.dataset.previewSite });
       state.previewCode = previewButton.dataset.previewSite;
       await render();
+      return;
+    }
+
+    // v2.18.5 — 대표가 업체방을 미리 보다가 그 자리에서 업장 정보를 고칩니다.
+    const editSite = event.target.closest('[data-open-site-editor]');
+    if (editSite) {
+      await openSiteEditor(editSite.dataset.openSiteEditor, { onSaved: () => render() });
       return;
     }
 
