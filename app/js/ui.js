@@ -180,7 +180,6 @@ export function isKoreanPhone(value) {
 /* toast                                                               */
 /* ------------------------------------------------------------------ */
 
-let toastTimer = null;
 
 export function toast(message, options = {}) {
   const { actionLabel = '', onAction = null, tone = 'default', duration = 3400 } = options;
@@ -216,9 +215,10 @@ export function toast(message, options = {}) {
   region.appendChild(card);
   // Keep the stack short so a burst of toasts never covers the tab bar.
   while (region.children.length > 2) region.firstElementChild.remove();
+  // v2.17.3 — 알림마다 자기 타이머로 닫힙니다.
+  //  (예전에는 새 알림이 뜰 때 이전 알림의 타이머를 꺼 버려, 이전 알림이 화면 아래에
+  //   계속 남아 하단 탭을 가렸습니다. 예: "계정을 수정했습니다 · 로그인 안내 복사")
   timer = window.setTimeout(dismiss, duration);
-  window.clearTimeout(toastTimer);
-  toastTimer = timer;
 }
 
 /* ------------------------------------------------------------------ */
