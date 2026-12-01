@@ -1477,6 +1477,15 @@ export function contractFileKind(type = '', name = '') {
   return '';
 }
 
+/**
+ * Storage 객체 이름은 영문 · 숫자만 받습니다(한글 파일명은 400 Invalid key).
+ *  화면에 보이는 이름은 그대로 두고, 저장 경로만 `contract.pdf` 처럼 바꿉니다.
+ */
+export function storageSafeName(name = '', fallback = 'document') {
+  const match = String(name || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+  return match ? `${fallback}.${match[1]}` : fallback;
+}
+
 export function normalizeContractFile(input) {
   const source = input && typeof input === 'object' ? input : {};
   const kind = contractFileKind(source.type, source.name);
@@ -7379,7 +7388,8 @@ export class Store {
     if (!url && blob) {
       url = await this.uploadDocument(blob, {
         folder: 'contracts',
-        name: toText(file.name) || (kind === 'pdf' ? 'contract.pdf' : 'contract.jpg'),
+        // Storage 키는 영문만 — 한글 파일명은 그대로 두면 400 Invalid key 가 납니다.
+        name: storageSafeName(file.name, kind === 'pdf' ? 'contract' : 'contract-image'),
       });
     }
     if (!url) {
