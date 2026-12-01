@@ -9327,6 +9327,9 @@ export class Store {
         clientJongmok: info.jongmok || agreement.clientJongmok,
       };
       if (toAmount(patch.amount)) patchFields.amount = toAmount(patch.amount);
+      // 결제일 — 업장의 계약 청구일이 적혀 있으면 그 날짜를 계약서에 적습니다(견적의 기본값 1일 대신).
+      const siteBillingDay = String((site.contract && site.contract.billingDay) || '').replace(/[^0-9]/g, '').slice(0, 2);
+      if (siteBillingDay) patchFields.billingDay = siteBillingDay;
       if (toText(patch.frequency)) patchFields.frequency = toText(patch.frequency);
       if (toText(patch.workHours)) patchFields.workHours = toText(patch.workHours);
       if (isoDateOf(patch.startDate)) patchFields.startDate = isoDateOf(patch.startDate);
