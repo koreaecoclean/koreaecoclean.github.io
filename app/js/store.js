@@ -9331,11 +9331,29 @@ export class Store {
       if (toText(patch.workHours)) patchFields.workHours = toText(patch.workHours);
       if (isoDateOf(patch.startDate)) patchFields.startDate = isoDateOf(patch.startDate);
       if (isoDateOf(patch.endDate)) patchFields.endDate = isoDateOf(patch.endDate);
-      try {
-        agreement = await this.updateAgreement(agreement.id, patchFields, { actor });
-      } catch (error) {
-        // 발송 대기 계약서는 updateAgreement 가 막지 않지만, 막히면 그대로 두고 진행합니다.
-        agreement = await this.getAgreement(agreement.id);
+      if (customer) {
+        // 고객은 계약서 ‘내용 수정’까지는 하지 않습니다 — 자기가 올린 사업자정보만 계약서 갑자리에 적습니다.
+        agreement = normalizeAgreement({
+          ...agreement,
+          ...patchFields,
+          id: agreement.id,
+          quoteId: agreement.quoteId,
+          createdAt: agreement.createdAt,
+          updatedAt: new Date().toISOString(),
+          history: withHistory(agreement.history, makeHistoryEntry({
+            actor: who,
+            action: '사업자등록증 정보 반영',
+            note: [info.companyName, info.bizNumber, info.ceoName].filter(Boolean).join(' · '),
+          })),
+        });
+        await this.adapter.put('contracts', agreement);
+      } else {
+        try {
+          agreement = await this.updateAgreement(agreement.id, patchFields, { actor });
+        } catch (error) {
+          // 발송 대기 계약서는 updateAgreement 가 막지 않지만, 막히면 그대로 두고 진행합니다.
+          agreement = await this.getAgreement(agreement.id);
+        }
       }
       if (patch.bizLicense !== undefined) {
         agreement = await this.updateAgreementMeta(agreement.id, { bizLicense: patch.bizLicense }, { actor }).catch(() => agreement);

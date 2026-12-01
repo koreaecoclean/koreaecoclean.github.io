@@ -1650,7 +1650,7 @@ export function createCustomerView(container) {
           supplyAmount: pricing.supplyAmount,
           vatAmount: pricing.vatAmount,
           totalAmount: pricing.totalAmount,
-          note: pricing.discountRate ? `하도급비용할인 ${pricing.discountRate}%` : '',
+          note: pricing.discountRate ? `할인 ${pricing.discountRate}%` : '',
         },
         supplyAmount: pricing.supplyAmount,
         vatAmount: pricing.vatAmount,
@@ -1795,13 +1795,13 @@ export function createCustomerView(container) {
     }
   }
 
-  /** 대표 — 사업자정보와 최신 견적(없으면 업장 계약금액)으로 계약서 자동 생성. */
+  /** 대표 — 사업자정보와 최신 견적(없으면 업장 계약 금액)으로 계약서 자동 생성. */
   async function autoCreateContract(button) {
     const site = state.site;
     if (!site) return;
     const ok = await confirmDialog({
       title: '계약서를 자동 생성할까요?',
-      message: `${site.name} 업장의 최신 견적(없으면 계약금액 · 주기 · 청소공정)과 사업자정보로 표준 도급 계약서를 만듭니다. 만든 뒤 내용을 확인하고 고객에게 발송할 수 있습니다.`,
+      message: `${site.name} 업장의 최신 견적(없으면 계약 금액 · 주기 · 청소공정)과 사업자정보로 표준 계약서를 만듭니다. 만든 뒤 내용을 확인하고 고객에게 발송할 수 있습니다.`,
       confirmLabel: '계약서 생성',
     });
     if (!ok) return;
