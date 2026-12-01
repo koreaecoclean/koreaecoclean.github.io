@@ -3789,12 +3789,92 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
 .cal-mark--done { background: #3f8a37; }
 .cal-mark--missed { background: #c0564a; }
 .cal-mark--off { background: #e4e7e2; color: #5d655c; }
-.cal-cell__count { font-size: 9px; font-weight: 800; color: var(--muted); text-align: right; line-height: 1.1; }
+.cal-cell__count { font-size: 9px; font-weight: 800; color: var(--muted); text-align: right; line-height: 1.1; white-space: nowrap; overflow: hidden; }
+.cal-cell__count.is-set { font-size: 9.5px; color: var(--brand-800, #14532d); letter-spacing: -.04em; }
 
 .cal-detail { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .cal-detail__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cal-detail__head strong { font-size: 13px; }
+.cal-detail__hint { margin: 0 0 6px; }
 .cal-empty { padding: 10px 2px; }
+.cal-note { margin: 6px 0 0; line-height: 1.45; }
+
+/* v2.19.0 — 날짜 → 구 → 동 (일정 달력 아래) */
+.sched-month-count { margin: -2px 0 8px; }
+.district-list { display: grid; gap: 6px; }
+.district-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.district-row:hover, .district-row:focus-visible { border-color: var(--brand-500); }
+.district-row.is-open { border-color: var(--brand-700, #14532d); background: #f2f8ef; }
+.district-row__name { flex: none; font-size: 14px; font-weight: 800; color: var(--brand-800, #14532d); letter-spacing: -.02em; }
+.district-row__dong { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.district-row__count { flex: none; font-size: 12.5px; font-weight: 800; color: var(--brand-700, #14532d); }
+.district-row__arrow { flex: none; font-size: 11px; color: var(--muted); }
+.dong-list { display: grid; gap: 6px; margin: 2px 0 4px; padding: 0 0 2px 8px; border-left: 2px solid #dbe6d4; }
+.dong-block { display: grid; gap: 4px; }
+.dong-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fcfdfb;
+}
+.dong-row__who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; flex: 1 1 140px; min-width: 0; }
+.dong-row__who strong { font-size: 13px; font-weight: 800; }
+.dong-row__dong {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef3ea;
+  color: var(--brand-800, #14532d);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.dong-row__who .tiny { flex-basis: 100%; }
+.dong-row .badge { flex: none; }
+.dong-row__actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.dong-row__started, .dong-row__done { font-size: 11px; font-weight: 800; color: var(--brand-700, #14532d); }
+
+/* v2.19.0 — 계약서: 관리 인원 전원 · 작성 · 삭제 */
+.staff-contract-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.staff-contract-form { margin-bottom: 12px; }
+.staff-contract-form .field + .field { margin-top: 10px; }
+.staff-contract-form [data-nsc-picked] { margin: 0 0 12px; line-height: 1.5; }
+.staff-contract-form > p.tiny.muted { margin: 0 0 12px; line-height: 1.5; }
+.nsc-sites { display: grid; gap: 6px; margin-top: 4px; }
+.nsc-site { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.my-doc-row--missing { border-style: dashed; background: #fbfdf9; }
+.my-doc-row .btn--danger { flex: none; }
+.lead-card__who .lead-card__tag {
+  display: inline-block;
+  margin: 0 0 0 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--brand-700, #14532d);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.4;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.lead-card--manager { border-color: #cfe0c7; background: #fbfdf9; }
+.manager-scope .kv dd { line-height: 1.45; }
 
 /* 보고서 상세 · 인쇄 시트 */
 .report-doc { font-size: 12.5px; }

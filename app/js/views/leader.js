@@ -37,6 +37,8 @@ import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '
 import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupplyTotal } from './supply.js';
 import { supplyNeedsPanelTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 import { handlePresetClick } from './presets.js';
+import { staffContractsPanel, handleStaffContractClick, handleStaffContractChange } from './staff-contracts.js';
+import { groupScheduleByDistrict, REGION_UNKNOWN } from '../region.js';
 
 const SAMPLE_POOL = {
   security: [['photo-lock', '출입문 잠금장치 · 손잡이 확인']],
@@ -431,8 +433,11 @@ export function createLeaderView(container) {
     managerMode: false,
     renderedMode: '',
     teamLeads: [],
+    teamAccounts: [],
     teamContracts: [],
     teamLeadId: '',
+    // v2.19.0 — 계약서 탭: 대표가 그 자리에서 새 계약서를 쓰는 입력값
+    staffContractForm: { open: false, accountId: '', employmentType: 'contract', monthly: '', daily: '', hourly: '', startDate: '', siteIds: [], error: '' },
     siteStaff: [],
     assignments: [],
     supplyOrders: [],
@@ -447,6 +452,9 @@ export function createLeaderView(container) {
     // 6단계 — 월간 격자 달력 · 수정 요청 보완
     scheduleView: 'list',
     calendarDate: '',
+    // v2.19.0 — 고른 날짜의 구(구 단위) · 업장 주소(구·동 파싱용)
+    scheduleDistrict: '',
+    siteAddress: {},
     editingReportId: '',
     editingReport: null,
     existingPhotos: null,
@@ -464,6 +472,16 @@ export function createLeaderView(container) {
   let mounted = false;
   /** #invite=S-… 로 자동으로 연 계약서 코드(같은 링크로 두 번 열지 않게). */
   let inviteOpened = '';
+
+  /** 관리팀 정렬 — 본부장 → 부장 → 실장 → 팀장 → 그 밖, 같은 직급은 이름순. */
+  const TEAM_RANK = ['본부장', '부장', '실장', '팀장', '주임', '사원'];
+  function teamRankOf(title) {
+    const index = TEAM_RANK.findIndex((rank) => String(title || '').includes(rank));
+    return index < 0 ? TEAM_RANK.length : index;
+  }
+  function compareTeamRank(a, b) {
+    return teamRankOf(a.title) - teamRankOf(b.title) || String(a.name).localeCompare(String(b.name), 'ko');
+  }
 
   /* ---------------- draft ---------------- */
 
@@ -624,7 +642,7 @@ export function createLeaderView(container) {
     // 2026-11-27 지시 — 직원 평가(근무태도 A~F)는 대표만 봅니다.
     //  직원 화면에는 평가 탭이 없고, 다른 직원의 관리업장도 열리지 않습니다.
     const tabs = [
-      { key: 'sites', label: '관리업장' },
+      { key: 'sites', label: '관리팀' },
       { key: 'contracts', label: '계약서' },
     ];
     // 4단계 — 내게 온 팀장 배정 요청 (대표 요청 → 수락/거절 → 도급계약서 서명)
@@ -811,19 +829,32 @@ export function createLeaderView(container) {
     return `${year}년 ${month}월`;
   }
 
-  function scheduleCalendarTemplate() {
-    const monthKey = state.scheduleMonth || monthKeyOf();
-    const source = state.scheduleMonthSchedule || { entries: [] };
-    const today = source.today || toISODate();
-    const entries = (source.entries || []).filter(
-      (entry) => entry.date >= today || entry.arrive || entry.done || entry.reportId,
-    );
-    const grid = monthGrid(monthKey, { today });
-    const byDate = entriesByDate(entries);
-    const selected = (state.calendarDate && state.calendarDate.startsWith(`${grid.key}-`))
-      ? state.calendarDate
-      : (today.startsWith(`${grid.key}-`) ? today : '');
-    const dayEntries = selected ? byDate[selected] || [] : [];
+  /* ---------------- v2.19.0 — 월간 달력 · 구 → 동 일정 ---------------- */
+
+  /** 달력 한 칸 — 그날 일정이 몇 건인지 숫자로 보여 줍니다. */
+  function calendarCellTemplate(cell, rows, selected) {
+    if (!cell.inMonth) return '<span class="cal-cell is-empty" aria-hidden="true"></span>';
+    const classes = ['cal-cell'];
+    if (cell.isToday) classes.push('is-today');
+    if (cell.date === selected) classes.push('is-selected');
+    if (cell.weekday === 0) classes.push('is-sunday');
+    if (cell.weekday === 6) classes.push('is-saturday');
+    return `<button class="${classes.join(' ')}" type="button" data-cal-date="${esc(cell.date)}"
+      aria-pressed="${cell.date === selected}" aria-label="${esc(`${cell.day}일 · 일정 ${rows.length}건`)}"
+      ${rows.length ? `data-cal-count="${rows.length}"` : ''} data-cal-statuses="${esc(rows.map((row) => row.status).join(','))}">
+      <span class="cal-cell__day">${cell.day}${cell.isToday ? '<span class="cal-cell__today">오늘</span>' : ''}</span>
+      <span class="cal-cell__marks">${rows
+        .slice(0, 4)
+        .map(
+          (entry) => `<i class="cal-mark cal-mark--${esc(entry.status)}" title="${esc(entry.siteName)} · ${esc(entry.statusLabel)}" aria-hidden="true">${esc(String(entry.siteName || '').slice(0, 2))}</i>`,
+        )
+        .join('')}</span>
+      <span class="cal-cell__count${rows.length ? ' is-set' : ''}">${rows.length ? `${rows.length}건` : ''}</span>
+    </button>`;
+  }
+
+  /** 한 달 달력 — ‹ 2026년 12월 › 로 달을 넘깁니다. */
+  function monthCalendarTemplate(grid, byDate, selected) {
     return `
       <div class="cal-grid" data-schedule-calendar="${esc(grid.key)}">
         <div class="cal-weekdays" role="row">
@@ -832,29 +863,7 @@ export function createLeaderView(container) {
         ${grid.weeks
           .map(
             (week) => `<div class="cal-week" role="row">
-              ${week
-                .map((cell) => {
-                  if (!cell.inMonth) return '<span class="cal-cell is-empty" aria-hidden="true"></span>';
-                  const rows = byDate[cell.date] || [];
-                  const classes = ['cal-cell'];
-                  if (cell.isToday) classes.push('is-today');
-                  if (cell.date === selected) classes.push('is-selected');
-                  if (cell.weekday === 0) classes.push('is-sunday');
-                  if (cell.weekday === 6) classes.push('is-saturday');
-                  return `<button class="${classes.join(' ')}" type="button" data-cal-date="${esc(cell.date)}"
-                    aria-pressed="${cell.date === selected}" aria-label="${esc(`${grid.month}월 ${cell.day}일 · 일정 ${rows.length}건`)}"
-                    ${rows.length ? `data-cal-count="${rows.length}"` : ''} data-cal-statuses="${esc(rows.map((row) => row.status).join(','))}">
-                    <span class="cal-cell__day">${cell.day}${cell.isToday ? '<span class="cal-cell__today">오늘</span>' : ''}</span>
-                    <span class="cal-cell__marks">${rows
-                      .slice(0, 4)
-                      .map(
-                        (entry) => `<i class="cal-mark cal-mark--${esc(entry.status)}" title="${esc(entry.siteName)} · ${esc(entry.statusLabel)}" aria-hidden="true">${esc(String(entry.siteName || '').slice(0, 2))}</i>`,
-                      )
-                      .join('')}</span>
-                    ${rows.length ? `<span class="cal-cell__count">${rows.length}건</span>` : ''}
-                  </button>`;
-                })
-                .join('')}
+              ${week.map((cell) => calendarCellTemplate(cell, byDate[cell.date] || [], selected)).join('')}
             </div>`,
           )
           .join('')}
@@ -863,74 +872,130 @@ export function createLeaderView(container) {
         ${['planned', 'active', 'done', 'missed', 'off']
           .map((key) => `<span><i class="cal-mark cal-mark--${key}"></i>${esc((SCHEDULE_STATUS[key] || {}).short || key)}</span>`)
           .join('')}
-      </div>
-      <div class="cal-detail" data-cal-detail="${esc(selected)}">
-        <div class="cal-detail__head">
-          <strong>${selected ? esc(fmtDateLong(selected)) : '날짜를 누르면 일정이 보입니다'}</strong>
-          <span class="tiny muted">${selected ? `${dayEntries.length}곳` : ''}</span>
-        </div>
-        ${
-          selected && dayEntries.length
-            ? dayEntries
-                .map(
-                  (entry) => `<div class="sched-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
-                    <span>${esc(entry.siteName)}</span>
-                    <span class="tiny muted">${esc(entry.time || '시간 미설정')}</span>
-                    <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
-                  </div>`,
-                )
-                .join('')
-            : selected
-              ? '<p class="tiny muted cal-empty">이 날은 일정이 없습니다.</p>'
-              : ''
-        }
       </div>`;
   }
 
+  /** 오늘 날짜를 골랐을 때 그 자리에서 바로 쓰는 [현장 도착] · [청소 완료]. */
+  function quickVisitButtons(entry) {
+    if (!entry || entry.date !== (state.schedule.today || toISODate())) return '';
+    const busy = state.scheduleBusy === entry.siteId;
+    if (entry.status === 'done' || entry.done) {
+      const end = entry.actualEnd ? fmtTime(entry.actualEnd) : '';
+      return `<span class="dong-row__done" data-work-summary="${esc(entry.siteId)}">${icons.check} 완료${end ? ` ${esc(end)}` : ''}</span>`;
+    }
+    if (entry.arrive) {
+      return `<div class="dong-row__actions">
+        <span class="dong-row__started" data-work-started="${esc(entry.siteId)}">${icons.check} 시작 ${esc(fmtTime(entry.actualStart))}</span>
+        <button class="btn btn--primary btn--sm" type="button" data-visit-done="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>청소 완료</button>
+      </div>`;
+    }
+    return `<div class="dong-row__actions">
+      <button class="btn btn--primary btn--sm" type="button" data-visit-arrive="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>현장 도착</button>
+      <button class="btn btn--quiet btn--sm" type="button" data-visit-done="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>청소 완료</button>
+    </div>`;
+  }
+
+  /**
+   * 고른 날짜의 일정 — ① 구 단위로 묶어 보여 주고
+   * ② 구를 누르면 그 구의 **동별 업체 목록**(방문 시간 · 상태)이 펼쳐집니다.
+   */
+  function dayGroupingTemplate(selected, dayEntries) {
+    if (!selected) return '';
+    const groups = groupScheduleByDistrict(dayEntries, (entry) => state.siteAddress[entry.siteId] || '');
+    // 구 이름에 「/」 같은 글자가 있어도 화면 id 로 쓸 수 있게 바꿔 둡니다.
+    const domIdOf = (key) => `cal-district-${String(key).replace(/[^0-9A-Za-z가-힣]+/g, '-')}`;
+    const picked = groups.find((row) => row.key === state.scheduleDistrict) || null;
+    const head = `
+      <div class="cal-detail__head">
+        <strong>${esc(fmtDateLong(selected))}</strong>
+        <span class="tiny muted">${dayEntries.length ? `${dayEntries.length}곳 · ${groups.length}개 지역` : ''}</span>
+      </div>`;
+    if (!dayEntries.length) {
+      return `<div class="cal-detail" data-cal-detail="${esc(selected)}">${head}
+        <p class="tiny muted cal-empty">이 날은 일정이 없습니다.</p>
+      </div>`;
+    }
+    const districtRows = groups
+      .map((row) => {
+        const open = !!(picked && picked.key === row.key);
+        const rows = open
+          ? row.dongs
+              .map(
+                (dong) => `
+                <div class="dong-block" data-cal-dong="${esc(dong.key)}">
+                  ${dong.entries
+                    .map(
+                      (entry) => `<div class="dong-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-date="${esc(entry.date)}" data-schedule-status="${esc(entry.status)}">
+                        <div class="dong-row__who">
+                          <span class="dong-row__dong">${esc(dong.label)}</span>
+                          <strong>${esc(entry.siteName)}</strong>
+                          <span class="tiny muted">${esc(entry.time || '시간 미설정')} · ${esc(entry.weekdayLabel || '')}요일</span>
+                        </div>
+                        <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
+                        ${quickVisitButtons(entry)}
+                      </div>`,
+                    )
+                    .join('')}
+                </div>`,
+              )
+              .join('')
+          : '';
+        return `
+          <button class="district-row${open ? ' is-open' : ''}" type="button" data-cal-district="${esc(row.key)}"
+            aria-expanded="${open}" aria-controls="${esc(domIdOf(row.key))}">
+            <span class="district-row__name">${esc(row.label)}</span>
+            <span class="district-row__dong">${esc(row.dongs.map((dong) => dong.label).slice(0, 3).join(' · '))}${row.dongs.length > 3 ? ` 외 ${row.dongs.length - 3}` : ''}</span>
+            <span class="district-row__count">${row.count}곳</span>
+            <span class="district-row__arrow" aria-hidden="true">${open ? '▴' : '▾'}</span>
+          </button>
+          ${open ? `<div class="dong-list" id="${esc(domIdOf(row.key))}" data-cal-dong-list="${esc(row.key)}">${rows}</div>` : ''}`;
+      })
+      .join('');
+    const roadNote = groups.some((row) => row.dongs.some((dong) => dong.road))
+      ? '<p class="tiny muted cal-note">법정동이 없는 도로명 주소는 도로명으로 묶었습니다.</p>'
+      : '';
+    const unknownNote = groups.some((row) => row.key === REGION_UNKNOWN)
+      ? '<p class="tiny muted cal-note">주소가 등록되지 않은 업장은 「기타/미지정」으로 모았습니다. 대표가 업장 정보에서 주소를 넣으면 구 · 동으로 나뉩니다.</p>'
+      : '';
+    return `<div class="cal-detail" data-cal-detail="${esc(selected)}">
+      ${head}
+      <p class="tiny muted cal-detail__hint">구를 누르면 동별 업체 목록이 펼쳐집니다.</p>
+      <div class="district-list" data-cal-districts>${districtRows}</div>
+      ${roadNote}${unknownNote}
+    </div>`;
+  }
+
+  /** 담당팀 「일정」의 한 달 달력 — 날짜 → 구 → 동 순서로 좁혀 봅니다. */
   function scheduleMonthTemplate() {
     const monthKey = state.scheduleMonth || monthKeyOf();
-    const monthSource = state.scheduleMonthSchedule || { entries: [] };
+    const source = state.scheduleMonthSchedule || { entries: [] };
+    const today = source.today || toISODate();
     // 지난 날은 실제 기록이 있는 날만 보여 줍니다.
-    const entries = (monthSource.entries || []).filter(
-      (entry) => entry.date >= (monthSource.today || toISODate()) || entry.arrive || entry.done || entry.reportId,
+    const entries = (source.entries || []).filter(
+      (entry) => entry.date >= today || entry.arrive || entry.done || entry.reportId,
     );
+    const grid = monthGrid(monthKey, { today });
+    const byDate = entriesByDate(entries);
+    const selected = state.calendarDate && state.calendarDate.startsWith(`${grid.key}-`)
+      ? state.calendarDate
+      : today.startsWith(`${grid.key}-`)
+        ? today
+        : '';
+    const dayEntries = selected ? byDate[selected] || [] : [];
+    const monthCount = entries.filter((entry) => entry.date.startsWith(`${grid.key}-`)).length;
     return `
       <section class="panel schedule-month" data-schedule-month-panel>
         <div class="section-head sched-month-head">
           <h2 style="font-size:15px">월간 일정</h2>
           <div class="sched-month-nav">
-            <button class="link-btn" type="button" data-schedule-month="prev" aria-label="지난달">‹ ${esc(monthLabelOf(shiftMonthKey(monthKey, -1)))}</button>
+            <button class="link-btn" type="button" data-schedule-month="prev" aria-label="지난달">‹</button>
             <strong>${esc(monthLabelOf(monthKey))}</strong>
-            <button class="link-btn" type="button" data-schedule-month="next" aria-label="다음달">${esc(monthLabelOf(shiftMonthKey(monthKey, 1)))} ›</button>
+            <button class="link-btn" type="button" data-schedule-month="next" aria-label="다음달">›</button>
           </div>
         </div>
-        <div class="cal-toolbar">
-          <span class="tiny muted">${entries.length}건</span>
-          <div class="cal-view-toggle" role="group" aria-label="월간 일정 보기 방식">
-            <button type="button" data-schedule-view="list" aria-pressed="${state.scheduleView !== 'grid'}">목록</button>
-            <button type="button" data-schedule-view="grid" aria-pressed="${state.scheduleView === 'grid'}">달력</button>
-          </div>
-        </div>
-        <div class="sched-view" data-schedule-view-panel="grid"${state.scheduleView === 'grid' ? '' : ' hidden'}>
-          ${scheduleCalendarTemplate()}
-        </div>
-        <div class="sched-view" data-schedule-view-panel="list"${state.scheduleView === 'grid' ? ' hidden' : ''}>
-          <div class="sched-month" data-schedule-month-list>
-            ${entries.length
-              ? entries
-                  .map(
-                    (entry) => `<div class="sched-month__row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
-                      <span class="sched-month__date">${esc(entry.date.slice(5).replace('-', '.'))} (${esc(entry.weekdayLabel)})</span>
-                      <span class="sched-month__name">${esc(entry.siteName)}</span>
-                      <span class="tiny muted">${esc(entry.time || '시간 미설정')}</span>
-                      <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
-                    </div>`,
-                  )
-                  .join('')
-              : '<p class="tiny muted">이 달에는 일정이 없습니다.</p>'}
-          </div>
-        </div>
-        <p class="tiny muted">정기 청소 요일을 기준으로 만든 한 달 일정입니다. 대표가 휴무 · 보강 · 시간 변경을 넣으면 바로 반영됩니다.</p>
+        <p class="hint sched-month-count">이 달 <strong>${monthCount}건</strong> · 날짜를 누르면 구별로, 구를 누르면 동별 업체가 보입니다.</p>
+        ${monthCalendarTemplate(grid, byDate, selected)}
+        ${dayGroupingTemplate(selected, dayEntries)}
       </section>`;
   }
 
@@ -939,13 +1004,11 @@ export function createLeaderView(container) {
     const today = schedule.today || toISODate();
     const entries = schedule.entries || [];
     const todayEntries = entries.filter((entry) => entry.date === today);
-    // 상태 합계는 ‘오늘’ 기준입니다(이번 주 전체 합계가 아님).
+    // 상태 합계는 ‘오늘’ 기준입니다.
     const summary = { planned: 0, active: 0, done: 0, missed: 0, off: 0 };
     todayEntries.forEach((entry) => {
       if (Object.prototype.hasOwnProperty.call(summary, entry.status)) summary[entry.status] += 1;
     });
-    const week = entries.filter((entry) => entry.date !== today);
-    const days = (schedule.days || []).filter((day) => day.date !== today);
     const statusRow = [
       ['planned', '예정'],
       ['active', '진행 중'],
@@ -955,29 +1018,6 @@ export function createLeaderView(container) {
       .map(
         ([key, label]) => `<div data-schedule-count="${key}"><strong>${Number(summary[key]) || 0}</strong><span>${label}</span></div>`,
       )
-      .join('');
-    const weekRows = days
-      .map((day) => {
-        const rows = week.filter((entry) => entry.date === day.date);
-        if (!rows.length) return '';
-        return `
-          <div class="sched-day" data-schedule-day="${esc(day.date)}">
-            <div class="sched-day__head">
-              <strong>${esc(day.date.slice(5).replace('-', '.'))} (${esc(day.weekdayLabel)})</strong>
-              <span class="tiny muted">${rows.length}건</span>
-            </div>
-            ${rows
-              .map(
-                (entry) => `
-                <div class="sched-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
-                  <span>${esc(entry.siteName)}</span>
-                  <span class="tiny muted">${esc(entry.time || '시간 미설정')}</span>
-                  <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
-                </div>`,
-              )
-              .join('')}
-          </div>`;
-      })
       .join('');
     return `
       <section class="panel schedule-today" data-schedule-panel>
@@ -992,15 +1032,8 @@ export function createLeaderView(container) {
         <p class="hint">현장에 도착하면 [현장 도착]을 누르세요. 그 시각이 <strong>청소 시작 시간</strong>으로 등록되고, 위치가 확인되면 거리와 반경 안 여부도 함께 기록됩니다. [청소 완료]를 누르면 종료 시간과 <strong>소요 시간</strong>이 계산됩니다.</p>
       </section>
       <div class="sched-list">
-        ${todayEntries.length ? todayEntries.map(todayScheduleCardTemplate).join('') : '<div class="empty"><strong>오늘 예정된 업장이 없습니다</strong><span>대표가 일정을 바꾸면 여기에 표시됩니다.</span></div>'}
+        ${todayEntries.length ? todayEntries.map(todayScheduleCardTemplate).join('') : '<div class="empty"><strong>오늘 예정된 업장이 없습니다</strong><span>아래 달력에서 날짜를 눌러 이 달 일정을 확인하세요.</span></div>'}
       </div>
-      <section class="panel">
-        <div class="section-head">
-          <h2>이번 주 일정</h2>
-          <p>${days.length}일</p>
-        </div>
-        ${weekRows || '<p class="tiny muted">이번 주 남은 일정이 없습니다.</p>'}
-      </section>
       ${scheduleMonthTemplate()}
       <section class="panel">
         <div class="section-head"><h2>기록 안내</h2></div>
@@ -1416,8 +1449,8 @@ export function createLeaderView(container) {
     if (!contract) {
       return `
         <section class="panel lead-contract" data-lead-contract="${esc(lead.id)}">
-          <div class="section-head"><h2>팀장과의 계약서</h2><p>${esc(lead.name)} ${esc(lead.title || '')}</p></div>
-          <p class="tiny muted">이 팀장과 연결된 계약서가 없습니다. 관리 → 직원 · 계약 관리에서 만들 수 있습니다.</p>
+          <div class="section-head"><h2>${esc(lead.title || '팀장')}과의 계약서</h2><p>${esc(lead.name)} ${esc(lead.title || '')}</p></div>
+          <p class="tiny muted">이 ${esc(lead.title || '팀장')}과 연결된 계약서가 없습니다. <strong>계약서</strong> 탭에서 [계약서 작성]으로 바로 만들 수 있습니다.</p>
         </section>`;
     }
     const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
@@ -1425,7 +1458,7 @@ export function createLeaderView(container) {
     return `
       <section class="panel lead-contract" data-lead-contract="${esc(contract.id)}">
         <div class="section-head">
-          <h2>팀장과의 계약서</h2>
+          <h2>${esc(lead.title || '팀장')}과의 계약서</h2>
           <p>${esc(meta.label)} · ${esc(contract.no)}</p>
         </div>
         <div class="my-doc-row" data-team-contract-row="${esc(contract.id)}">
@@ -1442,67 +1475,54 @@ export function createLeaderView(container) {
             }
           </div>
         </div>
-        <p class="hint">이 팀장에게 새 업장이 배정되면 별첨(관리업장 표)에 자동으로 추가됩니다.</p>
+        <p class="hint">이 ${esc(lead.title || '팀장')}에게 새 업장이 배정되면 별첨(담당 업장 표)에 자동으로 추가됩니다.</p>
       </section>`;
   }
 
-  /** 관리자용 팀장 계약서 목록 — 금액은 보여주지 않습니다(부관리자 화면 공통). */
-  function teamContractsTemplate(rows, session) {
-    if (!rows || !rows.length) return '';
-    const canOpen = session.role === 'admin';
+  /** 본부장(부관리자)의 담당 업장과 권한 범위 안내 — 금액 · 평가는 보이지 않습니다. */
+  function managerScopeCardTemplate(lead) {
+    const sites = lead.sites || [];
     return `
-      <section class="panel" data-team-docs>
+      <section class="panel manager-scope" data-manager-scope="${esc(lead.id)}">
         <div class="section-head">
-          <h2>팀장 계약서</h2>
-          <p>${rows.length}건</p>
+          <h2>${esc(lead.title || '본부장')} 권한 범위</h2>
+          <p>${esc(lead.name)}</p>
         </div>
-        ${rows
-          .map((contract) => {
-            const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
-            const status = STAFF_STATUS[contract.status] || STAFF_STATUS.draft;
-            return `
-              <div class="my-doc-row" data-team-contract-row="${esc(contract.id)}">
-                <div class="my-doc-row__who">
-                  <strong>${esc(contract.name)} ${esc(contract.roleTitle || '')}</strong>
-                  <span>${esc(meta.short)} · ${esc(contract.no)} · 업장 ${contract.siteIds.length}곳</span>
-                </div>
-                <div class="my-doc-row__right">
-                  <span class="badge ${status.badge}">${esc(status.label)}</span>
-                  ${
-                    canOpen
-                      ? `<button class="btn btn--sm btn--ghost" type="button" data-team-contract="${esc(contract.id)}">계약서 열기</button>`
-                      : ''
-                  }
-                </div>
-              </div>`;
-          })
-          .join('')}
-        <p class="hint">팀장과의 계약서는 팀장이 맡은 관리업장과 함께 별첨이 맞춰집니다.</p>
+        <dl class="kv kv--left">
+          <dt>담당 업장</dt>
+          <dd>${sites.length ? `${sites.length}곳 · ${esc(sites.map((site) => site.name).join(' · '))}` : '배정 없음 · 전체 업장을 봅니다'}</dd>
+          <dt>할 수 있는 일</dt>
+          <dd>전체 업장 열람 · 현장 도착/완료 확인 · 보고서 확인 · 일정 확인 · 비품 요청 확인</dd>
+          <dt>볼 수 없는 것</dt>
+          <dd>고객과의 계약 금액 · 직원 평가 · 급여 정산 (대표만 열람)</dd>
+        </dl>
+        <p class="hint">본부장은 모든 팀장의 관리 현장을 함께 봅니다. 아래 업장을 누르면 현장이 바로 열립니다.</p>
       </section>`;
   }
 
-  /** 관리자 화면의 관리업장 — 팀장 목록 → 팀장별 업장. */
+  /** 관리자 화면의 「관리팀」 — 관리 인원 전원 → 그 사람의 담당 업장. */
   async function managerSitesTemplate(session, sites) {
     const leads = state.teamLeads;
     const pickedId = state.teamLeadId;
     const picked = leads.find((lead) => lead.id === pickedId) || null;
+    const managerCount = leads.filter((lead) => lead.manager).length;
 
     if (!pickedId) {
       return `
         <section data-lead-directory>
           <div class="section-head">
-            <h2>관리팀장</h2>
-            <p>${leads.length}명 · 팀장을 고르면 담당 업장이 열립니다</p>
+            <h2>관리팀</h2>
+            <p>${leads.length}명${managerCount ? ` · 본부장 ${managerCount}명` : ''} · 고르면 담당 업장이 열립니다</p>
           </div>
           <div class="lead-grid">
             ${leads
               .map(
                 (lead) => `
-              <button class="lead-card" type="button" data-pick-lead="${esc(lead.id)}">
+              <button class="lead-card${lead.manager ? ' lead-card--manager' : ''}" type="button" data-pick-lead="${esc(lead.id)}">
                 <span class="lead-card__avatar" aria-hidden="true">${esc(lead.name.slice(0, 1))}</span>
                 <span class="lead-card__who">
-                  <strong>${esc(lead.name)} ${esc(lead.title || '팀장')}</strong>
-                  <span>${esc(lead.sites.map((site) => site.name).slice(0, 2).join(' · ') || '배정 업장 없음')}${lead.sites.length > 2 ? ` 외 ${lead.sites.length - 2}` : ''}</span>
+                  <strong>${esc(lead.name)} ${esc(lead.title || '팀장')}${lead.manager ? '<span class="lead-card__tag">관리</span>' : ''}</strong>
+                  <span>${esc(lead.sites.map((site) => site.name).slice(0, 2).join(' · ') || (lead.manager ? '전체 업장 관리 · 권한 범위 안내' : '배정 업장 없음'))}${lead.sites.length > 2 ? ` 외 ${lead.sites.length - 2}` : ''}</span>
                 </span>
                 <span class="lead-card__count">${lead.sites.length}<em>곳</em></span>
               </button>`,
@@ -1519,7 +1539,7 @@ export function createLeaderView(container) {
               <span class="lead-card__count">${sites.length}<em>곳</em></span>
             </button>
           </div>
-          <p class="hint" style="margin-top:10px">팀장을 고르면 그 팀장의 관리업장·계약서가 함께 열립니다.</p>
+          <p class="hint" style="margin-top:10px">본부장 · 부장 · 실장 · 팀장 모두 여기서 고릅니다. 고르면 그 사람의 담당 업장·계약서가 함께 열립니다.</p>
         </section>
         <section class="panel">
           <div class="section-head"><h2>최근 7일</h2></div>
@@ -1531,14 +1551,20 @@ export function createLeaderView(container) {
     const rows = await siteRowsTemplate(list);
     return `
       <section data-lead-sites="${esc(pickedId)}">
-        <button class="btn btn--sm btn--quiet lead-back" type="button" data-lead-back>← 팀장 목록</button>
+        <button class="btn btn--sm btn--quiet lead-back" type="button" data-lead-back>← 관리팀</button>
         <div class="section-head">
-          <h2>${esc(picked ? `${picked.name} ${picked.title || ''}` : '전체 업장')} · 관리업장</h2>
+          <h2>${esc(picked ? `${picked.name} ${picked.title || ''}` : '전체 업장')} · 담당 업장</h2>
           <p>${list.length}곳</p>
         </div>
-        <div class="pick-list">${rows.join('')}</div>
-        <p class="hint" style="margin-top:10px">현장을 고르면 사진·점검 항목을 기록하는 보고서가 열립니다.</p>
+        ${
+          list.length
+            ? `<div class="pick-list">${rows.join('')}</div>
+               <p class="hint" style="margin-top:10px">현장을 고르면 사진·점검 항목을 기록하는 보고서가 열립니다.</p>`
+            : `<div class="empty"><strong>${esc(picked ? `${picked.name} ${picked.title || ''}` : '전체 업장')}에 배정된 업장이 없습니다</strong>
+                 <span>${picked && picked.manager ? '본부장은 배정 없이도 전체 업장을 봅니다. [전체 업장 보기]에서 확인하세요.' : '관리 → 현장 · 일정에서 담당 팀장을 정하면 여기에 표시됩니다.'}</span></div>`
+        }
       </section>
+      ${picked && picked.manager ? managerScopeCardTemplate(picked) : ''}
       ${picked ? leadContractTemplate(picked, session) : ''}
       <section class="panel">
         <div class="section-head"><h2>최근 7일</h2></div>
@@ -1584,8 +1610,12 @@ export function createLeaderView(container) {
       ${
         tab === 'contracts'
           ? state.managerMode
-            ? teamContractsTemplate(state.teamContracts, session) ||
-              `<section class="panel">${`<div class="empty"><strong>아직 팀장 계약서가 없습니다</strong><span>관리 → 직원 · 계약 관리에서 만들 수 있습니다.</span></div>`}</section>`
+            ? staffContractsPanel({
+                session,
+                accounts: state.teamLeads || [],
+                contracts: state.teamContracts || [],
+                form: state.staffContractForm,
+              })
             : myDocsTemplate(state.myContracts) ||
               `<section class="panel">${`<div class="empty"><strong>아직 계약서가 없습니다</strong><span>대표가 계약서를 보내면 이곳에 표시됩니다.</span></div>`}</section>`
           : tab === 'supply'
@@ -1602,7 +1632,7 @@ export function createLeaderView(container) {
                 ? await managerSitesTemplate(session, sites)
                 : `<section>
                  <div class="section-head">
-                   <h2>관리업장</h2>
+                   <h2>관리팀</h2>
                    <p>${sites.length}곳 ${isManagerActor(session) ? '· 부관리자 전체' : '배정'}</p>
                  </div>
                  <div class="pick-list">${rows.join('')}</div>
@@ -2538,6 +2568,8 @@ export function createLeaderView(container) {
     if (options && options.tab && ['sites', 'contracts', 'supply', 'assign', 'schedule'].includes(options.tab)) {
       state.leaderTab = options.tab;
     }
+    // v2.19.0 — 관리팀에서 고른 사람(본부장·팀장)을 화면 기록과 같은 방식으로 되살립니다.
+    if (options && typeof options.teamLeadId === 'string') state.teamLeadId = options.teamLeadId;
     // 업장 바로 열기(초대·알림·테스트에서 씁니다) — 권한은 아래 배정 업장 목록으로 다시 검사합니다.
     if (options && options.siteId) state.siteId = options.siteId;
     const session = await getSession();
@@ -2569,6 +2601,11 @@ export function createLeaderView(container) {
 
     // 직원에게는 배정된 업장만, 계약 금액·고객 개인정보를 뺀 제한 정보로 내려줍니다.
     const sites = await store.listSitesFor(state.session);
+    // v2.19.0 — 일정 달력에서 구 · 동으로 묶으려면 업장 주소가 필요합니다(주소만 씁니다).
+    state.siteAddress = {};
+    sites.forEach((site) => {
+      state.siteAddress[site.id] = site.address || '';
+    });
     // v2.18.1 — 정해진 비품 버튼 목록(다른 기기에서 바뀌었을 수 있음).
     await store.loadPresets().catch(() => null);
     // v2.8.2 — 팀장 목록(다른 직원의 관리)은 대표(최고관리자)만 봅니다.
@@ -2597,30 +2634,36 @@ export function createLeaderView(container) {
         : [];
     if (state.managerMode) {
       const accounts = await store.listAccounts({ role: 'leader' }, { actor: state.session });
-      state.teamLeads = accounts
-        .filter((account) => account.active !== false)
-        .filter((account) => !account.canManageStaff && !/본부장/.test(account.title || ''))
-        .map((account) => ({
-          id: account.id,
-          name: account.name,
-          title: account.title || '팀장',
-          phone: account.phonePretty || account.phone,
+      // v2.19.0 — 「관리팀」에는 본부장 · 부장 · 실장 · 팀장 **모든 관리 인원**이 나옵니다.
+      //  (예전에는 본부장과 업장이 없는 사람이 빠져 박희승 본부장이 보이지 않았습니다.)
+      //  업장이 아직 없는 사람도 계약서를 쓸 수 있게 목록에 남깁니다.
+      const active = accounts.filter((account) => account.active !== false);
+      state.teamAccounts = active.map((account) => ({
+        id: account.id,
+        name: account.name,
+        title: account.title || '팀장',
+        phone: account.phonePretty || account.phone,
+        phoneDigits: account.phone || '',
+        leaderCode: account.leaderCode || '',
+        manager: !!(account.canManageStaff || /본부장/.test(account.title || '')),
+        assignedSiteIds: (account.assignedSiteIds || []).slice(),
+      }));
+      state.teamLeads = state.teamAccounts
+        .map((lead) => ({
+          ...lead,
           sites: sites.filter(
             (site) =>
-              (account.assignedSiteIds || []).includes(site.id) || (site.manager && site.manager === account.name),
+              lead.assignedSiteIds.includes(site.id) || (site.manager && site.manager === lead.name),
           ),
         }))
-        .filter((lead) => lead.sites.length);
+        .sort(compareTeamRank);
       state.teamContracts = await store.listStaffContracts({}, { actor: state.session });
-      if (
-        state.teamLeadId &&
-        state.teamLeadId !== '__all__' &&
-        !state.teamLeads.some((lead) => lead.id === state.teamLeadId)
-      ) {
+      if (state.teamLeadId && state.teamLeadId !== '__all__' && !state.teamLeads.some((lead) => lead.id === state.teamLeadId)) {
         state.teamLeadId = '';
       }
     } else {
       state.teamLeads = [];
+      state.teamAccounts = [];
       state.teamContracts = [];
       state.teamLeadId = '';
     }
@@ -3012,6 +3055,10 @@ export function createLeaderView(container) {
 
   async function onChange(event) {
     const target = event.target;
+
+    // v2.19.0 — 계약서 작성: 인원 · 계약 형태를 바꾸면 그에 맞춰 다시 그립니다.
+    if (await handleStaffContractChange(event, { state, render })) return;
+
     const draft = state.draft;
 
     const issuePhoto = target.closest('[data-issue-photo-input]');
@@ -3138,18 +3185,23 @@ export function createLeaderView(container) {
       const delta = scheduleMonth.dataset.scheduleMonth === 'prev' ? -1 : 1;
       state.scheduleMonth = shiftMonthKey(state.scheduleMonth || monthKeyOf(), delta);
       state.calendarDate = '';
+      state.scheduleDistrict = '';
       await render();
       return;
     }
-    const scheduleView = event.target.closest('[data-schedule-view]');
-    if (scheduleView) {
-      state.scheduleView = scheduleView.dataset.scheduleView === 'grid' ? 'grid' : 'list';
-      await render();
-      return;
-    }
+    // v2.19.0 — 날짜를 누르면 그날 일정이 구 단위로, 구를 누르면 동별 업체가 펼쳐집니다.
     const calDate = event.target.closest('[data-cal-date]');
     if (calDate) {
-      state.calendarDate = calDate.dataset.calDate || '';
+      const next = calDate.dataset.calDate || '';
+      state.calendarDate = next === state.calendarDate ? '' : next;
+      state.scheduleDistrict = '';
+      await render();
+      return;
+    }
+    const calDistrict = event.target.closest('[data-cal-district]');
+    if (calDistrict) {
+      const key = calDistrict.dataset.calDistrict || '';
+      state.scheduleDistrict = state.scheduleDistrict === key ? '' : key;
       await render();
       return;
     }
@@ -3326,6 +3378,19 @@ export function createLeaderView(container) {
     const teamContract = event.target.closest('[data-team-contract]');
     if (teamContract) {
       await openStaffContractSheet(teamContract.dataset.teamContract, { role: 'admin', onChanged: render });
+      return;
+    }
+
+    // v2.19.0 — 계약서 작성 · 삭제 (대표 전용, staff-contracts.js)
+    if (
+      await handleStaffContractClick(event, {
+        session: state.session,
+        state,
+        render,
+        container,
+        openSheet: (id) => openStaffContractSheet(id, { role: 'admin', onChanged: render }),
+      })
+    ) {
       return;
     }
 

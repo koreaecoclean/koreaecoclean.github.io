@@ -4921,12 +4921,14 @@ export class Store {
     await this.setSetting('supplyOrdersSeeded', true);
   }
 
-  /** Seeded staff contracts reach devices that already hold data. */
+  /** Seeded staff contracts reach devices that already hold data.
+   *  v2.19.0 — 대표가 **삭제한 계약서**(deletedStaffContracts)는 다시 넣지 않습니다. */
   async _ensureSeedStaffContracts() {
     const rows = await this.adapter.getAll('staffContracts');
     const ids = new Set(rows.map((row) => row.id));
+    const deleted = new Set(await this.listDeletedStaffContracts());
     for (const contract of buildStaffContracts()) {
-      if (ids.has(contract.id)) continue;
+      if (ids.has(contract.id) || deleted.has(contract.id)) continue;
       await this.adapter.put('staffContracts', JSON.parse(JSON.stringify(contract)));
       ids.add(contract.id);
     }
@@ -5447,6 +5449,8 @@ export class Store {
 
   async _writeSeed() {
     const { sites, reports, accounts, roomCodes, grants, quotes, contracts, staffContracts, staffChecks, supplyCatalog, supplyOrders } = buildSeedData();
+    // v2.19.0 — 대표가 지운 계약서는 시드로도 넣지 않습니다.
+    const deletedStaff = new Set(await this.listDeletedStaffContracts());
     for (const site of sites) await this.adapter.put('sites', site);
     for (const report of reports) await this.adapter.put('reports', report);
     for (const account of accounts) await this.adapter.put('accounts', account);
@@ -5454,7 +5458,10 @@ export class Store {
     for (const grant of grants) await this.adapter.put('grants', grant);
     for (const quote of quotes) await this.adapter.put('quotes', quote);
     for (const contract of contracts) await this.adapter.put('contracts', contract);
-    for (const staff of staffContracts) await this.adapter.put('staffContracts', staff);
+    for (const staff of staffContracts) {
+      if (deletedStaff.has(staff.id)) continue;
+      await this.adapter.put('staffContracts', staff);
+    }
     for (const check of staffChecks) await this.adapter.put('staffChecks', check);
     for (const item of supplyCatalog) await this.adapter.put('supplyCatalog', item);
     for (const order of supplyOrders) await this.adapter.put('supplyOrders', order);
@@ -9608,6 +9615,55 @@ export class Store {
     }
     this._notify();
     return normalizeStaffContract(await this.adapter.get('staffContracts', next.id));
+  }
+
+  /* ---------------- v2.19.0 — 계약서 삭제 (대표 전용) ---------------- */
+
+  /** 대표가 지운 계약서 id — 시드가 같은 계약서를 다시 넣지 않도록 남겨 둡니다. */
+  async listDeletedStaffContracts() {
+    const list = await this.getSetting('deletedStaffContracts', []);
+    return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
+  }
+
+  async _rememberDeletedStaffContract(id) {
+    const key = toText(id);
+    if (!key) return;
+    const list = await this.listDeletedStaffContracts();
+    if (list.includes(key)) return;
+    list.push(key);
+    await this.setSetting('deletedStaffContracts', list);
+  }
+
+  /**
+   * 직원 계약서를 지웁니다 — **최고관리자(대표)만**.
+   * 임의로 만든/테스트용 계약서를 화면에서 바로 지울 수 있게 합니다.
+   *  · 서버(ecoclean_items)에서도 지웁니다(기기 캐시 · 서버 함께).
+   *  · 업장의 연결(staffContractIds)에서도 뺍니다.
+   *  · 지운 id는 설정(deletedStaffContracts)에 남겨, 시드 재주입으로 되살아나지 않게 합니다.
+   */
+  async removeStaffContract(id, { actor = null } = {}) {
+    if (actor && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 삭제는 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const key = toText(id);
+    if (!key) throw new StoreError('no-staff-contract', '계약서를 찾을 수 없습니다.');
+    const reader = this._baseAdapter || this.adapter;
+    const row = (await reader.get('staffContracts', key)) || (await this.adapter.get('staffContracts', key));
+    if (!row) throw new StoreError('no-staff-contract', '계약서를 찾을 수 없습니다.');
+    const contract = normalizeStaffContract(row);
+    await this.adapter.remove('staffContracts', key);
+    // 업장 ↔ 계약 연결도 함께 풉니다(남은 계약만 다시 적습니다).
+    for (const siteId of contract.siteIds || []) {
+      const site = await this.getSite(siteId);
+      if (!site) continue;
+      const linked = (site.staffContractIds || []).filter((value) => String(value) !== key);
+      if (linked.length !== (site.staffContractIds || []).length) {
+        await this.adapter.put('sites', { ...site, staffContractIds: linked, updatedAt: new Date().toISOString() });
+      }
+    }
+    await this._rememberDeletedStaffContract(key);
+    this._notify();
+    return contract;
   }
 
   /** 직원에게 계약서를 보냅니다 (직원관리방에 ‘서명 대기’로 표시). */
