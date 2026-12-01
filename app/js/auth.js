@@ -222,6 +222,7 @@ async function startSession(account) {
 
 export async function logout() {
   await store.removeSetting(SESSION_KEY);
+  store.reauthRequired = false;
   await applyScope(null);
   setWorkMode('admin');
   const auth = syncAuth();
