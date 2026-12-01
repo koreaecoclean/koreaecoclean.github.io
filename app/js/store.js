@@ -2149,10 +2149,12 @@ export function scheduleEntriesForSite(site, { from, to, today = todayISO(), now
     const override = byDate.get(cursor) || null;
     const holiday = offWeekdays.has(weekday) || offDates.has(cursor);
     const isRegular = regular && !holiday && (config.days.includes('daily') || config.days.includes(weekday));
-    const include = isRegular || !!override;
+    const dayVisits = visits.filter((row) => row.date === cursor);
+    // v2.24.0 (#5425) — 정기 요일이 아니어도 그날 도착/완료 기록이 있으면 일정에 세웁니다.
+    //  (임시 방문 · 대체 방문도 「현장 도착 · 진행 중」과 그날 업장 목록에 보이도록)
+    const include = isRegular || !!override || dayVisits.length > 0;
     if (include) {
       const off = !!override && override.type === 'off';
-      const dayVisits = visits.filter((row) => row.date === cursor);
       const arrive = dayVisits.find((row) => row.kind === 'arrive') || null;
       const done = dayVisits.find((row) => row.kind === 'done') || null;
       // 도착 = 청소 시작, 완료 = 청소 종료 — 소요 시간까지 함께 계산합니다.
