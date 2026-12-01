@@ -5226,3 +5226,7 @@ body.site-editor-open { overflow: hidden; }
 .contract-file__actions .btn { font-size: 11px; padding: 6px 9px; }
 .contract-file__remove { margin-left: auto; color: #b3261e; font-size: 11.5px; font-weight: 800; }
 .contract-files__empty { margin: 4px 0 0; }
+.photo-panel--cell .section-head { flex-wrap: nowrap; }
+.photo-panel--cell .section-head > p { white-space: nowrap; }
+.photo-panel--cell .section-head h2 { min-width: 0; }
+.contract-file__body strong { word-break: keep-all; }
