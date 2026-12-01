@@ -3859,6 +3859,7 @@ button.annex-ask__box:hover { border-color: var(--brand-600); }
 .nsc-sites { display: grid; gap: 6px; margin-top: 4px; }
 .nsc-site { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
 .my-doc-row--missing { border-style: dashed; background: #fbfdf9; }
+.my-doc-row--missing .my-doc-row__who span { word-break: keep-all; overflow-wrap: break-word; }
 .my-doc-row .btn--danger { flex: none; }
 .lead-card__who .lead-card__tag {
   display: inline-block;
