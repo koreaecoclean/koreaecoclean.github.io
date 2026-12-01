@@ -1963,14 +1963,14 @@ export function createLeaderView(container) {
                   const amount =
                     Number((site.staffPay || {}).amount) || Number((handover.pay || {}).amount) || 0;
                   const hours = site.annexHours || handover.workHours || '';
-                  const process = String(ops.process || '').split('\n')[0].slice(0, 90);
+                  const rawProcess = String(ops.process || '').split('\n')[0].trim();
+                  const process = rawProcess.length > 60 ? `${rawProcess.slice(0, 60)}…` : rawProcess;
                   return `<article class="staff-annex__row" data-annex-site="${esc(site.id)}">
                     <div class="staff-annex__head">
                       <strong>${esc(site.name)}</strong>
                       <span class="badge">${esc(site.frequency || '주기 미정')}</span>
                     </div>
                     <dl class="kv kv--left staff-annex__kv">
-                      <dt>주기</dt><dd>${esc(site.frequency || '미정')}</dd>
                       <dt>시간</dt><dd>${esc(hours || '협의')}</dd>
                       <dt>도급금액</dt><dd>${amount ? `${esc(wonText(amount))}` : '미정 · 대표에게 확인'}</dd>
                       <dt>소재지</dt><dd>${esc(site.address || handover.address || '미등록')}</dd>
@@ -2766,6 +2766,8 @@ export function createLeaderView(container) {
     if (options && options.siteId) state.siteId = options.siteId;
     const session = await getSession();
     state.session = session && (session.role === 'leader' || session.role === 'admin') ? session : null;
+    // v2.23.0 — 없어진 탭(예: 옛 「일정」)으로 되돌아와도 관리 업장으로 맞춥니다.
+    if (!['sites', 'contracts', 'supply', 'assign'].includes(state.leaderTab || '')) state.leaderTab = 'sites';
 
     if (!state.session) {
       state.siteId = null;
