@@ -2656,6 +2656,22 @@ export function createLeaderView(container) {
       state.staffLicense = { busy: false, error: '' };
       await render();
       toast('사업자등록증을 등록했습니다. 대표(최고관리자)가 확인할 수 있습니다.', { duration: 6000 });
+      // 서버가 아직 사업자등록증 칸 쓰기를 막아 두면(권한 설정 전) 기기에만 남습니다 — 그 사실을 알려 줍니다.
+      const sync = store.remote;
+      if (sync && typeof sync.flush === 'function') {
+        await sync.flush().catch(() => false);
+        if (String(sync.message || '').indexOf('권한 밖') >= 0) {
+          state.staffLicense = {
+            busy: false,
+            error: '이 기기에는 저장했습니다. 대표님이 서버 설정(supabase-schema.sql v2.23.0)을 적용하면 대표 화면 · 다른 기기에도 보입니다.',
+          };
+          await render();
+          toast('사업자등록증을 기기에 저장했습니다. 서버 설정 전이라 대표 화면에는 아직 보이지 않습니다.', {
+            tone: 'error',
+            duration: 10000,
+          });
+        }
+      }
     } catch (error) {
       state.staffLicense = { busy: false, error: error.message || '사업자등록증을 올리지 못했습니다.' };
       await render();
