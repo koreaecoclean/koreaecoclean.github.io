@@ -278,11 +278,14 @@ export function driveUploadPanelTemplate({ date = '', summary = {}, settings = n
 }
 
 /** 설정 카드 — 코드·용품·설정 안. Apps Script URL 저장 · 연결 테스트 · 코드 복사 · 3단계 안내. */
-export function driveSettingsPanelTemplate({ settings = null, state = {} } = {}) {
+export function driveSettingsPanelTemplate({ settings = null, state = {}, auto = null } = {}) {
   const driveState = state || {};
   const url = (settings && settings.url) || '';
   const code = appsScriptCode();
   const testInfo = driveState.test || null;
+  const autoConfig = auto || driveState.auto || null;
+  // 저장된 적이 없으면(주소만 새로 넣는 경우) 자동 백업을 켜는 쪽을 기본으로 보여 줍니다.
+  const autoOn = autoConfig && autoConfig.source ? autoConfig.enabled !== false : true;
 
   return `
     <details class="settings drive-settings" data-drive-settings ${driveState.open ? 'open' : ''}>
@@ -304,6 +307,15 @@ export function driveSettingsPanelTemplate({ settings = null, state = {} } = {})
           ${url && !isAppsScriptUrl(url)
             ? '주소 모양이 아닙니다. 배포 후 나온 …/exec 주소를 그대로 붙여넣어 주세요.'
             : '주소는 [배포 관리]에서 언제든 다시 볼 수 있습니다.'}
+        </p>
+
+        <label class="chip chip--check drive-auto" data-drive-auto-row>
+          <input type="checkbox" data-drive-auto ${autoOn ? 'checked' : ''}>
+          직원이 보고·사진을 올릴 때 자동 백업
+        </label>
+        <p class="tiny muted">
+          자동 백업은 <strong>직원 기기에서도</strong> 돌아야 해서, 켜면 이 주소가 앱 공용 설정에도 함께 저장됩니다.
+          주소를 아는 사람은 이 드라이브 폴더에 사진을 <strong>올리기만</strong> 할 수 있고, 들어 있는 사진을 읽거나 지울 수는 없습니다.
         </p>
 
         <div class="btn-row btn-row--stack">
@@ -345,4 +357,59 @@ export function driveSettingsPanelTemplate({ settings = null, state = {} } = {})
         </details>
       </div>
     </details>`;
+}
+
+/**
+ * 자동 백업 상태 카드 (v2.22.0) — 대기 · 실패 장수, 최근 결과, 다시 올리기.
+ *
+ * @param {object} input auto(설정) · status(autoBackupStatus()) · log(autoBackupLog()) · done(이 기기에서 올린 사진 수)
+ */
+export function driveAutoStatusTemplate({ auto = null, status = {}, log = [], doneCount = 0 } = {}) {
+  const config = auto || {};
+  const enabled = !!config.enabled;
+  const rows = Array.isArray(log) ? log : [];
+  const pending = Number(status.pending || 0);
+  const failed = Number(status.failed || 0);
+  return `
+    <section class="panel drive-auto-card" data-drive-auto-card data-drive-auto-state="${enabled ? 'on' : 'off'}">
+      <div class="section-head">
+        <h2>🔄 자동 백업</h2>
+        <p>${enabled ? '켜짐 · 보고하면 뒤에서 올립니다' : '꺼짐'}</p>
+      </div>
+      <div class="drive-auto-card__row">
+        <span class="badge ${enabled ? 'badge--done' : 'badge--stop'}">${enabled ? '자동 백업 켜짐' : '자동 백업 꺼짐'}</span>
+        <span class="tiny muted" data-drive-auto-line>${esc(
+          enabled
+            ? '직원이 보고를 등록하거나 대표가 고객사에 제출하면 그 사진을 뒤에서 올립니다 · 실패해도 보고는 그대로 저장됩니다.'
+            : '아래 [설정]에서 주소를 저장하고 [자동 백업]을 켜면 직원이 보고할 때마다 자동으로 올라갑니다.',
+        )}</span>
+      </div>
+      <div class="drive-auto-card__stats">
+        <div><strong data-drive-auto-pending>${pending}</strong><span>대기</span></div>
+        <div><strong data-drive-auto-failed>${failed}</strong><span>실패</span></div>
+        <div><strong data-drive-auto-done>${Number(doneCount || 0)}</strong><span>이 기기에서 올린 사진</span></div>
+      </div>
+      <div class="btn-row btn-row--stack">
+        <button class="btn btn--quiet btn--sm" type="button" data-drive-auto-retry ${enabled ? '' : 'disabled'}>실패한 사진 다시 올리기</button>
+        <button class="btn btn--quiet btn--sm" type="button" data-drive-auto-clear ${pending ? '' : 'disabled'}>대기 목록 비우기</button>
+      </div>
+      ${
+        rows.length
+          ? `<ul class="drive-auto-log" data-drive-auto-log>${rows
+              .slice(0, 6)
+              .map(
+                (row) => `<li>
+                  <span>${esc(String(row.at || '').replace('T', ' ').slice(5, 16))}</span>
+                  <strong>${esc(resultText(row))}</strong>
+                  <span class="tiny muted">${esc(row.kind === 'approve' ? '고객사 제출' : row.kind === 'retry' ? '다시 올리기' : '보고 등록')}${row.by ? ` · ${esc(row.by)}` : ''}${row.sites ? ` · ${esc(row.sites)}` : ''}</span>
+                </li>`,
+              )
+              .join('')}</ul>`
+          : '<p class="tiny muted" data-drive-auto-log>아직 자동 백업 기록이 없습니다.</p>'
+      }
+      <p class="tiny muted">
+        같은 사진(같은 파일명 · 같은 사진 자리 · 같은 등록 시각)은 다시 올리지 않고,
+        <strong>같은 이름의 다른 사진</strong>이면 드라이브의 기존 파일을 <strong>덮어씁니다</strong>.
+      </p>
+    </section>`;
 }

@@ -55,12 +55,27 @@ import {
   uploadManualPhotos,
 } from '../drive-backup.js';
 import {
+  driveAutoStatusTemplate,
   driveSettingsPanelTemplate,
   driveUploadPanelTemplate,
   manualFilesTemplate,
   manualSummaryText,
   manualTargetText,
 } from './drive-panel.js';
+// v2.22.0 — 구글 드라이브 자동 백업 · 부관리자 권한 관리(meta 'rolePermissions')
+import {
+  autoBackupReport,
+  autoBackupLine,
+  autoBackupStatus,
+  autoBackupLog,
+  backedUpPhotoCount,
+  clearAutoBackupQueue,
+  loadAutoBackupConfig,
+  flushAutoBackupQueue,
+  AUTO_SETTING_KEY,
+  cacheAutoBackupConfig,
+} from '../drive-auto.js';
+import { PERMISSIONS, permissionGroups, normalizeRolePermissions, permissionCount } from '../role-permissions.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -96,8 +111,10 @@ import {
 
 export function createAdminView(container) {  const state = {
     session: null,
-    /** v2.16.2 — 관리 화면 묶음 탭: summary · sites · money · staff · customers · tools */
+    /** v2.16.2 — 관리 화면 묶음 탭: summary · sites · money · staff · customers · drive · perm · tools */
     adminGroup: 'summary',
+    /** v2.22.0 — 1회용 청소코드를 업장별로 펼쳐 둔 상태 */
+    codeOpen: {},
     isCeo: false,
     loginError: '',
     // v2.18.3 — 로그인에 실패해도 방금 넣은 전화번호·고유코드는 남겨 둡니다(비밀번호만 다시).
@@ -1009,6 +1026,27 @@ export function createAdminView(container) {  const state = {
       </details>`;
   }
 
+  /**
+   * v2.22.0 — 1회용 청소코드 목록을 **업장별로 접어 둘다**(details).
+   * 펼친 상태는 화면을 다시 그려도 그대로입니다(state.codeOpen).
+   */
+  function codeFoldTemplate(site, codes, link, leaders = []) {
+    const unused = codes.filter((code) => !code.usedAt).length;
+    const used = codes.length - unused;
+    const open = !!(state.codeOpen && state.codeOpen[site.id]);
+    return `
+      <details class="code-fold" data-code-fold="${esc(site.id)}"${open ? ' open' : ''}>
+        <summary>
+          <span class="code-fold__name"><strong>${esc(site.name)}</strong> <span class="tiny muted">${esc(site.code)}</span></span>
+          <span class="code-fold__stat">
+            <span class="badge ${unused ? 'badge--wait' : 'badge--done'}">미사용 ${unused}</span>
+            <span class="badge">사용 ${used}</span>
+          </span>
+        </summary>
+        ${siteCodeCardTemplate(site, codes, link, leaders)}
+      </details>`;
+  }
+
   function siteCodeCardTemplate(site, codes, link, leaders = []) {
     const unused = codes.filter((code) => !code.usedAt);
     const used = codes.filter((code) => code.usedAt);
@@ -1312,7 +1350,7 @@ export function createAdminView(container) {  const state = {
 
   async function openDriveSettings({ focus = true } = {}) {
     state.drive.open = true;
-    state.adminGroup = 'tools';
+    state.adminGroup = 'drive';
     await render();
     const box = container.querySelector('[data-drive-settings]');
     if (box) {
@@ -1343,12 +1381,23 @@ export function createAdminView(container) {  const state = {
     if (button) setBusy(button, true, '저장 중…');
     try {
       const overwriteInput = container.querySelector('[data-drive-overwrite]');
-      const settings = await store.saveDriveBackupSettings(
-        { url, overwrite: !!(overwriteInput && overwriteInput.checked) },
-        { actor: state.session },
-      );
+      const autoInput = container.querySelector('[data-drive-auto]');
+      const overwrite = overwriteInput
+        ? !!overwriteInput.checked
+        : state.drive.settings
+          ? state.drive.settings.overwrite !== false
+          : true;
+      const settings = await store.saveDriveBackupSettings({ url, overwrite }, { actor: state.session });
       state.drive.settings = settings;
       state.drive.test = null;
+      // v2.22.0 — 자동 백업 설정(모든 역할이 읽는 meta)도 같은 주소로 맞춥니다.
+      if (autoInput || (state.drive.auto && state.drive.auto.enabled)) {
+        await syncAutoBackupConfig({
+          enabled: autoInput ? !!autoInput.checked : !!(state.drive.auto && state.drive.auto.enabled),
+          url,
+          overwrite: !!settings.overwrite,
+        });
+      }
       await render();
       toast(url ? 'Apps Script URL 을 저장했습니다. [연결 테스트]로 확인해 보세요.' : '주소를 지웠습니다.', { duration: 7000 });
     } catch (error) {
@@ -1358,12 +1407,61 @@ export function createAdminView(container) {  const state = {
     }
   }
 
+  /**
+   * v2.22.0 — 자동 백업 설정을 meta 'driveAutoBackup' 에 저장합니다.
+   *  직원 기기에서도 자동 백업이 돌아야 해서, 주소를 앱 공용 설정(모든 역할 읽기)에 둡니다.
+   *  이 주소로 할 수 있는 일은 사진 올리기뿐입니다(드라이브 읽기·삭제 불가).
+   */
+  async function syncAutoBackupConfig({ enabled = false, url = '', overwrite = true } = {}) {
+    const value = {
+      enabled: !!enabled && isAppsScriptUrl(url),
+      url: url || '',
+      overwrite: overwrite !== false,
+      updatedAt: new Date().toISOString(),
+      updatedBy: (state.session && state.session.name) || '대표',
+    };
+    try {
+      await store.setSetting(AUTO_SETTING_KEY, value);
+    } catch (error) {
+      /* 서버에 못 올려도 이 기기에는 남깁니다 */
+    }
+    cacheAutoBackupConfig(value);
+    state.drive.auto = await loadAutoBackupConfig().catch(() => value);
+    return value;
+  }
+
+  /** 자동 백업 켜기/끄기 — 체크하는 즉시 저장합니다. */
+  async function saveAutoBackupToggle(on) {
+    if (!canUseDriveBackup()) {
+      toast('자동 백업 설정은 최고관리자(대표)만 바꿀 수 있습니다.', { tone: 'error' });
+      await render();
+      return;
+    }
+    const typed = driveUrlInputValue();
+    const url = typed || ((state.drive.settings && state.drive.settings.url) || '');
+    if (on && !isAppsScriptUrl(url)) {
+      toast('Apps Script 웹 앱 URL 을 먼저 붙여넣고 [저장] 을 눌러 주세요.', { tone: 'error', duration: 7000 });
+      await render();
+      setAdminGroup('drive');
+      return;
+    }
+    const overwrite = state.drive.settings ? state.drive.settings.overwrite !== false : true;
+    await syncAutoBackupConfig({ enabled: on, url, overwrite });
+    await render();
+    setAdminGroup('drive');
+    toast(
+      on
+        ? '자동 백업을 켰습니다. 직원이 보고를 올리면 사진이 드라이브로 함께 올라갑니다.'
+        : '자동 백업을 껐습니다. 보고 사진은 드라이브로 자동 업로드되지 않습니다.',
+      { duration: 7000 },
+    );
+  }
+
   async function testDriveConnection(button) {
     if (!canUseDriveBackup()) {
       toast('구글 드라이브 연결 테스트는 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
       return;
-    }
-    const url = driveUrlInputValue();
+    }    const url = driveUrlInputValue();
     if (!url) {
       state.drive.test = { ok: false, message: 'Apps Script 웹 앱 URL 을 먼저 붙여넣고 [저장] 을 눌러 주세요.' };
       await render();
@@ -1400,7 +1498,7 @@ export function createAdminView(container) {  const state = {
       return;
     }
     state.drive.open = true;
-    state.adminGroup = 'tools';
+    state.adminGroup = 'drive';
     await render();
     const box = container.querySelector('[data-drive-code]');
     const details = box ? box.closest('details') : null;
@@ -1810,19 +1908,24 @@ export function createAdminView(container) {  const state = {
       </article>`;
   }
 
-  function reportApprovalPanelTemplate({ pending, returned = [], recent, viewer = null }) {
+  function reportApprovalPanelTemplate({ pending, returned = [], recent, viewer = null, canSubmit = true }) {
     const isManagerView = !!(viewer && viewer.role === 'leader');
     return `
       <section class="panel approval-panel" data-approval-panel>
         <div class="section-head">
           <h2>보고 확인 · 고객사 제출</h2>
-          <p>${pending.length ? `${pending.length}건 확인 대기` : '확인 대기 없음'}${returned.length ? ` · 수정 요청 ${returned.length}건` : ''}</p>
+          <p>${pending.length ? `${pending.length}건 확인 요청` : '확인 요청 없음'}${returned.length ? ` · 수정 요청 ${returned.length}건` : ''}</p>
         </div>
         <p class="tiny muted" style="margin:-4px 0 12px">
-          팀장이 등록한 보고는 <strong>관리자 확인 전까지 고객에게 보이지 않습니다.</strong>
-          ${isManagerView ? '부관리자(본부장)도 대표와 같이 ' : ''}사진 · 전달 메모 · 특이사항을 확인하고 <strong>확인 · 고객사 제출</strong>을 누르면 그때 고객 방에 표시됩니다.
+          팀장이 <strong>[등록하기]</strong> 를 누른 보고는 <strong>최고관리자와 부관리자 모두의 확인 요청</strong>으로 올라갑니다.
+          ${isManagerView ? '부관리자(본부장)도 대표와 같이 ' : ''}사진 · 전달 메모 · 특이사항을 확인하고 <strong>확인 · 고객사 제출</strong>을 누르면 <strong>둘 중 한 명만 확인해도</strong> 바로 고객 방에 표시됩니다.
           고칠 것이 있으면 <strong>수정 요청</strong>으로 사유를 남기면 팀장이 보완해 다시 제출합니다.
         </p>
+        ${
+          canSubmit
+            ? ''
+            : '<p class="tiny muted" data-permission-off="submitReports">부관리자 「보고서 고객사 제출」 권한이 꺼져 있습니다 — 대표에게 켜 달라고 요청하세요.</p>'
+        }
         ${pending.length ? pending.map(approvalCardTemplate).join('') : '<p class="tiny muted">확인을 기다리는 보고가 없습니다.</p>'}
         ${
           returned.length
@@ -2824,6 +2927,11 @@ export function createAdminView(container) {  const state = {
     try {
       const next = await store.approveReport(reportId, { by: state.session ? state.session.name : '', actor: state.session });
       toast(`${next.siteName || ''} 보고를 고객사에 제출했습니다.`);
+      // v2.22.0 — 고객사 제출 뒤 그 보고 사진을 구글 드라이브에 뒤에서 백업합니다.
+      store
+        .getSite(next.siteId, { raw: true })
+        .then((site) => (site ? autoBackupReport({ report: next, site, actor: state.session, kind: 'approve' }) : null))
+        .catch(() => null);
       await render();
     } catch (error) {
       toast(error && error.message ? error.message : '보고를 제출하지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
@@ -4358,6 +4466,9 @@ export function createAdminView(container) {  const state = {
     { key: 'money', label: '매출 · 청구 · 정산', hint: '계약금 · 청구 · 도급', badge: 'unpaid' },
     { key: 'staff', label: '직원 · 계약 · 평가', hint: '계약서 · 100점 평가 · 팀장 코드' },
     { key: 'customers', label: '고객 · 컴플레인 · 특이사항', hint: '견적 · 계약 · 불편 사항', badge: 'customers' },
+    // v2.22.0 — 관리자 폴더 안의 두 메뉴: 드라이브 자동 백업 / 권한 관리
+    { key: 'drive', label: '구글 드라이브 백업', hint: '자동 백업 · 연결 테스트 · 덮어쓰기' },
+    { key: 'perm', label: '권한 관리', hint: '최고관리자 · 부관리자' },
     { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
   ];
 
@@ -4437,6 +4548,88 @@ export function createAdminView(container) {  const state = {
         <div class="staff-list">
           ${rows || `<p class="tiny muted">${isSite ? '등록된 업장이 없습니다.' : '등록된 팀장 · 직원이 없습니다.'}</p>`}
         </div>
+      </section>`;
+  }
+
+  /**
+   * v2.22.0 — 권한 관리 (최고관리자 · 부관리자)
+   *  최고관리자(대표)는 모두 켜짐으로 잠겨 있고, 부관리자(본부장)는 항목별로 켜고 끕니다.
+   *  저장은 체크하는 즉시 store.saveRolePermission 이 meta 'rolePermissions' 에 합니다.
+   */
+  function permissionPanelTemplate({ session, accounts = [], permissions = null }) {
+    const normalized = normalizeRolePermissions(permissions);
+    const managers = accounts.filter(
+      (account) => account.role === 'leader' && (account.canManageStaff || /본부장/.test(String(account.title || ''))),
+    );
+    const managerNames = managers.length
+      ? managers.map((account) => `${account.name} ${account.title || '본부장'}`).join(' · ')
+      : '부관리자 계정 없음';
+    const onCount = permissionCount(normalized);
+    const updated = normalized.updatedAt
+      ? `마지막 변경 ${String(normalized.updatedAt).replace('T', ' ').slice(0, 16)} · ${normalized.updatedBy || '대표'}`
+      : '아직 바꾼 기록이 없습니다(기본값).';
+
+    return `
+      <section class="panel perm-panel" data-perm-panel>
+        <div class="section-head">
+          <h2>권한 관리 (최고관리자 · 부관리자)</h2>
+          <p>부관리자 세부 권한을 항목별로 켜고 끕니다</p>
+        </div>
+
+        <div class="perm-owners">
+          <div class="perm-owner is-ceo" data-perm-owner="admin">
+            <span class="perm-owner__badge">최고관리자</span>
+            <div>
+              <strong>${esc(session ? session.name : '대표')} 대표</strong>
+              <span class="tiny muted">${PERMISSIONS.length}개 항목 모두 사용 · 잠금(끌 수 없음)</span>
+            </div>
+            <span class="badge badge--done">전체 권한</span>
+          </div>
+          <div class="perm-owner is-manager" data-perm-owner="manager">
+            <span class="perm-owner__badge">부관리자</span>
+            <div>
+              <strong>${esc(managerNames)}</strong>
+              <span class="tiny muted">${onCount}/${PERMISSIONS.length} 항목 사용 중</span>
+            </div>
+            <span class="badge ${onCount ? 'badge--wait' : 'badge--stop'}">${onCount}개 켜짐</span>
+          </div>
+        </div>
+
+        ${permissionGroups()
+          .map((group) => {
+            const used = group.rows.filter((row) => normalized.manager[row.key]).length;
+            return `
+          <details class="perm-group" data-perm-group="${esc(group.group)}" open>
+            <summary><span>${esc(group.group)}</span><span class="tiny muted">${used}/${group.rows.length} 켜짐</span></summary>
+            <ul class="perm-list">
+              ${group.rows
+                .map(
+                  (row) => `
+                <li class="perm-row${row.sensitive ? ' is-sensitive' : ''}" data-perm-row="${esc(row.key)}">
+                  <label class="perm-row__label">
+                    <input type="checkbox" data-perm-toggle="${esc(row.key)}" ${normalized.manager[row.key] ? 'checked' : ''}>
+                    <span>${esc(row.label)}${row.sensitive ? ' <em class="perm-tag">민감</em>' : ''}</span>
+                  </label>
+                  <p class="tiny muted">${esc(row.hint)}</p>
+                </li>`,
+                )
+                .join('')}
+            </ul>
+          </details>`;
+          })
+          .join('')}
+
+        <p class="hint">체크하면 바로 저장됩니다 · <strong>최고관리자(대표)만</strong> 바꿀 수 있습니다 · 민감 항목은 켜기 전에 한 번 더 확인합니다.</p>
+        <p class="tiny muted" data-perm-updated>${esc(updated)}</p>
+      </section>`;
+  }
+
+  /** v2.22.0 — 권한이 꺼져 있어 그 판을 보여 주지 않을 때의 짧은 안내. */
+  function permissionOffTemplate(label) {
+    return `
+      <section class="panel permission-off" data-permission-off-card>
+        <div class="section-head"><h2>${esc(label)}</h2><p>권한 꺼짐</p></div>
+        <p class="tiny muted">부관리자 「${esc(label)}」 권한이 꺼져 있습니다. 필요하면 대표가 관리자 → 권한 관리에서 켭니다.</p>
       </section>`;
   }
 
@@ -4609,6 +4802,9 @@ export function createAdminView(container) {  const state = {
     const surveyFormValues = surveyValues();
     const surveyPreview = estimateQuote(estimateInputOf(surveyFormValues), quoteSettings);
 
+    // v2.22.0 — 부관리자 권한 목록(권한 관리 판)
+    const permissions = await store.loadRolePermissions().catch(() => null);
+
     const unusedTotal = codes.filter((code) => !code.usedAt).length;
     const usedTotal = codes.filter((code) => code.usedAt).length;
 
@@ -4622,6 +4818,8 @@ export function createAdminView(container) {  const state = {
       } catch (error) {
         state.drive.settings = state.drive.settings || null;
       }
+      // v2.22.0 — 자동 백업 설정(모든 역할이 읽는 meta)과 권한 목록
+      state.drive.auto = await loadAutoBackupConfig().catch(() => null);
       try {
         driveSummary = summarizePhotos(await store.collectDrivePhotos({ date: driveDate }, { actor: session }));
       } catch (error) {
@@ -4686,8 +4884,6 @@ export function createAdminView(container) {  const state = {
       </div>
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
-      ${driveUploadPanelTemplate({ date: driveDate, summary: driveSummary, settings: state.drive.settings, state: state.drive })}
-
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
@@ -4785,15 +4981,29 @@ export function createAdminView(container) {  const state = {
 
       </div>
 
+      <!-- v2.22.0 — 관리자 폴더 · 구글 드라이브 백업 -->
+      <div class="admin-group" id="admin-group-drive" data-admin-group="drive" ${state.adminGroup !== 'drive' ? 'hidden' : ''}>
+      ${driveAutoStatusTemplate({ auto: state.drive.auto, status: autoBackupStatus(), log: autoBackupLog(), doneCount: backedUpPhotoCount() })}
+
+      ${driveUploadPanelTemplate({ date: driveDate, summary: driveSummary, settings: state.drive.settings, state: state.drive })}
+
+      ${driveSettingsPanelTemplate({ settings: state.drive.settings, state: state.drive, auto: state.drive.auto })}
+      </div>
+
+      <!-- v2.22.0 — 관리자 폴더 · 권한 관리 (최고관리자 · 부관리자) -->
+      <div class="admin-group" id="admin-group-perm" data-admin-group="perm" ${state.adminGroup !== 'perm' ? 'hidden' : ''}>
+      ${permissionPanelTemplate({ session, accounts, permissions })}
+      </div>
+
       <div class="admin-group" id="admin-group-tools" data-admin-group="tools" ${state.adminGroup !== 'tools' ? 'hidden' : ''}>
       <section>
         <div class="section-head">
           <h2>1회용 청소코드</h2>
-          <p>현장별 발급 · 사용 확인</p>
+          <p>업장별로 접어서 봅니다</p>
         </div>
-        <div class="stack-10">
+        <div class="code-folds" data-code-folds>
           ${sites
-            .map((site) => siteCodeCardTemplate(site, codes.filter((code) => code.siteId === site.id), links[site.id] || null, leaders))
+            .map((site) => codeFoldTemplate(site, codes.filter((code) => code.siteId === site.id), links[site.id] || null, leaders))
             .join('')}
         </div>
       </section>
@@ -4801,8 +5011,6 @@ export function createAdminView(container) {  const state = {
       ${supplyAdminPanel({ catalog: supplyCatalog, orders: supplyOrders, accounts, state })}
 
       ${quoteSettingsPanelTemplate({ settings: quoteSettings, checklist: quoteChecklist, state })}
-
-      ${driveSettingsPanelTemplate({ settings: state.drive.settings, state: state.drive })}
 
       <details class="settings">
         <summary>데모 설정</summary>
@@ -4918,12 +5126,33 @@ export function createAdminView(container) {  const state = {
       const managerRecent = await store.listReports({ status: 'submitted', limit: 3 }, { actor: session });
       if (token !== renderToken) return;
       container.innerHTML =
-        reportApprovalPanelTemplate({
-          pending: managerPending,
-          returned: managerReturned,
-          recent: managerRecent,
-          viewer: session,
-        }) +
+        `
+        <div class="leader-bar">
+          <div class="leader-bar__who">
+            <span class="avatar" aria-hidden="true">${esc(session.name.slice(0, 1))}</span>
+            <div>
+              <strong>${esc(session.name)} ${esc(session.title || '본부장')} · 부관리자</strong>
+              <span>${esc(session.phone || '')} · ${getWorkMode() === 'staff' ? '직원 모드' : '관리자 모드'}</span>
+            </div>
+          </div>
+          <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
+        </div>
+        ${modeSwitchTemplate(getWorkMode())}
+        ${
+          getWorkMode() === 'staff'
+            ? '<p class="hint" data-manager-staff-mode>직원 모드입니다 — 담당팀 화면에서 본인 관리업장의 보고서를 쓰고, 관리자 화면은 보지 않습니다.</p>'
+            : ''
+        }
+        ` +
+        (store.permFor('manager', 'reviewReports')
+          ? reportApprovalPanelTemplate({
+              pending: managerPending,
+              returned: managerReturned,
+              recent: managerRecent,
+              viewer: session,
+              canSubmit: store.permFor('manager', 'submitReports'),
+            })
+          : '') +
         managerDashboardTemplate({
           session,
           sites: allowed,
@@ -4931,15 +5160,19 @@ export function createAdminView(container) {  const state = {
           myContracts,
           complaints,
         }) +
-        evaluationPanelTemplate({
-          staffContracts,
-          sites: allowed,
-          month: evalMonth,
-          monthEvaluations,
-          allEvaluations,
-          metrics: evalMetrics,
-        }) +
-        supplyNeedsBoardTemplate(allowed, { viewer: { role: 'leader', name: session.name } });
+        (store.permFor('manager', 'evaluateStaff')
+          ? evaluationPanelTemplate({
+              staffContracts,
+              sites: allowed,
+              month: evalMonth,
+              monthEvaluations,
+              allEvaluations,
+              metrics: evalMetrics,
+            })
+          : permissionOffTemplate('직원 100점 평가')) +
+        (store.permFor('manager', 'manageSupply')
+          ? supplyNeedsBoardTemplate(allowed, { viewer: { role: 'leader', name: session.name } })
+          : '');
       return;
     }
 
@@ -5360,6 +5593,47 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onChange(event) {
+    // v2.22.0 — 권한 관리: 부관리자 항목 켜기/끄기(민감 항목은 한 번 더 확인)
+    if (event.target.matches('[data-perm-toggle]')) {
+      const input = event.target;
+      const key = input.dataset.permToggle;
+      const row = PERMISSIONS.find((item) => item.key === key) || null;
+      const on = !!input.checked;
+      if (!state.isCeo) {
+        toast('권한은 최고관리자(대표)만 바꿀 수 있습니다.', { tone: 'error' });
+        input.checked = !on;
+        return;
+      }
+      if (row && row.sensitive && on) {
+        const ok = await confirmDialog({
+          title: `${row.label} 권한을 열까요?`,
+          message: `${row.hint}\n민감한 항목입니다. 부관리자(본부장)가 이 정보를 보게 됩니다.`,
+          confirmLabel: '권한 열기',
+        });
+        if (!ok) {
+          input.checked = false;
+          return;
+        }
+      }
+      try {
+        const next = await store.saveRolePermission(key, on, { actor: state.session });
+        toast(
+          `${row ? row.label : key} 권한을 ${on ? '켰습니다' : '껐습니다'} · 부관리자 ${permissionCount(next)}/${PERMISSIONS.length} 항목`,
+          { duration: 5000 },
+        );
+        await render();
+        setAdminGroup('perm');
+      } catch (error) {
+        input.checked = !on;
+        toast(error && error.message ? error.message : '권한을 저장하지 못했습니다.', { tone: 'error' });
+      }
+      return;
+    }
+    // v2.22.0 — 구글 드라이브 자동 백업 켜기/끄기 — 바로 저장합니다.
+    if (event.target.matches('[data-drive-auto]')) {
+      await saveAutoBackupToggle(!!event.target.checked);
+      return;
+    }
     // v2.16.5 — 오늘자 사진 드라이브 업로드: 날짜를 바꾸면 그 날짜 사진으로 다시 셉니다.
     if (event.target.matches('[data-drive-date]')) {
       state.drive.date = normalizeDate(event.target.value || todayKST());
@@ -6211,7 +6485,7 @@ export function createAdminView(container) {  const state = {
         });
         return;
       }
-      setAdminGroup('sites');
+      setAdminGroup('drive');
       const quickPanel = container.querySelector('[data-drive-panel]');
       if (quickPanel) quickPanel.scrollIntoView({ block: 'start', behavior: 'smooth' });
       await startDriveUpload(driveQuick);
@@ -6221,6 +6495,47 @@ export function createAdminView(container) {  const state = {
     const driveUploadButton = event.target.closest('[data-drive-upload]');
     if (driveUploadButton) {
       await startDriveUpload(driveUploadButton);
+      return;
+    }
+
+    // v2.22.0 — 자동 백업: 실패한 사진 다시 올리기 · 대기 목록 비우기
+    const autoRetry = event.target.closest('[data-drive-auto-retry]');
+    if (autoRetry) {
+      if (!canUseDriveBackup()) {
+        toast('자동 백업은 최고관리자(대표)만 돌릴 수 있습니다.', { tone: 'error' });
+        return;
+      }
+      setBusy(autoRetry, true, '다시 올리는 중…');
+      try {
+        const result = await flushAutoBackupQueue({ force: true });
+        toast(
+          result
+            ? `다시 올리기 결과 · ${resultText(result)}`
+            : '다시 올릴 사진이 없습니다. 새 보고가 올라오면 그때 자동으로 백업됩니다.',
+          { duration: 7000 },
+        );
+      } catch (error) {
+        toast(error && error.message ? error.message : '다시 올리지 못했습니다.', { tone: 'error' });
+      } finally {
+        setBusy(autoRetry, false);
+      }
+      await render();
+      setAdminGroup('drive');
+      return;
+    }
+
+    const autoClear = event.target.closest('[data-drive-auto-clear]');
+    if (autoClear) {
+      const ok = await confirmDialog({
+        title: '대기 목록을 비울까요?',
+        message: '자동 백업이 실패해 쌓인 사진 목록을 지웁니다. 이미 드라이브에 있는 사진은 그대로 남습니다.',
+        confirmLabel: '비우기',
+      });
+      if (!ok) return;
+      clearAutoBackupQueue();
+      await render();
+      setAdminGroup('drive');
+      toast('자동 백업 대기 목록을 비웠습니다.');
       return;
     }
 
@@ -6896,6 +7211,11 @@ export function createAdminView(container) {  const state = {
       (event) => {
         if (event.target.matches && event.target.matches('[data-supply-catalog]')) {
           state.supply.catalogOpen = !!event.target.open;
+        }
+        // v2.22.0 — 1회용 청소코드를 업장별로 펼친 상태를 기억합니다.
+        if (event.target.matches && event.target.matches('[data-code-fold]')) {
+          state.codeOpen = state.codeOpen || {};
+          state.codeOpen[event.target.dataset.codeFold] = !!event.target.open;
         }
       },
       true,

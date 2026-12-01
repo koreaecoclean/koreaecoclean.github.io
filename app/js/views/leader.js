@@ -29,7 +29,7 @@ import {
 import { store, StoreError, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, SCHEDULE_DAYS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, scheduleDayText, scheduleTimeText, durationText, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel } from '../store.js';
 import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../seed.js';
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
-import { preparePhoto, prepareSamplePhoto, makePlaceholderPhoto, dataUrlBytes } from '../photos.js';
+import { preparePhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
 import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
@@ -38,34 +38,13 @@ import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupply
 import { supplyNeedsPanelTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
 import { handlePresetClick } from './presets.js';
 import { staffContractsPanel, handleStaffContractClick, handleStaffContractChange } from './staff-contracts.js';
+// v2.22.0 — 보고 저장 뒤 구글 드라이브 자동 백업 · 7일 회전 요일 휠
+import { autoBackupReport, loadAutoBackupConfig } from '../drive-auto.js';
+import { addDaysTo, weekWheelDays, weekDayRows, monthDayText, weekdayLabelOfDate, weekdayKeyOfDate, moveRow } from '../week-wheel.js';
+import { resultText as driveResultText } from '../drive-backup.js';
 import { groupScheduleByDistrict, REGION_UNKNOWN } from '../region.js';
 
-const SAMPLE_POOL = {
-  security: [['photo-lock', '출입문 잠금장치 · 손잡이 확인']],
-  cleaning: {
-    office: [
-      ['photo-2-meeting', '회의실 · 테이블과 바닥'],
-      ['photo-1-office', '사무실 · 책상과 바닥'],
-      ['photo-6-lounge', '라운지 · 좌석과 바닥'],
-    ],
-    clinic: [
-      ['photo-3-clinic', '진료실 · 시술 베드'],
-      ['photo-4-clinic-lounge', '대기 라운지'],
-      ['photo-7-lounge', '공용 라운지 · 홀 바닥'],
-    ],
-    fitness: [
-      ['photo-5-gym', '운동기구 존 · 바닥'],
-      ['photo-7-lounge', '공용 라운지 · 홀 바닥'],
-      ['photo-6-lounge', '라운지 · 좌석과 바닥'],
-    ],
-    retail: [
-      ['photo-6-lounge', '홀 · 좌석과 바닥'],
-      ['photo-7-lounge', '홀 바닥과 가구'],
-      ['photo-1-office', '카운터 주변'],
-    ],
-  },
-  issue: [['photo-issue', '현장에서 발견한 특이사항']],
-};
+
 
 const MEMO_CHIPS = ['소모품 보충 필요', '추가 견적 안내 필요', '다음 방문 시 재확인', '시설 문제 발견'];
 
@@ -440,6 +419,10 @@ export function createLeaderView(container) {
     supplyRequestOpen: true,
     // 5단계 — 일정 · GPS 현장 도착/완료
     schedule: { entries: [], days: [], summary: {}, today: '' },
+    // v2.22.0 — 관리 업장 주간 회전 휠 (가운데 날짜 · 고른 날짜 · 요일별 순서)
+    week: { center: '', selected: '', entries: [], schedule: null, order: {}, busy: '' },
+    // v2.22.0 (#5306) — 업장 카드 [더보기] 펼친 상태
+    siteMore: {},
     scheduleMonth: '',
     scheduleMonthSchedule: { entries: [] },
     scheduleBusy: '',
@@ -463,7 +446,6 @@ export function createLeaderView(container) {
     // 10단계 — 대표가 전달한 고객 컴플레인 조치 요청(요청 내용만)
     siteComplaints: [],
   };
-  const sampleCursor = { security: 0, cleaning: 0, issue: 0 };
   let mounted = false;
   /** #invite=S-… 로 자동으로 연 계약서 코드(같은 링크로 두 번 열지 않게). */
   let inviteOpened = '';
@@ -637,7 +619,7 @@ export function createLeaderView(container) {
     // 2026-11-27 지시 — 직원 평가(근무태도 A~F)는 대표만 봅니다.
     //  직원 화면에는 평가 탭이 없고, 다른 직원의 관리업장도 열리지 않습니다.
     const tabs = [
-      { key: 'sites', label: '관리팀' },
+      { key: 'sites', label: '관리 업장' },
       { key: 'contracts', label: '계약서' },
     ];
     // 4단계 — 내게 온 팀장 배정 요청 (대표 요청 → 수락/거절 → 도급계약서 서명)
@@ -700,6 +682,12 @@ export function createLeaderView(container) {
   }
 
   function gpsBadgeTemplate(entry) {
+    // v2.22.0 (#5325) — GPS 판정(거리 · 반경 · 예외 사유)은 대표 · 부관리자만 봅니다.
+    //  일반 팀장·직원에게는 시각만 보여 줍니다.
+    if (entry && entry.gpsDetail === false) {
+      const at = entry.actualStart ? fmtTime(entry.actualStart) : '';
+      return `<span class="badge" data-gps-status="time-only">${at ? `시작 ${esc(at)}` : '시작 기록'}</span>`;
+    }
     const gps = (entry && entry.gps) || { key: '', label: '' };
     const parts = [gps.arriveLabel, gps.doneLabel].filter(Boolean);
     if (!parts.length) return '<span class="badge" data-gps-status="none">도착 전</span>';
@@ -1476,6 +1464,250 @@ export function createLeaderView(container) {
       </section>`;
   }
 
+  /**
+   * v2.22.0 (#5306) — 업장 카드 + 현장정보 통합 · 슬림 카드
+   *  접힌 상태: 업체명 · 배출장소 · [시작] 만. 펼치면 주소 · 계약 · 출입 · 주차 · 청소공정 · 주의사항 등.
+   */
+  function siteHeaderCardTemplate(site, session, workEntry, draft) {
+    const handover = site.handover || {};
+    const ops = site.ops || {};
+    const rows = fieldInfoRowsOf(site);
+    const isCeo = !!(session && session.role === 'admin');
+    const open = !!(state.siteMore && state.siteMore[site.id]);
+    const meta = categoryMetaOf(site);
+    const started = !!(workEntry && workEntry.actualStart);
+    const startClock = started ? fmtTime(workEntry.actualStart) : '';
+    const endClock = workEntry && workEntry.actualEnd ? fmtTime(workEntry.actualEnd) : '';
+    const duration = (workEntry && workEntry.workDurationText) || '';
+    const trash = String(ops.trashLocation || '').trim() || String(((handover.trashLocation || '') + ' ' + (handover.trashTime || '')).trim());
+    return `
+      <section class="panel site-head-card${open ? ' is-open' : ''}" data-site-head="${esc(site.id)}"
+               data-field-info-card="${esc(site.id)}" data-field-info-version="${esc(String(handover.version || 0))}"
+               data-site-more-state="${open ? 'open' : 'closed'}">
+        <div class="site-head-card__top">
+          <div class="site-head-card__who">
+            <h2>${esc(site.name)}</h2>
+            <p class="tiny muted">${esc(meta.label || '')} · ${esc(site.code)} · ${esc(site.frequency)}${site.manager ? ` · 담당 ${esc(site.manager)}` : ''}</p>
+          </div>
+          <div class="site-head-card__actions">
+            <button class="sort-btn" type="button" data-action="change-site">현장 변경</button>
+            <button class="btn btn--quiet btn--sm" type="button" data-field-info-edit="${esc(site.id)}"
+              ${isCeo ? '' : 'disabled title="수정은 최고관리자(대표)만 할 수 있습니다"'}>수정</button>
+          </div>
+        </div>
+        <div class="site-head-card__row">
+          <span class="site-head-card__trash" data-site-trash><em>배출</em> ${trash ? esc(trash) : '<span class="ops-empty">미등록</span>'}</span>
+          <button class="btn btn--primary btn--sm site-head-card__start" type="button"
+                  data-visit-arrive="${esc(site.id)}" ${started ? `disabled title="시작 ${esc(startClock)} 기록됨"` : ''}>
+            ${started ? `${esc(startClock)} 시작` : '시작'}
+          </button>
+        </div>
+        <p class="site-head-card__clock${started || endClock ? ' is-set' : ''}" data-site-clock>
+          ${started || endClock
+            ? `<span>시작 <strong>${esc(startClock || '—')}</strong></span><span>종료 <strong>${esc(endClock || '—')}</strong></span>${duration ? `<span>소요 <strong>${esc(duration)}</strong></span>` : ''}`
+            : '<span class="tiny muted">[시작] 을 누르면 위치를 확인하고 시작 시간을 등록합니다.</span>'}
+        </p>
+        <button class="link-btn site-head-card__toggle" type="button" data-site-more="${esc(site.id)}" aria-expanded="${open}">
+          ${open ? '접기' : '더보기'}
+        </button>
+        ${
+          open
+            ? `<div class="site-head-card__more" data-site-more-body="${esc(site.id)}">
+                 ${site.assignee && site.assignee.name ? `<p class="tiny muted">담당 확정 ${esc(site.assignee.name)} · ${esc(String(site.assignee.since || '').slice(0, 10))}</p>` : ''}
+                 <div class="field-info__list">${rows.map(fieldInfoRowTemplate).join('') || '<p class="tiny muted">등록된 현장 운영 정보가 없습니다.</p>'}</div>
+                 ${handoverPhotosHtml(handover.photos)}
+                 ${
+                   handover.pay && Number(handover.pay.amount)
+                     ? `<div class="field-info__pay">
+                          <span>도급금액 <strong data-handover-pay>${esc(wonText(handover.pay.amount))}</strong></span>
+                          <span>지급일 <strong>${esc(handover.pay.payDay || '15')}일</strong></span>
+                        </div>`
+                     : ''
+                 }
+                 <div class="secret-row" data-site-secret="${esc(site.id)}">
+                   <span>출입 비밀번호</span>
+                   ${
+                     site.secretSet
+                       ? `<strong data-secret-value>••••••</strong>
+                          <button class="link-btn" type="button" data-reveal-secret="${esc(site.id)}">보기</button>
+                          <span class="tiny muted" data-secret-note>열람 기록 ${esc(String(site.secretLogCount || 0))}건 · 누르면 기록이 남습니다</span>`
+                       : '<span class="ops-empty">미등록 · 대표에게 확인</span>'
+                   }
+                 </div>
+                 ${
+                   draft
+                     ? `<div class="field-row site-head-card__when">
+                          <div class="field">
+                            <label for="r-date">방문 날짜</label>
+                            <input class="input" id="r-date" type="date" value="${esc(draft.date)}" max="${esc(toISODate())}">
+                          </div>
+                          <div class="field">
+                            <label for="r-time">완료 시간</label>
+                            <input class="input" id="r-time" type="time" value="${esc(draft.time)}">
+                          </div>
+                          <div class="field">
+                            <label for="r-duration">소요 시간(분)</label>
+                            <input class="input" id="r-duration" type="number" inputmode="numeric" min="10" max="480" step="5" value="${esc(draft.duration)}">
+                          </div>
+                        </div>`
+                     : ''
+                 }
+                 <p class="hint">바뀐 내용은 대표에게 알려 주세요 · 출입 비밀번호 열람은 기록이 남습니다.</p>
+               </div>`
+            : ''
+        }
+      </section>`;
+  }
+
+  /**
+   * v2.22.0 — 관리 업장 주간(7일) 회전 휠
+   *  · 오늘이 가운데: 오늘이 토요일이면 `수 목 금 [토] 일 월 화`
+   *  · 가운데 요일은 크고 선명하게, 양옆으로 멀어질수록 작고 흐리게(둥근 아치)
+   *  · 좌우 요일을 누르면 그 요일이 가운데로 회전합니다.
+   */
+  function weekWheelTemplate(days, center) {
+    return `
+      <div class="week-wheel" data-week-wheel data-week-center="${esc(center)}" role="group" aria-label="주간 요일 회전">
+        ${days
+          .map((day) => {
+            const dist = Math.abs(day.offset);
+            const opacity = Math.max(0.28, 1 - dist * 0.2).toFixed(2);
+            const scale = Math.max(0.82, 1 - dist * 0.05).toFixed(2);
+            const rotate = day.offset * -9;
+            const lift = dist * dist * 1.1;
+            return `<button class="week-wheel__day${day.isCenter ? ' is-center' : ''}${day.isToday ? ' is-today' : ''}" type="button"
+                data-week-day="${esc(day.date)}" aria-pressed="${day.isCenter}"
+                style="opacity:${opacity};transform:perspective(520px) rotateY(${rotate}deg) translateY(${lift}px) scale(${scale});z-index:${10 - dist}">
+                <span class="week-wheel__wd">${esc(day.label)}</span>
+                <span class="week-wheel__date">${esc(day.shortDate)}</span>
+                <span class="week-wheel__count" data-week-count="${esc(day.date)}">${day.count ? `${day.done}/${day.count}` : '—'}</span>
+              </button>`;
+          })
+          .join('')}
+      </div>`;
+  }
+
+  function weekDayListTemplate(date, rows) {
+    if (!rows.length) {
+      return `<div class="empty week-empty" data-week-empty="${esc(date)}"><strong>이 요일에는 예정된 업장이 없습니다</strong><span>다른 요일을 눌러 보세요.</span></div>`;
+    }
+    return `
+      <ul class="week-list" data-week-list="${esc(date)}">
+        ${rows
+          .map((row, index) => {
+            const statusLabel = row.done ? '보고 완료' : SCHEDULE_STATUS[row.status] ? SCHEDULE_STATUS[row.status].label : '예정';
+            const badge = row.done ? 'badge--done' : row.status === 'active' ? 'badge--wait' : row.status === 'missed' ? 'badge--stop' : '';
+            return `<li class="week-row${row.done ? ' is-done' : ''}" data-week-row="${esc(row.siteId)}" data-week-done="${row.done ? '1' : '0'}">
+              <span class="week-row__no">${index + 1}</span>
+              <button class="week-row__main" type="button" data-pick-site="${esc(row.siteId)}">
+                <strong>${esc(row.siteName)}</strong>
+                <span class="tiny muted">${esc(row.time || '시간 미설정')} · ${esc(row.weekdayLabel || weekdayLabelOfDate(date))}요일</span>
+              </button>
+              <span class="badge ${badge}" data-week-status="${esc(row.status || '')}">${esc(statusLabel)}</span>
+              <span class="week-row__move">
+                <button class="week-move" type="button" data-week-move="up" data-week-site="${esc(row.siteId)}" data-week-date="${esc(date)}"
+                        aria-label="${esc(row.siteName)} 위로" ${index === 0 ? 'disabled' : ''}>▲</button>
+                <button class="week-move" type="button" data-week-move="down" data-week-site="${esc(row.siteId)}" data-week-date="${esc(date)}"
+                        aria-label="${esc(row.siteName)} 아래로" ${index === rows.length - 1 ? 'disabled' : ''}>▼</button>
+              </span>
+            </li>`;
+          })
+          .join('')}
+      </ul>`;
+  }
+
+  /** 그 요일의 순서를 ▲/▼ 로 바꿔 바로 저장합니다. (보고 완료 칸끼리만 서로 자리를 바꿉니다.) */
+  async function moveWeekSite(date, siteId, direction, button) {
+    if (!date || !siteId || state.week.busy) return;
+    const weekday = weekdayKeyOfDate(date);
+    const sites = await store.listSitesFor(state.session);
+    const entries = (state.week.entries || [])
+      .filter((entry) => entry.date === date)
+      .map((entry) => ({ ...entry, done: entry.status === 'done' || !!entry.reportId }));
+    const orderMap = { ...store.weekOrderFor(state.session.accountId, weekday, sites) };
+    (state.week.order[weekday] || []).forEach((id, index) => {
+      orderMap[id] = index + 1;
+    });
+    const rows = weekDayRows(date, entries, orderMap);
+    const ids = rows.map((row) => row.siteId);
+    const moved = moveRow(ids, rows, siteId, direction);
+    if (!moved) {
+      if (rows.some((row) => row.done)) toast('보고를 마친 현장은 아래에 고정됩니다.', { duration: 3000 });
+      return;
+    }
+    state.week.order[weekday] = moved;
+    state.week.busy = true;
+    if (button) setBusy(button, true, '');
+    try {
+      await store.saveWeekOrder(weekday, moved, { actor: state.session });
+      toast(`${WEEKDAY_NAMES[weekday]}요일 순서를 저장했습니다.`, { duration: 4000 });
+    } catch (error) {
+      toast(error && error.message ? error.message : '순서를 저장하지 못했습니다.', { tone: 'error' });
+    } finally {
+      state.week.busy = false;
+      if (button) setBusy(button, false);
+    }
+    await render();
+  }
+
+  /** 담당팀 「관리 업장」 — 본인 관리업장만 + 주간 회전 휠 + 순서 바꾸기. */  async function weekBoardTemplate(session, sites) {
+    const today = toISODate();
+    const center = state.week.center || today;
+    const selected = state.week.selected || center;
+    const entries = (state.week.entries || []).filter((entry) => entry && entry.date);
+    const byDate = {};
+    for (const entry of entries) {
+      byDate[entry.date] = byDate[entry.date] || [];
+      byDate[entry.date].push({ ...entry, done: entry.status === 'done' || !!entry.reportId });
+    }
+    const days = weekWheelDays(center, byDate, today);
+    const weekday = weekdayKeyOfDate(selected);
+    const orderMap = { ...store.weekOrderFor(session.accountId, weekday, sites) };
+    const localOrder = state.week.order[weekday] || null;
+    if (localOrder) {
+      localOrder.forEach((siteId, index) => {
+        orderMap[siteId] = index + 1;
+      });
+    }
+    const rows = weekDayRows(selected, byDate[selected] || [], orderMap);
+    const totalDone = (byDate[selected] || []).filter((row) => row.done).length;
+    // 이 요일에 일정이 없는 관리 업장도 열 수 있게 따로 모읍니다(목록에서 사라지지 않게).
+    const scheduledIds = new Set(rows.map((row) => row.siteId));
+    const idle = (sites || []).filter((site) => !scheduledIds.has(site.id));
+
+    return `
+      <section class="week-board" data-week-board data-week-selected="${esc(selected)}">
+        <div class="section-head">
+          <h2>관리 업장</h2>
+          <p>${isManagerActor(session) ? `${sites.length}곳 · 부관리자 전체` : `${sites.length}곳 배정 · 본인 관리업장`}</p>
+        </div>
+        ${weekWheelTemplate(days, center)}
+        <div class="week-day-head">
+          <strong data-week-day-title>${esc(monthDayText(selected))} (${esc(weekdayLabelOfDate(selected))})</strong>
+          <span class="tiny muted">${rows.length}곳 · 완료 ${totalDone} · 보고한 현장은 아래로 내려갑니다</span>
+        </div>
+        ${weekDayListTemplate(selected, rows)}
+        ${
+          idle.length
+            ? `<details class="week-idle" data-week-idle="${idle.length}">
+                 <summary>이 요일 일정이 없는 관리 업장 ${idle.length}곳</summary>
+                 <div class="region-sites" style="margin-top:8px">
+                   ${idle
+                     .map(
+                       (site) => `<button class="region-site" type="button" data-pick-site="${esc(site.id)}">
+                         <span class="region-site__name">${esc(site.name)}</span>
+                         <span class="region-site__meta">${esc(site.code)}${site.frequency ? ` · ${esc(site.frequency)}` : ''}</span>
+                       </button>`,
+                     )
+                     .join('')}
+                 </div>
+               </details>`
+            : ''
+        }
+        <p class="hint">▲▼ 로 이 요일의 순서를 바꾸면 바로 저장됩니다 · 보고를 마친 현장은 자동으로 아래로 내려가고 다음 현장이 위로 올라옵니다.</p>
+      </section>`;
+  }
+
   function siteRowsTemplate(sites) {
     const today = toISODate();
     return Promise.all(
@@ -1642,36 +1874,6 @@ export function createLeaderView(container) {
   }
 
   async function sitePickerTemplate(session, sites) {
-    const today = toISODate();
-    const rows = await Promise.all(
-      sites.map(async (site) => {
-        const reports = await store.listReports({ siteId: site.id, limit: 1 });
-        const last = reports[0];
-        const doneToday = last && last.date === today;
-        const meta = categoryMetaOf(site);
-        let badge = '<span class="badge">기록 없음</span>';
-        if (doneToday) badge = '<span class="badge badge--done">오늘 보고 완료</span>';
-        const revisions = Number(state.revisionCounts[site.id]) || 0;
-        if (revisions) {
-          badge = `<span class="badge badge--revise" data-site-revision="${esc(site.id)}">수정 요청 ${revisions}건</span>`;
-        }
-        else if (last) {
-          const due = daysBetween(last.date) >= (site.intervalDays || 7) - 1;
-          badge = due
-            ? '<span class="badge badge--wait">방문 예정</span>'
-            : `<span class="badge">${daysBetween(last.date)}일 전 방문</span>`;
-        }
-        return `
-          <button class="pick" type="button" data-pick-site="${esc(site.id)}">
-            <span>
-              <strong>${esc(site.name)}</strong>
-              <span>${esc(meta.short || '')} · ${esc(site.code)} · ${esc(site.frequency)}</span>
-            </span>
-            <span class="pick__right">${badge}${site.manager ? `<span class="site-item__code">담당 ${esc(site.manager)}</span>` : ''}</span>
-          </button>`;
-      }),
-    );
-
     const tab = state.leaderTab || 'sites';
     return `
       ${leaderBarTemplate(session)}
@@ -1699,18 +1901,7 @@ export function createLeaderView(container) {
                 ? assignmentPanelTemplate(session)
               : state.managerMode
                 ? await managerSitesTemplate(session, sites)
-                : `<section>
-                 <div class="section-head">
-                   <h2>관리팀</h2>
-                   <p>${sites.length}곳 ${isManagerActor(session) ? '· 부관리자 전체' : '배정'}</p>
-                 </div>
-                 <div class="pick-list">${rows.join('')}</div>
-                 <p class="hint" style="margin-top:10px">현장을 고르면 사진·점검 항목을 기록하는 보고서가 열립니다.</p>
-               </section>
-               <section class="panel">
-                 <div class="section-head"><h2>최근 7일</h2></div>
-                 <div class="kv" id="week-summary"><dt>불러오는 중</dt><dd>-</dd></div>
-               </section>`
+                : await weekBoardTemplate(session, sites)
       }
       ${settingsTemplate(session)}
     `;
@@ -1718,6 +1909,8 @@ export function createLeaderView(container) {
 
   function leaderBarTemplate(session) {
     const isAdmin = session.role === 'admin';
+    // v2.22.0 — 부관리자(본부장)도 화면 모드를 바꿀 수 있습니다.
+    const canSwitch = isAdmin || isManagerActor(session);
     return `
       <div class="leader-bar">
         <div class="leader-bar__who">
@@ -1729,7 +1922,7 @@ export function createLeaderView(container) {
         </div>
         <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
       </div>
-      ${isAdmin ? modeSwitchTemplate(getWorkMode()) : ''}
+      ${canSwitch ? modeSwitchTemplate(getWorkMode()) : ''}
     `;
   }
 
@@ -1787,11 +1980,6 @@ export function createLeaderView(container) {
                accept="image/*" multiple hidden${full ? ' disabled' : ''}>
         <div class="thumbs" id="thumbs-${group.key}" style="margin-top:10px">
           ${thumbsTemplate(group.key, photos)}
-        </div>
-        <div class="btn-row btn-row--stack" style="margin-top:10px">
-          <button class="btn btn--quiet btn--sm" type="button" data-sample-group="${group.key}">
-            샘플 사진 넣기
-          </button>
         </div>
         ${
           group.key === 'issue'
@@ -2132,11 +2320,11 @@ export function createLeaderView(container) {
 
       ${siteComplaintsTemplate(site)}
 
+      ${siteHeaderCardTemplate(site, session, workEntry, draft)}
+
       ${staffPayTemplate(site, session)}
 
       ${payoutPanelTemplate(site, session)}
-
-      ${fieldInfoCardTemplate(site, session)}
 
       ${supplyNeedsPanelTemplate(site, { viewer: { role: 'leader', name: session.name } })}
 
@@ -2144,33 +2332,6 @@ export function createLeaderView(container) {
 
       ${baselinePanelTemplate(site)}
 
-      <section class="panel">
-        <div class="section-head">
-          <h2>${esc(site.name)}</h2>
-          <button class="sort-btn" type="button" data-action="change-site">현장 변경</button>
-        </div>
-        <p class="tiny muted">${esc(meta.label || '')} · ${esc(site.code)} · ${esc(site.frequency)}</p>
-        <div class="field-row" style="margin-top:12px">
-          <div class="field">
-            <label for="r-date">방문 날짜</label>
-            <input class="input" id="r-date" type="date" value="${esc(draft.date)}" max="${esc(toISODate())}">
-          </div>
-          <div class="field">
-            <label for="r-time">완료 시간</label>
-            <input class="input" id="r-time" type="time" value="${esc(draft.time)}">
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label>담당 팀장</label>
-            <input class="input" type="text" value="${esc(`${draft.leader} ${draft.leaderRole}`)}" readonly>
-          </div>
-          <div class="field">
-            <label for="r-duration">소요 시간(분)</label>
-            <input class="input" id="r-duration" type="number" inputmode="numeric" min="10" max="480" step="5" value="${esc(draft.duration)}">
-          </div>
-        </div>
-      </section>
 
       ${workRecordCardTemplate(workEntry)}
 
@@ -2210,12 +2371,12 @@ export function createLeaderView(container) {
 
       <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
         ${state.editingReportId
-          ? '고친 내용을 다시 제출하면 <strong>대표 확인 대기</strong>로 돌아갑니다. 고객에게는 대표가 제출한 뒤에 보입니다.'
-          : '등록한 보고는 <strong>최고관리자(대표) 확인</strong>을 거쳐 고객사에 제출됩니다.'}
+          ? '고친 내용을 다시 등록하면 <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명이 확인하면 고객사로 발송됩니다.'
+          : '[등록하기] 를 누르면 <strong>GPS 종료 시간</strong>이 함께 등록되고, <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명만 확인해도 고객사로 발송됩니다.'}
       </p>
 
       <div class="submit-bar">
-        <button class="btn btn--primary" type="button" data-action="submit-report">${state.editingReportId ? '보완해서 다시 제출' : '보고 등록하기'}</button>
+        <button class="btn btn--primary" type="button" data-action="submit-report">${state.editingReportId ? '보완해서 등록하기' : '등록하기'}</button>
       </div>
 
       <section class="panel">
@@ -2353,23 +2514,37 @@ export function createLeaderView(container) {
 
   function sentTemplate(sent) {
     const revised = !!sent.revised;
+    const backup = sent.backup || { state: 'off', text: '' };
     return `
       <section class="sent-card">
         <span class="sent-card__icon">${icons.check}</span>
         <div>
-          <strong>${revised ? '보완해서 다시 제출했습니다 · 대표 확인 대기' : '보고를 등록했습니다 · 관리자 확인 대기'}</strong>
+          <strong>${revised ? '보완해서 다시 등록했습니다 · 최고관리자 · 부관리자 확인 요청' : '보고를 등록했습니다 · 최고관리자 · 부관리자 확인 요청'}</strong>
           <p>${esc(sent.siteName)} · ${esc(fmtDateLong(sent.date))} ${esc(fmtTime(sent.time))}${sent.reportNo ? ` · ${esc(sent.reportNo)}` : ''}<br>
           시건장치 ${sent.photos.security.length}장 · 맞춤 청소 ${sent.photos.cleaning.length}장 · 특이사항 ${sent.photos.issue.length}장 ·
           점검 ${sent.doneCount}/${sent.totalCount}</p>
+          ${
+            backup.text
+              ? `<p class="sent-card__backup" data-sent-backup="${esc(backup.state)}">${esc(backup.text)}</p>`
+              : ''
+          }
           <p class="sent-card__hint">${revised
-            ? '수정 요청에 대한 보완 내용이 대표에게 전달됐습니다. 대표가 확인해 고객사에 제출하면 그때 고객 방에 보입니다.'
-            : '최고관리자(대표)가 확인해 고객사에 제출하면 그때 고객 방에 보입니다.'}</p>
+            ? '수정 요청에 대한 보완 내용이 최고관리자 · 부관리자에게 전달됐습니다. 둘 중 한 명이 확인하면 고객사로 발송됩니다.'
+            : '최고관리자(대표) 또는 부관리자(본부장) 중 한 명이 확인하면 고객사 방에 발송됩니다.'}</p>
         </div>
         <div class="btn-row">
           <button class="btn btn--quiet btn--sm" type="button" data-action="dismiss-sent">닫기</button>
         </div>
       </section>
     `;
+  }
+
+  /** 백업 결과 한 줄만 그 자리에서 바꿉니다(화면 전체를 다시 그리지 않습니다). */
+  function paintSentBackup(backup) {
+    const line = container.querySelector('[data-sent-backup]');
+    if (!line) return;
+    line.dataset.sentBackup = backup.state;
+    line.textContent = backup.text;
   }
 
   function thumbsTemplate(groupKey, photos) {
@@ -2692,9 +2867,11 @@ export function createLeaderView(container) {
     // v2.8.2 — 팀장 목록(다른 직원의 관리)은 대표(최고관리자)만 봅니다.
     //  부관리자(본부장)도 직원으로서 본인 배정 업장만 봅니다.
     const managerRole = state.session.role === 'admin';
-    // 최고관리자(대표)는 직원 모드로 바꿔 팀장처럼 보고서를 쓸 수 있습니다.
-    const staffMode = managerRole && getWorkMode() === 'staff';
-    const modeKey = managerRole ? (staffMode ? 'staff' : 'admin') : '';
+    // v2.22.0 — 부관리자(본부장)에게도 화면 모드 전환을 엽니다(관리자 모드 ↔ 직원 모드).
+    const officeRole = managerRole || isManagerActor(state.session);
+    // 최고관리자(대표) · 부관리자는 직원 모드로 바꿔 팀장처럼 보고서를 쓸 수 있습니다.
+    const staffMode = officeRole && getWorkMode() === 'staff';
+    const modeKey = officeRole ? (staffMode ? 'staff' : 'admin') : '';
     if (state.renderedMode !== modeKey) {
       if (state.renderedMode) {
         state.siteId = null;
@@ -2772,6 +2949,16 @@ export function createLeaderView(container) {
       { from: monthRange.from, to: monthRange.to },
       { actor: state.session },
     );
+    // v2.22.0 — 관리 업장 주간(7일) 회전 휠: 가운데 날짜 앞뒤 7일 일정을 미리 불러 둡니다.
+    if (!state.managerMode) {
+      const weekCenter = state.week.center || toISODate();
+      state.week.center = weekCenter;
+      if (!state.week.selected) state.week.selected = weekCenter;
+      state.week.schedule = await store
+        .listSchedule({ from: addDaysTo(weekCenter, -7), to: addDaysTo(weekCenter, 7) }, { actor: state.session })
+        .catch(() => null);
+      state.week.entries = (state.week.schedule && state.week.schedule.entries) || [];
+    }
 
     // 청소장비 · 봉투: 구입 당사자 직원(부관리자·대표 제외)에게만 열립니다.
     const supplyAllowed = state.session.role === 'leader' && canUseSupply(state.session);
@@ -2884,40 +3071,6 @@ export function createLeaderView(container) {
     else toast(`사진 ${list.length}장을 추가했습니다.`);
   }
 
-  async function addSamplePhoto(groupKey) {
-    const draft = state.draft;
-    if (!draft) return;
-    const group = PHOTO_GROUPS.find((row) => row.key === groupKey) || {};
-    const max = Number(group.max) || 0;
-    if (max && draft.photos[groupKey].length >= max) {
-      toast(`${group.label} 사진은 최대 ${max}장까지 올릴 수 있습니다.`, { tone: 'error' });
-      return;
-    }
-    const site = await store.getSiteFor(state.session, state.siteId);
-    const category = site ? site.category : 'office';
-    const pool =
-      groupKey === 'cleaning'
-        ? SAMPLE_POOL.cleaning[category] || SAMPLE_POOL.cleaning.office
-        : SAMPLE_POOL[groupKey] || SAMPLE_POOL.issue;
-    const [name, caption] = pool[sampleCursor[groupKey] % pool.length];
-    sampleCursor[groupKey] += 1;
-
-    try {
-      const prepared = await prepareSamplePhoto(`assets/samples/${name}.jpg`);
-      draft.photos[groupKey].push({ tempId: uid('tmp'), ...prepared, caption });
-      refreshPhotos(groupKey);
-      toast('샘플 사진을 추가했습니다.');
-    } catch (error) {
-      const fallback = makePlaceholderPhoto({
-        title: PHOTO_GROUPS.find((group) => group.key === groupKey)?.label || '현장 사진',
-        subtitle: site ? site.name : '',
-      });
-      draft.photos[groupKey].push({ tempId: uid('tmp'), ...fallback, caption: '데모 이미지' });
-      refreshPhotos(groupKey);
-      toast('네트워크가 없어 데모 이미지로 대체했습니다.');
-    }
-  }
-
   function removePhoto(groupKey, tempId) {
     const draft = state.draft;
     if (!draft) return;
@@ -2971,6 +3124,37 @@ export function createLeaderView(container) {
     state.busy = true;
     setBusy(button, true, '등록 중…');
 
+    // v2.22.0 (#5306) — [등록하기] 를 누르면 GPS로 **종료 시간**을 먼저 등록합니다.
+    //  (이미 [청소 완료]를 눌렀으면 그 기록을 그대로 씁니다. 위치를 못 잡으면 예외로 기록.)
+    let endAt = '';
+    let endMode = '';
+    try {
+      const todayEntry = scheduleEntryOfDate(site.id, draft.date) || scheduleEntryOfDate(site.id, toISODate());
+      if (!todayEntry || !todayEntry.done) {
+        try {
+          const position = await currentPosition();
+          const coords = (position && position.coords) || {};
+          const saved = await store.recordSiteVisit(
+            site.id,
+            { kind: 'done', date: draft.date, mode: 'gps', lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy },
+            { actor: session },
+          );
+          endAt = (saved && saved.work && saved.work.actualEnd) || '';
+          endMode = 'gps';
+        } catch (error) {
+          const saved = await store.recordSiteVisit(
+            site.id,
+            { kind: 'done', date: draft.date, mode: 'manual', reason: 'indoor', note: '등록할 때 자동 기록' },
+            { actor: session },
+          );
+          endAt = (saved && saved.work && saved.work.actualEnd) || '';
+          endMode = 'manual';
+        }
+      }
+    } catch (error) {
+      endAt = '';
+    }
+
     try {
       const photoRefs = emptyPhotos();
       for (const group of PHOTO_GROUPS) {
@@ -3009,6 +3193,8 @@ export function createLeaderView(container) {
             // 로그인한 계정을 그대로 연결해 보고서 → 팀장 계약 → 업장이 이어집니다.
             accountId: session.accountId || '',
             durationMin: draft.duration,
+            // v2.22.0 — [등록하기] 로 기록한 GPS 종료 시각(시작은 도착 기록에서 이어집니다).
+            workEndAt: endAt || '',
             checklist: checkRows,
             note: draft.note,
             issueNote: draft.issueNote,
@@ -3029,7 +3215,10 @@ export function createLeaderView(container) {
         doneCount: report.checklist.filter((item) => item.done).length,
         totalCount: report.checklist.length,
         revised: !!revisionId,
+        // v2.22.0 — 보고 저장과 별개로 구글 드라이브에 뒤에서 백업합니다.
+        backup: { state: 'sending', text: '구글 드라이브로 백업 중…' },
       };
+      const sentTicket = state.sent;
 
       state.editingReportId = '';
       state.editingReport = null;
@@ -3038,10 +3227,29 @@ export function createLeaderView(container) {
       await render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast(
-        revisionId
-          ? '보완한 보고를 다시 제출했습니다. 대표 확인 후 고객사에 제출됩니다.'
-          : '보고를 등록했습니다. 최고관리자(대표) 확인 후 고객사에 제출됩니다.',
+        `${revisionId ? '보완한 보고를 다시 등록했습니다' : '보고를 등록했습니다'} · ${
+          endAt ? (endMode === 'gps' ? `종료 ${endAt} (GPS)` : `종료 ${endAt}`) : '종료 시간 미기록'
+        } · 최고관리자 · 부관리자 확인 요청 — 둘 중 한 명이 확인하면 고객사로 발송됩니다.`,
+        { duration: 8000 },
       );
+      // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
+      autoBackupReport({ report, site, actor: session })
+        .then((result) => {
+          const next = !result
+            ? { state: 'off', text: '구글 드라이브 자동 백업이 꺼져 있습니다(대표 설정).' }
+            : result.failed
+              ? { state: 'failed', text: `드라이브 자동 백업 실패 ${result.failed}장 · 다시 시도합니다.` }
+              : result.duplicateOnly
+                ? { state: 'done', text: '드라이브에 이미 있는 사진입니다(중복 없이 넘어감).' }
+                : { state: 'done', text: `구글 드라이브 백업 완료 · ${driveResultText(result)}` };
+          sentTicket.backup = next;
+          if (state.sent === sentTicket) paintSentBackup(next);
+        })
+        .catch(() => {
+          const next = { state: 'failed', text: '구글 드라이브 백업을 마치지 못했습니다 · 다시 시도합니다.' };
+          sentTicket.backup = next;
+          if (state.sent === sentTicket) paintSentBackup(next);
+        });
     } catch (error) {
       console.error('[leader] submit failed', error);
       const message =
@@ -3222,6 +3430,18 @@ export function createLeaderView(container) {
     const complaintCheck = event.target.closest('[data-site-complaint-check]');
     if (complaintCheck) {
       await setSiteComplaintChecking(complaintCheck);
+      return;
+    }
+
+    // v2.22.0 (#5306) — 업장 카드 [더보기] / [접기]
+    const siteMore = event.target.closest('[data-site-more]');
+    if (siteMore) {
+      const id = siteMore.dataset.siteMore;
+      state.siteMore = state.siteMore || {};
+      state.siteMore[id] = !state.siteMore[id];
+      await render();
+      const card = container.querySelector(`[data-site-head="${id}"]`);
+      if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
       return;
     }
 
@@ -3473,6 +3693,24 @@ export function createLeaderView(container) {
       return;
     }
 
+    // v2.22.0 — 주간 회전 휠: 좌우 요일을 누르면 그 요일이 가운데로 옵니다.
+    const weekDay = event.target.closest('[data-week-day]');
+    if (weekDay) {
+      const date = weekDay.dataset.weekDay;
+      if (!date) return;
+      state.week.center = date;
+      state.week.selected = date;
+      await render();
+      return;
+    }
+
+    // v2.22.0 — 그 요일의 업장 순서 ▲▼ (바로 저장)
+    const weekMove = event.target.closest('[data-week-move]');
+    if (weekMove) {
+      await moveWeekSite(weekMove.dataset.weekDate, weekMove.dataset.weekSite, weekMove.dataset.weekMove === 'up' ? -1 : 1, weekMove);
+      return;
+    }
+
     const pick = event.target.closest('[data-pick-site]');
     if (pick) {
       closeBaselineSheet();
@@ -3602,10 +3840,6 @@ export function createLeaderView(container) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (action === 'add-sample') {
-      await addSamplePhoto('cleaning');
-      return;
-    }
     if (action === 'manual-all') {
       // v2.21.0 — 청소매뉴얼을 한 번에 모두 체크(또는 모두 해제)합니다.
       const draft = state.draft;
@@ -3664,20 +3898,12 @@ export function createLeaderView(container) {
     }
   }
 
-  /** Sample-photo buttons live outside the click handler's action list. */
-  async function onSampleClick(event) {
-    const button = event.target.closest('[data-sample-group]');
-    if (!button) return;
-    await addSamplePhoto(button.dataset.sampleGroup);
-  }
-
   function mount() {
     if (mounted) return;
     container.addEventListener('submit', onSubmit);
     container.addEventListener('change', onChange);
     container.addEventListener('input', onInput);
     container.addEventListener('click', (event) => {
-      onSampleClick(event);
       onClick(event);
     });
     mounted = true;

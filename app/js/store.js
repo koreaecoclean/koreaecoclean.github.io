@@ -34,6 +34,12 @@ import {
   writeLocalDriveSettings,
 } from './drive-backup.js';
 import {
+  ROLE_PERMISSION_KEY,
+  normalizeRolePermissions,
+  permissionOf,
+  withPermission,
+} from './role-permissions.js';
+import {
   buildSeedData,
   buildSites,
   buildRoomCodes,
@@ -165,7 +171,7 @@ function normalizePhotos(photos) {
  * 고객 방에는 `submitted` 만 보입니다.
  */
 export const REPORT_STATUS = {
-  pending: { label: '관리자 확인 대기', short: '확인 대기', badge: 'badge--wait' },
+  pending: { label: '확인 요청 · 최고관리자 · 부관리자', short: '확인 요청', badge: 'badge--wait' },
   returned: { label: '수정 요청', short: '수정 요청', badge: 'badge--revise' },
   submitted: { label: '고객사 제출 완료', short: '제출 완료', badge: 'badge--done' },
 };
@@ -4440,9 +4446,9 @@ function denyStaffExceptManager(actor, what) {
  *  · 부관리자(본부장): 다른 팀장이 담당하는 **모든 업장**
  *  · 팀장: 본인에게 배정된 업장만 (v2.8.2 그대로)
  */
-function sitesVisibleToStaff(actor, sites) {
+function sitesVisibleToStaff(actor, sites, { allSites = true } = {}) {
   if (!Array.isArray(sites)) return [];
-  if (isManagerActor(actor)) return sites.slice();
+  if (isManagerActor(actor) && allSites) return sites.slice();
   const mine = new Set(assignedSiteIdsOf(actor));
   return sites.filter((site) => mine.has(site.id));
 }
@@ -4860,6 +4866,8 @@ export class Store {
     this.syncStatus = 'local';
     /** v2.18.1 — 정해진 청소공정 · 비품 프리셋 캐시 (meta 'presets'). */
     this._presets = null;
+    /** v2.22.0 — 부관리자(본부장) 권한 목록 캐시 (meta 'rolePermissions'). */
+    this._rolePermissions = normalizeRolePermissions(null);
   }
 
   init() {
@@ -5931,7 +5939,8 @@ export class Store {
     }
     if (!isStaffActor(session)) return [];
     // v2.18.0 — 부관리자(본부장)는 모든 업장, 팀장은 배정된 업장만.
-    return sitesVisibleToStaff(session, sites).map((site) => siteForSession(session, site));
+    //  v2.22.0 — 권한 관리에서 「타 팀장 업장 조회」를 끄면 부관리자도 본인 담당 업장만 봅니다.
+    return sitesVisibleToStaff(session, sites, { allSites: this.managerSeesAllSites() }).map((site) => siteForSession(session, site));
   }
 
   /** 업장 한 곳 — 직원은 배정된 곳만, 고객은 계약·진행 중 견적의 업장만. */
@@ -7975,7 +7984,7 @@ export class Store {
       const ids = await this._customerSiteIds(actor);
       sites = all.filter((site) => ids.includes(site.id));
     } else if (isStaffActor(actor)) {
-      sites = sitesVisibleToStaff(actor, all);
+      sites = sitesVisibleToStaff(actor, all, { allSites: this.managerSeesAllSites() });
     }
 
     // 보고가 있는 날짜는 도착 기록이 없어도 완료로 봅니다(현장 보고와 일정 연결).
@@ -8034,24 +8043,31 @@ export class Store {
     }
 
     if (isStaffActor(actor)) {
-      // 직원에게는 기록의 시각 · 거리 · 인증 여부만 — 다른 직원의 좌표(개인 위치)는 넘기지 않습니다.
+      // v2.22.0 (#5325) — GPS 위치 판정(거리 · 반경 내/외 · 예외 사유)은
+      //  **최고관리자(대표) · 부관리자(본부장)** 만 봅니다.
+      //  일반 팀장·직원에게는 본인이 누른 시각(start/end)만 넘어갑니다(좌표는 어느 쪽에도 넘기지 않음).
+      const gpsDetail = isManagerActor(actor);
       const safeVisit = (visit) => {
         if (!visit) return null;
+        const base = { id: visit.id, date: visit.date, kind: visit.kind, at: visit.at, name: visit.name };
+        if (!gpsDetail) return base;
         return {
-          id: visit.id,
-          date: visit.date,
-          kind: visit.kind,
-          at: visit.at,
+          ...base,
           distanceM: visit.distanceM,
           inRange: visit.inRange,
           mode: visit.mode,
           reason: visit.reason,
           reasonLabel: visit.reasonLabel,
           note: visit.note,
-          name: visit.name,
         };
       };
-      entries = entries.map((entry) => ({ ...entry, arrive: safeVisit(entry.arrive), done: safeVisit(entry.done) }));
+      entries = entries.map((entry) => ({
+        ...entry,
+        arrive: safeVisit(entry.arrive),
+        done: safeVisit(entry.done),
+        gpsDetail,
+        gps: gpsDetail ? entry.gps : { key: '', label: '', arriveLabel: '', doneLabel: '' },
+      }));
     }
     if (isCustomerActor(actor)) {
       // 고객에게는 방문 날짜·시간·상태와 **실제 시작 · 종료 시각**만 —
@@ -8082,6 +8098,55 @@ export class Store {
   async listTodaySchedule({ actor = null } = {}) {
     const today = todayISO();
     return this.listSchedule({ from: today, to: today }, { actor });
+  }
+
+  /*
+   * v2.22.0 — 담당팀 「관리 업장」 주간(7일) 순서
+   *  · 본인(담당팀)이 그 요일의 업장 순서를 ▲/▼ 로 바꿔 저장합니다.
+   *  · 업장 행의 `weekOrder[계정id][요일] = 순번` 에 남깁니다(본인 순서만 바뀌고,
+   *    같은 업장을 보는 다른 사람의 순서는 그대로입니다).
+   */
+
+  /** 그 요일의 내 순서 — `{ siteId: 순번 }`. */
+  weekOrderFor(accountId, weekday, sites = []) {
+    const map = {};
+    const who = toText(accountId);
+    if (!who) return map;
+    for (const site of Array.isArray(sites) ? sites : []) {
+      const order = site && site.weekOrder && site.weekOrder[who];
+      const rank = order && Number(order[weekday]);
+      if (rank) map[site.id] = rank;
+    }
+    return map;
+  }
+
+  /** 요일 순서 저장 — 본인 업장만. `siteIds` 순서대로 1,2,3… */
+  async saveWeekOrder(weekday, siteIds = [], { actor = null } = {}) {
+    const key = toText(weekday);
+    if (!key) throw new StoreError('no-weekday', '요일을 찾지 못했습니다.');
+    if (isCustomerActor(actor)) {
+      throw new StoreError('permission-denied', '업장 순서는 담당팀·대표만 바꿀 수 있습니다.');
+    }
+    const accountId = toText(actor && actor.accountId);
+    if (!accountId) throw new StoreError('no-account', '로그인 계정을 확인하지 못했습니다.');
+    const list = Array.isArray(siteIds) ? siteIds.map((id) => toText(id)).filter(Boolean) : [];
+    const saved = [];
+    for (let index = 0; index < list.length; index += 1) {
+      const siteId = list[index];
+      if (isStaffActor(actor) && !canOpenSite(actor, siteId)) {
+        throw new StoreError('permission-denied', '본인 담당 업장의 순서만 바꿀 수 있습니다.');
+      }
+      const site = await this.getSite(siteId, { raw: true });
+      if (!site) continue;
+      const weekOrder = { ...(site.weekOrder || {}) };
+      const mine = { ...(weekOrder[accountId] || {}) };
+      mine[key] = index + 1;
+      weekOrder[accountId] = mine;
+      await this.adapter.put('sites', { ...site, weekOrder, updatedAt: new Date().toISOString() });
+      saved.push({ siteId, rank: index + 1 });
+    }
+    if (saved.length) this._notify();
+    return saved;
   }
 
   /**
@@ -13203,6 +13268,83 @@ export class Store {
   async getSetting(key, fallback = null) {
     const row = await this.adapter.get('meta', key);
     return row && 'value' in row ? row.value : fallback;
+  }
+
+  /*
+   * v2.22.0 — 최고관리자 · 부관리자 권한 목록 (meta 'rolePermissions')
+   *  · 읽기: 모든 역할 · 쓰기: 최고관리자(대표)만 (서버 RLS 도 meta 쓰기를 대표만 허용합니다).
+   *  · 화면(권한 관리 판)과 저장소 검사가 같은 값을 봅니다.
+   */
+
+  /** 서버(또는 기기) meta 에서 권한 목록을 읽어 캐시합니다. */
+  async getRolePermissions() {
+    let row = null;
+    try {
+      row = await this.adapter.get('meta', ROLE_PERMISSION_KEY);
+    } catch (error) {
+      row = null;
+    }
+    this._rolePermissions = normalizeRolePermissions(row && row.value);
+    return this._rolePermissions;
+  }
+
+  /** 화면이 그리기 전에 부르는 읽기 — getRolePermissions 와 같습니다(이름만 다름). */
+  async loadRolePermissions() {
+    return this.getRolePermissions();
+  }
+
+  /** 화면용 동기 값 — 아직 읽기 전이면 기본값(부관리자는 기존과 같이 전체 업장). */
+  rolePermissions() {
+    return this._rolePermissions || normalizeRolePermissions(null);
+  }
+
+  /** 이 역할이 이 항목을 할 수 있는지 — 최고관리자는 언제나 true. */
+  permFor(role, key) {
+    return permissionOf(this._rolePermissions, role, key);
+  }
+
+  /** 지금 로그인한 사람이 이 항목을 할 수 있는지 — 세션 역할을 함께 봅니다. */
+  canDo(session, key) {
+    if (!session || !session.role) return false;
+    return permissionOf(this._rolePermissions, session.role, key);
+  }
+
+  /** 부관리자(본부장)가 모든 업장을 보는지 — 「타 팀장 업장 조회」 권한. */
+  managerSeesAllSites() {
+    return permissionOf(this._rolePermissions, 'manager', 'viewAllSites');
+  }
+
+  /** 권한 한 항목 켜기/끄기 — 최고관리자(대표)만. */
+  async saveRolePermission(key, on, { actor = null } = {}) {
+    this._requireCeo(actor, '부관리자 권한 수정');
+    const before = await this.getRolePermissions();
+    const next = withPermission(before, 'manager', key, on);
+    const value = {
+      manager: next.manager,
+      updatedBy: toText(actor && actor.name) || '대표',
+      updatedAt: new Date().toISOString(),
+    };
+    await this.adapter.put('meta', { key: ROLE_PERMISSION_KEY, value });
+    this._rolePermissions = normalizeRolePermissions(value);
+    this._notify();
+    return this._rolePermissions;
+  }
+
+  /** 여러 항목을 한 번에 — 최고관리자(대표)만. */
+  async saveRolePermissions(patch = {}, { actor = null } = {}) {
+    this._requireCeo(actor, '부관리자 권한 수정');
+    let next = await this.getRolePermissions();
+    const rows = patch && typeof patch === 'object' ? patch : {};
+    for (const [key, on] of Object.entries(rows)) next = withPermission(next, 'manager', key, on);
+    const value = {
+      manager: next.manager,
+      updatedBy: toText(actor && actor.name) || '대표',
+      updatedAt: new Date().toISOString(),
+    };
+    await this.adapter.put('meta', { key: ROLE_PERMISSION_KEY, value });
+    this._rolePermissions = normalizeRolePermissions(value);
+    this._notify();
+    return this._rolePermissions;
   }
 
   async setSetting(key, value) {

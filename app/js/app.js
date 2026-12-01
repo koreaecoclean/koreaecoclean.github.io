@@ -328,6 +328,21 @@ async function boot() {
     toast('저장소를 열지 못했습니다. 시크릿 모드에서는 일부 기능이 제한됩니다.', { tone: 'error', duration: 6000 });
   }
 
+  // v2.22.0 — 부관리자(본부장) 권한 목록을 먼저 읽어 둡니다(화면은 동기 값으로 그립니다).
+  try {
+    await store.loadRolePermissions();
+  } catch (error) {
+    console.warn('[app] 권한 목록을 읽지 못했습니다', error);
+  }
+
+  // v2.22.0 — 실패한 구글 드라이브 자동 백업이 남아 있으면 조용히 다시 올립니다.
+  try {
+    const { flushAutoBackupQueue } = await import('./drive-auto.js');
+    flushAutoBackupQueue().catch(() => null);
+  } catch (error) {
+    /* 자동 백업은 보고 저장을 막지 않습니다 */
+  }
+
   // v2.16.0 — 기기에 남은 로그인을 서버 세션과 맞춥니다(없으면 로그인 화면).
   try {
     await prepareAuth();

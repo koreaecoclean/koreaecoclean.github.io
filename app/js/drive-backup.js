@@ -16,7 +16,7 @@ import { DRIVE_APPS_SCRIPT_CODE } from './drive-code.js';
 export const DRIVE_FOLDER_ROOT = '코리아에코크린 현장사진';
 export const DRIVE_TARGET_ACCOUNT = 'chaejb86@gmail.com';
 export const DRIVE_LOCAL_KEY = 'kec.driveBackup';
-export const DRIVE_CODE_VERSION = 'v2.16.6';
+export const DRIVE_CODE_VERSION = 'v2.22.0';
 export const DRIVE_SERVICE = 'korea-ecoclean-drive-backup';
 
 /**
@@ -481,10 +481,38 @@ export async function pingScript(url, { fetchImpl = null, date = todayKST() } = 
     if (result && result.ok && result.service && result.service !== DRIVE_SERVICE) {
       return { ok: false, error: 'other-service', message: '다른 Apps Script 주소입니다. Code.gs 를 그대로 붙여넣었는지 확인해 주세요.', raw: result };
     }
+    // v2.22.0 — 주소는 살았는데 구글 드라이브 권한이 없는 경우(배포 설정)를 따로 알려 줍니다.
+    if (result && result.ok === false) {
+      const text = String(result.message || '').toLowerCase();
+      if (text.indexOf('permission') >= 0 || text.indexOf('driveapp') >= 0) {
+        return {
+          ok: false,
+          error: 'drive-permission',
+          message:
+            '웹 앱은 응답했지만 구글 드라이브 권한이 없습니다 · Apps Script 에서 [배포] → [배포 관리] → 편집 → 실행 주체를 「나」로 바꿔 다시 배포하고, 편집기에서 한 번 실행해 드라이브 권한을 허용해 주세요.',
+          raw: result,
+        };
+      }
+    }
     return { ...result, account: (result && result.account) || '', files: Number((result && result.files) || 0) };
   } catch (error) {
     return { ok: false, error: 'network', message: error.message || '연결 테스트에 실패했습니다.' };
   }
+}
+
+/**
+ * v2.22.0 — 사진 한 장의 지문: 파일명 · 사진 자리 · 등록/촬영 시각 · 크기.
+ * 앱(중복 걸러내기)과 Apps Script(파일 설명)가 같은 값을 씁니다.
+ */
+export function drivePhotoFingerprint(item = {}) {
+  const ref = (item && item.ref) || {};
+  const meta = ref.original || {};
+  return [
+    String((item && item.fileName) || ''),
+    String(ref.asset || ref.id || ref.originalAsset || ''),
+    String(meta.size || ref.size || ''),
+    String((item && (item.takenAt || item.date)) || ''),
+  ].join('|');
 }
 
 /** 사진 한 장 업로드 — `action: 'upload'`. */
@@ -493,6 +521,8 @@ export async function uploadOne(url, { item, base64, mimeType, date, onExists = 
   const payload = {
     action: 'upload',
     service: DRIVE_SERVICE,
+    // v2.22.0 — 같은 사진인지 Apps Script 가 바이트(MD5)로도 확인할 수 있게 지문을 함께 보냅니다.
+    fingerprint: drivePhotoFingerprint(item),
     image: base64,
     mimeType: mimeType || 'image/jpeg',
     fileName: item.fileName,
@@ -974,7 +1004,8 @@ export function normalizeDriveSettings(input) {
     url: cleanScriptUrl(source.url || ''),
     account: String(source.account || DRIVE_TARGET_ACCOUNT).trim() || DRIVE_TARGET_ACCOUNT,
     autoToday: source.autoToday === false ? false : true,
-    overwrite: !!source.overwrite,
+    // v2.22.0 — 같은 사진이면 기존 파일을 덮어쓰는 쪽을 기본값으로 둡니다(대표 지시).
+    overwrite: source.overwrite === false ? false : true,
     updatedAt: String(source.updatedAt || ''),
     by: String(source.by || ''),
     lastUpload: last

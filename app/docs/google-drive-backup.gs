@@ -24,11 +24,12 @@
  *   · 35MB 를 넘으면 리사이즈하지 않고 { ok:false, error:'too-large', message, maxBytes } 로 돌려줍니다.
  *   · 본문이 48MB 를 넘으면 읽기 전에 { ok:false, error:'request-too-large' } 로 돌려줍니다.
  *
- *  v2.16.6 · 2026-11-29
+ *  v2.22.0 · 2026-12-01  (같은 사진 걸러내기 · 같은 이름이면 덮어쓰기)
  */
 
 var ROOT_FOLDER = '코리아에코크린 현장사진';
 var SERVICE = 'korea-ecoclean-drive-backup';
+var CODE_VERSION = 'v2.22.0';
 var MAX_UPLOAD_BYTES = 35 * 1024 * 1024;
 var MAX_REQUEST_CHARS = 48 * 1024 * 1024; // base64 문자열 길이 기준(50MB 본문 한도보다 안전하게)
 
@@ -36,6 +37,8 @@ function doGet(e) {
   return jsonOut({
     ok: true,
     service: SERVICE,
+    version: CODE_VERSION,
+    dedupe: true,
     root: ROOT_FOLDER,
     account: safeAccount(),
     date: todayText(),
@@ -140,6 +143,17 @@ function ensureFolder(parent, name) {
   return findFolder(parent, name) || parent.createFolder(name);
 }
 
+/** 이미 있는 파일의 내용 지문 — 설명에 남겨 둔 md5 값을 찾습니다(없으면 빈 문자열). */
+function detectHash(file) {
+  try {
+    var text = String(file.getDescription() || '');
+    var found = text.match(/md5:([0-9a-f]{32})/);
+    return found ? found[1] : '';
+  } catch (error) {
+    return '';
+  }
+}
+
 function firstFile(folder, name) {
   var files = folder.getFilesByName(name);
   return files.hasNext() ? files.next() : null;
@@ -155,6 +169,8 @@ function pingResult(body) {
   var result = {
     ok: true,
     service: SERVICE,
+    version: CODE_VERSION,
+    dedupe: true,
     root: ROOT_FOLDER,
     account: safeAccount(),
     date: date,
@@ -181,7 +197,40 @@ function pingResult(body) {
   return result;
 }
 
-/** 사진 한 장 저장 — 같은 이름이 있으면 건너뛰거나(onExists:'skip') 덮어씁니다('overwrite'). */
+/** 파일 내용 지문(MD5) — 같은 사진인지 바이트로 확인합니다. */
+function contentHash(bytes) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes);
+  var out = '';
+  for (var i = 0; i < digest.length; i += 1) {
+    var byteValue = (digest[i] < 0 ? digest[i] + 256 : digest[i]).toString(16);
+    out += byteValue.length === 1 ? '0' + byteValue : byteValue;
+  }
+  return out;
+}
+
+/** 그 폴더에서 같은 내용(지문)을 가진 파일 — 없으면 null. */
+function fileWithHash(folder, hash) {
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    try {
+      var saved = String(file.getDescription() || '');
+      if (saved.indexOf('md5:' + hash) >= 0) return file;
+    } catch (error) {
+      /* 설명을 못 읽는 파일은 건너뜁니다 */
+    }
+  }
+  return null;
+}
+
+/**
+ * 사진 한 장 저장 (v2.22.0)
+ *
+ *  · 같은 이름의 파일이 있으면
+ *      - 내용(MD5)까지 같으면 → 그대로 넘어갑니다(중복 없음, dedupe:'same')
+ *      - 내용이 다르면       → onExists:'overwrite' 이면 기존 파일을 교체, 아니면 건너뜁니다
+ *  · 이름은 다른데 내용이 같은 파일이 이미 있으면 → 새로 만들지 않습니다(dedupe:'content')
+ */
 function uploadPhoto(body) {
   var base64 = String(body.image || '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
   if (!base64) {
@@ -208,41 +257,83 @@ function uploadPhoto(body) {
   var day = ensureFolder(root, date);
   var site = ensureFolder(day, siteFolder);
 
+  var bytes = Utilities.base64Decode(base64);
+  var hash = contentHash(bytes);
+  var fingerprint = String(body.fingerprint || '').slice(0, 200);
+  var note = String(body.note || '').slice(0, 900);
+
   var existing = firstFile(site, fileName);
-  if (existing && onExists === 'skip') {
-    return {
-      ok: true,
-      saved: false,
-      skipped: true,
-      fileName: fileName,
-      date: date,
-      site: siteFolder,
-      path: pathOf(date, siteFolder, fileName),
-      fileId: existing.getId(),
-      url: existing.getUrl(),
-      message: '같은 이름의 파일이 이미 있어 건너뜁니다.'
-    };
-  }
   if (existing) {
+    var sameName = detectHash(existing);
+    if (sameName && sameName === hash) {
+      return {
+        ok: true,
+        saved: false,
+        skipped: true,
+        dedupe: 'same',
+        fileName: fileName,
+        date: date,
+        site: siteFolder,
+        path: pathOf(date, siteFolder, fileName),
+        fileId: existing.getId(),
+        url: existing.getUrl(),
+        message: '같은 사진이 이미 있어 그대로 둡니다.'
+      };
+    }
+    if (onExists !== 'overwrite') {
+      return {
+        ok: true,
+        saved: false,
+        skipped: true,
+        dedupe: 'name',
+        fileName: fileName,
+        date: date,
+        site: siteFolder,
+        path: pathOf(date, siteFolder, fileName),
+        fileId: existing.getId(),
+        url: existing.getUrl(),
+        message: '같은 이름의 파일이 이미 있어 건너뜁니다.'
+      };
+    }
     existing.setTrashed(true);
+  } else {
+    // 이름은 다른데 내용이 같은 사진 — 새로 만들지 않습니다.
+    var twin = fileWithHash(site, hash);
+    if (twin) {
+      return {
+        ok: true,
+        saved: false,
+        skipped: true,
+        dedupe: 'content',
+        fileName: fileName,
+        date: date,
+        site: siteFolder,
+        path: pathOf(date, siteFolder, fileName),
+        fileId: twin.getId(),
+        url: twin.getUrl(),
+        message: '같은 사진이 다른 이름으로 이미 저장되어 있습니다.'
+      };
+    }
   }
 
-  var bytes = Utilities.base64Decode(base64);
   var blob = Utilities.newBlob(bytes, mimeType, fileName);
   var file = site.createFile(blob);
-  var note = String(body.note || '').slice(0, 900);
-  if (note) {
-    try {
-      file.setDescription(note);
-    } catch (error) {
-      /* 설명은 참고 정보 — 실패해도 저장은 그대로 */
-    }
+  var description = [];
+  if (note) description.push(note);
+  description.push('md5:' + hash);
+  if (fingerprint) description.push('fingerprint:' + fingerprint);
+  try {
+    file.setDescription(description.join(' | '));
+  } catch (error) {
+    /* 설명은 참고 정보 — 실패해도 저장은 그대로 */
   }
 
   return {
     ok: true,
     saved: true,
     skipped: false,
+    dedupe: '',
+    md5: hash,
     overwritten: !!existing,
     manual: !!body.manual,
     fileName: fileName,

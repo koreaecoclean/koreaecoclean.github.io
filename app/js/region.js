@@ -133,6 +133,151 @@ function byLabel(a, b) {
   return String(a.label).localeCompare(String(b.label), 'ko');
 }
 
+/* ============================================================
+   v2.22.0 — 고객사 「대표 미리보기」 4단계 분류
+     시·도 (서울시 · 경기도 · 인천광역시 …) → 구(시·군) → 동 → 업장(가나다순)
+
+   주소가 비어 있는 업장은 「기타」로 모읍니다(추측해서 다른 시·도에 넣지 않습니다).
+   ============================================================ */
+
+/** 시·도 이름 — 짧은 이름을 화면에서 쓰는 정식 이름으로 맞춥니다. */
+export const SIDO_LABELS = {
+  서울: '서울시',
+  경기: '경기도',
+  인천: '인천광역시',
+  부산: '부산광역시',
+  대구: '대구광역시',
+  광주: '광주광역시',
+  대전: '대전광역시',
+  울산: '울산광역시',
+  세종: '세종특별자치시',
+  강원: '강원특별자치도',
+  충북: '충청북도',
+  충남: '충청남도',
+  전북: '전북특별자치도',
+  전남: '전라남도',
+  경북: '경상북도',
+  경남: '경상남도',
+  제주: '제주특별자치도',
+};
+
+/** 회사가 일하는 지역 — 업장이 0곳이어도 목록에 먼저 보여 줍니다. */
+export const SIDO_PRIMARY = ['서울시', '경기도', '인천광역시'];
+
+/** 주소가 없거나 시·도를 못 읽은 업장의 묶음 이름. */
+export const REGION_OTHER = '기타';
+
+/** `서울특별시` → `서울시` · `경기` → `경기도` · `인천광역시` 그대로 · 없으면 ''. */
+export function canonicalSiDo(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const short = text.replace(/(특별시|광역시|특별자치시|특별자치도|도)$/, '').trim();
+  if (SIDO_LABELS[text]) return SIDO_LABELS[text];
+  if (SIDO_LABELS[short]) return SIDO_LABELS[short];
+  return text;
+}
+
+/** 구(시·군) 이름 — `성남시 분당구` 처럼 시가 붙어 있으면 구만 남깁니다. */
+function districtLabelOf(parsed) {
+  if (parsed.district) return parsed.district;
+  return '';
+}
+
+/** 동 이름 — 법정동이 없으면 도로명, 그것도 없으면 「동 미지정」. */
+function dongKeyOf(parsed) {
+  if (parsed.dong) return parsed.dong;
+  if (parsed.road) return parsed.road;
+  return DONG_UNKNOWN;
+}
+
+/** 업장 이름 가나다순 (같으면 코드순). */
+function bySiteName(a, b) {
+  return String(a.name || '').localeCompare(String(b.name || ''), 'ko') || String(a.code || '').localeCompare(String(b.code || ''));
+}
+
+/** 시·도 정렬 — 서울시 · 경기도 · 인천광역시 먼저, 그다음 가나다, 「기타」는 맨 끝. */
+function compareSiDo(a, b) {
+  if (a.label === REGION_OTHER) return 1;
+  if (b.label === REGION_OTHER) return -1;
+  const ai = SIDO_PRIMARY.indexOf(a.label);
+  const bi = SIDO_PRIMARY.indexOf(b.label);
+  if (ai !== bi) return (ai < 0 ? SIDO_PRIMARY.length : ai) - (bi < 0 ? SIDO_PRIMARY.length : bi);
+  return byLabel(a, b);
+}
+
+/**
+ * 업장 목록을 시·도 → 구 → 동 → 업장(가나다순) 나무로 묶습니다.
+ *
+ * @param {Array} sites 업장 목록 (id · code · name · address)
+ * @returns {Array<{key:string,label:string,count:number,
+ *   districts:Array<{key:string,label:string,count:number,
+ *     dongs:Array<{key:string,label:string,count:number,sites:Array}>}>}>}
+ */
+export function regionTree(sites) {
+  const list = (Array.isArray(sites) ? sites : []).filter((site) => site && site.id);
+  const root = new Map();
+
+  const ensure = (map, key, label) => {
+    if (!map.has(key)) map.set(key, { key, label, count: 0, children: new Map() });
+    return map.get(key);
+  };
+
+  for (const site of list) {
+    const parsed = parseSiteAddress(site.address);
+    const siDoLabel = canonicalSiDo(parsed.siDo) || REGION_OTHER;
+    const districtLabel = districtLabelOf(parsed) || (siDoLabel === REGION_OTHER ? REGION_UNKNOWN : '구 미지정');
+    const dongLabel = dongKeyOf(parsed);
+
+    const siDo = ensure(root, siDoLabel, siDoLabel);
+    siDo.count += 1;
+    const district = ensure(siDo.children, districtLabel, districtLabel);
+    district.count += 1;
+    const dong = ensure(district.children, dongLabel, dongLabel);
+    dong.count += 1;
+    dong.children.set(site.id, site);
+  }
+
+  const rows = [...root.values()].map((siDo) => ({
+    key: siDo.key,
+    label: siDo.label,
+    count: siDo.count,
+    districts: [...siDo.children.values()]
+      .map((district) => ({
+        key: district.key,
+        label: district.label,
+        count: district.count,
+        dongs: [...district.children.values()]
+          .map((dong) => ({
+            key: dong.key,
+            label: dong.label,
+            count: dong.count,
+            sites: [...dong.children.values()].sort(bySiteName),
+          }))
+          .sort(byLabel),
+      }))
+      .sort(byLabel),
+  }));
+
+  // 업장이 0곳이어도 대표 지역(서울시 · 경기도 · 인천광역시)은 목록에 둡니다.
+  for (const label of SIDO_PRIMARY) {
+    if (!rows.some((row) => row.label === label)) rows.push({ key: label, label, count: 0, districts: [] });
+  }
+  return rows.sort(compareSiDo);
+}
+
+/** 나무에서 한 시·도(또는 구·동)를 찾습니다 — 없으면 null. */
+export function findRegion(tree, { siDo = '', district = '', dong = '' } = {}) {
+  const rows = Array.isArray(tree) ? tree : [];
+  const sidoRow = rows.find((row) => row.key === siDo || row.label === siDo) || null;
+  if (!sidoRow) return null;
+  if (!district) return sidoRow;
+  const districtRow = (sidoRow.districts || []).find((row) => row.key === district || row.label === district) || null;
+  if (!districtRow) return sidoRow;
+  if (!dong) return districtRow;
+  const dongRow = (districtRow.dongs || []).find((row) => row.key === dong || row.label === dong) || null;
+  return dongRow || districtRow;
+}
+
 /**
  * 한 날짜의 일정을 구 → 동 순서로 묶습니다.
  *

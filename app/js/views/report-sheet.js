@@ -3,8 +3,15 @@
  *
  * 한 화면 오버레이에서 보고서를 A4 서식으로 보여 주고, 위쪽 [인쇄 / PDF] 단추로
  * 브라우저 인쇄 창을 열어 PDF 로 저장합니다(유료 서비스 없음).
- *  - 대표 · 팀장: 보고서 번호 · 실제 시작/종료/소요 · 점검 · 분류 사진 + 수정 이력(내부)
- *  - 고객: 승인·제출된 최종 내용만 (반려 사유 · 수정 이력 · 원본 스냅샷 비노출)
+ *
+ *  v2.22.0 (#5306) — 일반 보고서 양식으로 정리
+ *   ① 간단한 현장정보 (업체명 · 주소 · 방문일 · 시작/종료/소요 · 담당팀장 · 배출/관리 요약)
+ *   ② 그날 청소공정 (완료 체크된 항목)
+ *   ③ 청소사진 (시건장치 확인 · 업종별 맞춤 · 특이사항)
+ *   ④ 특이사항 (비품요청 · 민원처리 · 특이사항 메모 · 전달메모/요청사항)
+ *
+ *  고객에게는 승인·제출된 최종 내용만 보입니다 — 내부 이력 · 반려 사유 · 원본 스냅샷은 비노출.
+ *  v2.22.0 (#5325) — GPS 위치 판정(거리 · 반경 · 예외 사유)은 대표 · 부관리자만 봅니다.
  */
 
 import { esc, fmtDateLong, fmtTime, fmtDateDot, toast } from '../ui.js';
@@ -16,6 +23,7 @@ import {
   REPORT_REVISION_ACTIONS,
   isCustomerActor,
   isCeoActor,
+  isManagerActor,
 } from '../store.js';
 import { downloadFiles, downloadFile } from '../photos.js';
 import { SUPPLIER, PHOTO_GROUPS, CATEGORY_META, categoryMetaOf } from '../seed.js';
@@ -58,37 +66,159 @@ function photoCardsTemplate(report, group, { download = false } = {}) {
     </section>`;
 }
 
-function checklistTemplate(report) {
+/** 그날 완료한 청소공정 — 체크된 항목만 간단한 목록으로. */
+function processTemplate(report) {
   const rows = Array.isArray(report.checklist) ? report.checklist : [];
+  const done = rows.filter((row) => row.done);
   if (!rows.length) return '';
-  const done = rows.filter((row) => row.done).length;
   return `
-    <section class="report-doc__block" data-report-checklist>
-      <h3>점검 항목 <span>${done}/${rows.length} 완료</span></h3>
-      <ul class="report-doc__checks">
-        ${rows
-          .map(
-            (row) => `<li class="${row.done ? 'is-done' : ''}"><span aria-hidden="true">${row.done ? '✓' : '—'}</span>${esc(row.label)}</li>`,
-          )
-          .join('')}
-      </ul>
+    <section class="report-doc__block" data-report-process>
+      <h3>청소공정 <span>${done.length}/${rows.length} 완료</span></h3>
+      ${
+        done.length
+          ? `<ul class="report-doc__checks">${done
+              .map((row) => `<li class="is-done"><span aria-hidden="true">✓</span>${esc(row.label)}</li>`)
+              .join('')}</ul>`
+          : '<p class="report-doc__sub">완료로 체크된 공정이 없습니다.</p>'
+      }
+      ${
+        rows.length > done.length
+          ? `<details class="report-doc__rest"><summary>이번에 하지 않은 항목 ${rows.length - done.length}개</summary>
+               <ul class="report-doc__checks">${rows
+                 .filter((row) => !row.done)
+                 .map((row) => `<li><span aria-hidden="true">—</span>${esc(row.label)}</li>`)
+                 .join('')}</ul>
+             </details>`
+          : ''
+      }
     </section>`;
 }
 
-function workTableTemplate(report, site) {
+function sumText(list, key, empty = '') {
+  const values = (Array.isArray(list) ? list : []).map((row) => String(row[key] || '').trim()).filter(Boolean);
+  return values.length ? values.join(' · ') : empty;
+}
+
+/** v2.22.0 (#5325) — GPS 판정은 대표 · 부관리자만 (고객 · 일반 팀장에게는 그리지 않습니다). */
+function gpsRecordTemplate(report, site, { showGps = false } = {}) {
+  if (!showGps || !site) return '';
+  const visits = (site.visits || []).filter((visit) => visit && visit.date === report.date);
+  const arrive = visits.find((visit) => visit.kind === 'arrive') || null;
+  const done = visits.find((visit) => visit.kind === 'done') || null;
+  if (!arrive && !done) return '';
+  const line = (visit, label) => {
+    if (!visit) return '';
+    const at = fmtTime(new Date(visit.at).toTimeString().slice(0, 5));
+    const where =
+      visit.mode === 'manual'
+        ? `위치 미인증 · ${visit.reasonLabel || '예외'}`
+        : visit.distanceM === null || visit.distanceM === undefined
+          ? '위치 기록 · 거리 확인 불가'
+          : `위치 ${visit.inRange ? '인증' : '반경 밖'} · ${visit.distanceM}m`;
+    return `<li><strong>${esc(label)}</strong> ${esc(visit.at ? stampText(visit.at).slice(11) : at)} · ${esc(where)}${visit.note ? ` · ${esc(visit.note)}` : ''}</li>`;
+  };
+  const rows = [line(arrive, '시작'), line(done, '종료')].filter(Boolean);
+  if (!rows.length) return '';
+  return `
+    <section class="report-doc__block report-doc__internal" data-report-gps>
+      <h3>현장 위치 기록 <span>대표 · 부관리자 확인용</span></h3>
+      <ul class="report-doc__history">${rows.join('')}</ul>
+      <p class="report-doc__sub">이 기록은 고객사 화면·고객용 보고서에는 나오지 않습니다.</p>
+    </section>`;
+}
+
+/** ① 간단한 현장정보 — 업체명 · 주소 · 방문일 · 시작/종료/소요 · 담당 · 배출/관리 요약. */
+function siteSummaryTemplate(report, site) {
   const status = reportStatus(report);
   const start = report.workStartAt ? fmtTime(report.workStartAt) : '';
   const end = report.workEndAt ? fmtTime(report.workEndAt) : '';
-  const category = categoryMetaOf(site).label || '';
+  const duration = report.workDurationText || (report.durationMin ? `${report.durationMin}분` : '');
+  const category = categoryMetaOf(site || {}).label || '';
+  const address = String((site && site.address) || '').trim();
+  const ops = (site && site.ops) || {};
+  const handover = (site && site.handover) || {};
+  const trash = String(ops.trashLocation || '').trim() || sumText([handover], 'trashLocation');
+  const trashTime = String(handover.trashTime || '').trim();
   return `
-    <table class="doc-table doc-table--kv report-doc__meta">
-      <tr><th>보고서 번호</th><td data-report-no>${esc(reportNoOf(report))}</td><th>상태</th><td data-report-status>${esc(status.short || status.label)}</td></tr>
-      <tr><th>업장</th><td>${esc(report.siteName || (site && site.name) || '')}${category ? `<span class="report-doc__sub"> · ${esc(category)}</span>` : ''}</td><th>업장 코드</th><td>${esc(report.siteCode || (site && site.code) || '-')}</td></tr>
-      <tr><th>방문 날짜</th><td>${esc(fmtDateLong(report.date))}</td><th>완료 시간</th><td>${esc(fmtTime(report.time))}</td></tr>
-      <tr><th>담당</th><td>${esc(report.leader || '-')} ${esc(report.leaderRole || '팀장')}</td><th>사진</th><td>${countReportPhotos(report)}장</td></tr>
-      <tr><th>실제 시작</th><td data-report-start>${start ? esc(start) : '미등록'}</td><th>실제 종료</th><td data-report-end>${end ? esc(end) : '미등록'}</td></tr>
-      <tr><th>소요 시간</th><td data-report-duration colspan="3">${report.workDurationText ? esc(report.workDurationText) : report.durationMin ? `${esc(report.durationMin)}분` : '미등록'}</td></tr>
-    </table>`;
+    <section class="report-doc__block report-doc__site" data-report-site>
+      <h3>현장정보</h3>
+      <table class="doc-table doc-table--kv report-doc__meta">
+        <tr>
+          <th>업체명</th><td data-report-site-name>${esc(report.siteName || (site && site.name) || '')}${category ? `<span class="report-doc__sub"> · ${esc(category)}</span>` : ''}</td>
+          <th>보고서 번호</th><td data-report-no>${esc(reportNoOf(report))}</td>
+        </tr>
+        ${address ? `<tr><th>주소</th><td colspan="3" data-report-address>${esc(address)}</td></tr>` : ''}
+        <tr>
+          <th>방문일</th><td>${esc(fmtDateLong(report.date))}</td>
+          <th>담당</th><td>${esc(report.leader || '-')} ${esc(report.leaderRole || '팀장')}</td>
+        </tr>
+        <tr>
+          <th>시작</th><td data-report-start>${start ? esc(start) : '미등록'}</td>
+          <th>종료</th><td data-report-end>${end ? esc(end) : '미등록'}</td>
+        </tr>
+        <tr>
+          <th>소요 시간</th><td data-report-duration>${duration ? esc(duration) : '미등록'}</td>
+          <th>상태</th><td data-report-status>${esc(status.short || status.label)}</td>
+        </tr>
+        ${
+          trash || trashTime
+            ? `<tr><th>배출</th><td colspan="3" data-report-trash>${esc([trash, trashTime].filter(Boolean).join(' · '))}${handover.trashSeparate ? ' · 분리수거' : ''}</td></tr>`
+            : ''
+        }
+        ${
+          ops.accessMethod || handover.guardDesk || handover.parking
+            ? `<tr><th>관리</th><td colspan="3" data-report-manage>${esc(
+                [ops.accessMethod, handover.guardDesk, handover.parking].filter(Boolean).join(' · '),
+              )}</td></tr>`
+            : ''
+        }
+      </table>
+    </section>`;
+}
+
+/** ④ 특이사항 — 비품요청 · 민원 · 특이사항 메모 · 전달메모를 한 섹션에. */
+function issueSectionTemplate(report, site, { internal = false } = {}) {
+  const supplyRows = ((site && site.supplyRequests) || []).filter(
+    (row) => row && String(row.date || row.createdAt || row.requestedAt || '').slice(0, 10) === report.date,
+  );
+  const complaintRows = ((site && site.complaints) || []).filter(
+    (row) => row && String(row.date || row.createdAt || '').slice(0, 10) === report.date,
+  );
+  const blocks = [];
+  if (report.issueNote) {
+    blocks.push(`<div class="report-doc__issue-line" data-report-issue><strong>특이사항</strong><p class="preserve">${esc(report.issueNote)}</p></div>`);
+  }
+  const issuePhotos = ((report.photos && report.photos.issue) || []).filter((photo) => photo && photo.caption);
+  if (issuePhotos.length) {
+    blocks.push(
+      `<div class="report-doc__issue-line" data-report-issue-photos><strong>특이사항 사진 메모</strong><p class="preserve">${issuePhotos
+        .map((photo) => esc(photo.caption))
+        .join('<br>')}</p></div>`,
+    );
+  }
+  if (supplyRows.length) {
+    blocks.push(
+      `<div class="report-doc__issue-line" data-report-supply><strong>비품 요청</strong><ul>${supplyRows
+        .map((row) => `<li>${esc(row.item)}${row.memo ? ` · ${esc(row.memo)}` : ''}${internal && row.requestedBy ? ` <span class="report-doc__sub">(${esc(row.requestedBy)})</span>` : ''}</li>`)
+        .join('')}</ul></div>`,
+    );
+  }
+  if (complaintRows.length) {
+    blocks.push(
+      `<div class="report-doc__issue-line" data-report-complaint><strong>민원 처리</strong><ul>${complaintRows
+        .map((row) => `<li>${esc(row.title || row.content || '고객 요청')}${row.status ? ` <span class="report-doc__sub">${esc(row.status)}</span>` : ''}</li>`)
+        .join('')}</ul></div>`,
+    );
+  }
+  if (report.note) {
+    blocks.push(`<div class="report-doc__issue-line" data-report-note><strong>전달메모 · 요청사항</strong><p class="preserve">${esc(report.note)}</p></div>`);
+  }
+  if (!blocks.length) return '';
+  return `
+    <section class="report-doc__block report-doc__issues" data-report-issues>
+      <h3>특이사항</h3>
+      ${blocks.join('')}
+    </section>`;
 }
 
 function revisionHistoryTemplate(report) {
@@ -133,9 +263,11 @@ function originalTemplate(report) {
 }
 
 /**
- * A4 보고서 본문. `internal` 이 참일 때만 수정 이력 · 원본 · 반려 사유를 그립니다.
+ * A4 보고서 본문 — ① 현장정보 ② 청소공정 ③ 청소사진 ④ 특이사항.
+ * `internal` 이 참일 때만 수정 이력 · 원본 · 반려 사유를 그립니다.
+ * `showGps` 는 대표 · 부관리자만 참 (고객 · 일반 팀장 비노출).
  */
-export function reportSheetHtml(report, { site = null, internal = false, download = false } = {}) {
+export function reportSheetHtml(report, { site = null, internal = false, download = false, showGps = false } = {}) {
   if (!report) return '';
   const groups = PHOTO_GROUPS.map((group) => photoCardsTemplate(report, group, { download })).join('');
   const reason = internal && report.revisionReason
@@ -151,22 +283,17 @@ export function reportSheetHtml(report, { site = null, internal = false, downloa
         <img class="report-doc__logo" src="assets/logo.png" alt="" width="46" height="46" decoding="async">
       </header>
 
-      ${workTableTemplate(report, site)}
+      ${siteSummaryTemplate(report, site)}
       ${reason}
-      ${checklistTemplate(report)}
+      ${processTemplate(report)}
 
-      ${
-        report.note
-          ? `<section class="report-doc__block" data-report-note><h3>전달 메모</h3><p class="preserve">${esc(report.note)}</p></section>`
-          : ''
-      }
-      ${
-        report.issueNote
-          ? `<section class="report-doc__block" data-report-issue><h3>특이사항</h3><p class="preserve">${esc(report.issueNote)}</p></section>`
-          : ''
-      }
+      <section class="report-doc__block" data-report-photos>
+        <h3>청소사진</h3>
+        ${groups || '<p class="report-doc__sub">등록된 사진이 없습니다.</p>'}
+      </section>
 
-      ${groups || '<p class="report-doc__sub">등록된 사진이 없습니다.</p>'}
+      ${issueSectionTemplate(report, site, { internal })}
+      ${gpsRecordTemplate(report, site, { showGps })}
 
       ${internal ? revisionHistoryTemplate(report) : ''}
       ${internal ? originalTemplate(report) : ''}
@@ -196,6 +323,8 @@ export async function openReportSheet(reportOrId, { actor = null } = {}) {
   }
   const site = report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
   const internal = !isCustomerActor(actor);
+  // v2.22.0 (#5325) — GPS 위치 판정은 최고관리자(대표) · 부관리자(본부장)만.
+  const showGps = isCeoActor(actor) || isManagerActor(actor);
   // 사진 원본 내려받기는 최고관리자(대표)만 — v2.16.4
   const download = isCeoActor(actor);
   const photoCount = countReportPhotos(report);
@@ -217,10 +346,10 @@ export async function openReportSheet(reportOrId, { actor = null } = {}) {
 
   openDocumentSheet({
     title: `보고서 ${reportNoOf(report)}`,
-    html: reportSheetHtml(report, { site, internal, download }),
+    html: reportSheetHtml(report, { site, internal, download, showGps }),
     actions: `
       ${download && photoCount ? `<button class="btn btn--primary" type="button" data-doc-action="download-photos">사진 ${photoCount}장 내려받기</button>` : ''}
-      <p class="tiny muted report-doc__hint">[인쇄 / PDF] 를 누르면 A4 보고서로 인쇄하거나 PDF로 저장할 수 있습니다.</p>`,
+      <p class="tiny muted report-doc__hint">[인쇄 / PDF] 를 누르면 A4 보고서로 인쇄하거나 PDF로 저장할 수 있습니다.${showGps ? ' · 현장 위치 기록은 대표 · 부관리자만 볼 수 있습니다.' : ''}</p>`,
     onAction: async (action, event) => {
       if (action === 'download-photos') {
         const items = itemsOf();

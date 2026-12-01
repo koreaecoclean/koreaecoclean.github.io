@@ -48,6 +48,9 @@ import { preparePhoto } from '../photos.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { pushRoute } from '../history.js';
 import { openSiteEditor } from './site-editor.js';
+// v2.22.0 — 대표 미리보기 업장 고르기: 시·도 → 구 → 동 → 가나다순
+import { regionPickerTemplate, parseRegionGo, regionCrumbs } from './region-picker.js';
+import { regionTree } from '../region.js';
 
 const FILTERS = [
   { key: 'all', label: '전체' },
@@ -70,6 +73,8 @@ export function createCustomerView(container) {
     codeError: '',
     category: '',
     previewCode: '',
+    // v2.22.0 — 대표 미리보기 업장 고르기에서 지금 고른 자리(시·도 · 구 · 동)
+    regionPath: { siDo: '', district: '', dong: '' },
     roomTab: '',
     // v2.20.0 — ① 견적 「견적하기」 작성 폼 (대표) · ② 계약 사업자등록증 첨부 · OCR
     quoteOpen: false,
@@ -1403,6 +1408,8 @@ export function createCustomerView(container) {
 
   function previewBanner(session, site, sites) {
     const canEdit = session.role === 'admin';
+    const tree = regionTree(sites);
+    const path = state.regionPath || { siDo: '', district: '', dong: '' };
     return `
       <section class="preview-banner">
         <div>
@@ -1414,14 +1421,7 @@ export function createCustomerView(container) {
             ? `<button class="btn btn--edit btn--sm" type="button" data-open-site-editor="${esc(site.id)}">✏️ 업장 정보 수정</button>`
             : ''
         }
-        <div class="chips">
-          ${sites
-            .map(
-              (item) => `<button class="chip" type="button" data-preview-site="${esc(item.code)}"
-                aria-pressed="${item.id === site.id}">${esc(item.name)}</button>`,
-            )
-            .join('')}
-        </div>
+        ${regionPickerTemplate({ tree, path, currentSiteId: site.id, sites })}
       </section>
     `;
   }
@@ -2275,6 +2275,14 @@ export function createCustomerView(container) {
         input.value = fillCode.dataset.fillCode;
         input.focus({ preventScroll: true });
       }
+      return;
+    }
+
+    const regionGo = event.target.closest('[data-region-go]');
+    if (regionGo) {
+      // v2.22.0 — 대표 미리보기 업장 고르기: 시·도 → 구 → 동 단계 이동 (방은 그대로)
+      state.regionPath = parseRegionGo(regionGo.dataset.regionGo);
+      await render();
       return;
     }
 

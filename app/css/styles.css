@@ -5230,3 +5230,142 @@ body.site-editor-open { overflow: hidden; }
 .photo-panel--cell .section-head > p { white-space: nowrap; }
 .photo-panel--cell .section-head h2 { min-width: 0; }
 .contract-file__body strong { word-break: keep-all; }
+
+/* ============================================================
+   v2.22.0 — 대표 미리보기 지역 계층 · 1회용 코드 접기 · 권한 관리
+                · 드라이브 자동 백업 · 관리 업장 주간 회전 휠
+   ============================================================ */
+
+/* ① 대표 미리보기 — 시·도 → 구 → 동 → 업장(가나다순) */
+.region-picker { margin-top: 12px; padding: 11px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.region-picker__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.region-picker__head strong { font-size: 13px; font-weight: 900; color: var(--brand-800); }
+.region-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 9px; }
+.region-crumb { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 11.5px; font-weight: 800; color: var(--ink-soft); }
+.region-crumb.is-now { border-color: var(--brand-500); background: var(--brand-50, #eef6f2); color: var(--brand-700); }
+.region-crumb__sep { color: var(--muted); font-size: 11px; }
+.region-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.region-chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.region-chip strong { font-size: 11px; font-weight: 900; color: var(--brand-700); background: var(--brand-50, #eef6f2); border-radius: 999px; padding: 1px 6px; }
+.region-chip[aria-pressed="true"] { border-color: var(--brand-500); box-shadow: inset 0 0 0 1px var(--brand-500); }
+.region-chip.is-empty { color: var(--muted); opacity: .55; }
+.region-hint { margin: 8px 0 0; }
+.region-sites { display: grid; gap: 6px; }
+.region-site { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px; background: #fff; text-align: left; }
+.region-site.is-now { border-color: var(--brand-500); background: var(--brand-50, #eef6f2); }
+.region-site__name { font-size: 13px; font-weight: 800; color: var(--ink); }
+.region-site__meta { font-size: 11px; color: var(--muted); }
+
+/* ② 1회용 청소코드 — 업장별 접기 */
+#admin-group-tools .section-head h2 { white-space: nowrap; }
+.code-folds { display: grid; gap: 8px; }
+.code-fold { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); overflow: hidden; }
+.code-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px; cursor: pointer; list-style: none; }
+.code-fold > summary::-webkit-details-marker { display: none; }
+.code-fold > summary::before { content: '▸'; margin-right: 6px; color: var(--brand-600); font-size: 11px; transition: transform .15s ease; }
+.code-fold[open] > summary::before { transform: rotate(90deg); }
+.code-fold__name { flex: 1; min-width: 0; font-size: 13px; }
+.code-fold__name strong { display: block; font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-fold__stat { display: inline-flex; gap: 4px; flex: none; }
+.code-fold[open] > summary { border-bottom: 1px solid var(--line); background: #fff; }
+.code-fold > section { border: 0; border-radius: 0; background: #fff; }
+
+/* ③ 권한 관리 (최고관리자 · 부관리자) */
+.perm-panel .perm-owners { display: grid; gap: 8px; margin-bottom: 12px; }
+.perm-owner { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); }
+.perm-owner.is-ceo { border-color: var(--brand-500); background: var(--brand-50, #eef6f2); }
+.perm-owner__badge { padding: 3px 8px; border-radius: 999px; background: var(--brand-700); color: #fff; font-size: 10.5px; font-weight: 900; white-space: nowrap; }
+.perm-owner.is-manager .perm-owner__badge { background: #48607a; }
+.perm-owner strong { display: block; font-size: 13px; }
+.perm-owner span.tiny { display: block; margin-top: 2px; }
+.perm-group { margin-top: 8px; border: 1px solid var(--line); border-radius: 13px; background: #fff; overflow: hidden; }
+.perm-group > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; font-size: 12.5px; font-weight: 900; color: var(--brand-800); background: var(--surface-2); cursor: pointer; list-style: none; }
+.perm-group > summary::-webkit-details-marker { display: none; }
+.perm-list { display: grid; gap: 0; }
+.perm-row { padding: 10px 12px; border-top: 1px solid var(--line); }
+.perm-row__label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
+.perm-row__label input { width: 18px; height: 18px; accent-color: var(--brand-600); }
+.perm-row p { margin: 4px 0 0 26px; }
+.perm-row.is-sensitive .perm-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #fde8e6; color: #b3261e; font-size: 10px; font-style: normal; font-weight: 900; }
+.perm-row.is-sensitive { background: #fffdf6; }
+
+/* ④ 구글 드라이브 자동 백업 */
+.drive-auto-card__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.drive-auto-card__stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.drive-auto-card__stats > div { padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); text-align: center; }
+.drive-auto-card__stats strong { display: block; font-size: 17px; font-weight: 900; color: var(--brand-800); }
+.drive-auto-card__stats span { font-size: 10.5px; color: var(--muted); }
+.drive-auto-log { display: grid; gap: 5px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.drive-auto-log li { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 8px; padding: 7px 9px; border-radius: 10px; background: var(--surface-3, #f4f6f5); font-size: 11.5px; }
+.drive-auto-log strong { font-size: 11.5px; color: var(--brand-800); }
+.drive-auto-log span.tiny { text-align: right; }
+.drive-settings .drive-auto { margin: 8px 0 2px; }
+
+/* ⑤ 담당팀 관리 업장 — 주간(7일) 회전 휠 */
+.week-board { display: grid; gap: 10px; }
+.week-wheel { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 12px 2px 10px; overflow: visible; }
+.week-wheel__day { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 1px; padding: 8px 1px 7px; border: 1px solid var(--line); border-radius: 13px; background: #fff; transition: transform .18s ease, opacity .18s ease, box-shadow .18s ease; transform-origin: 50% 70%; }
+.week-wheel__day.is-center { border-color: var(--brand-600); background: linear-gradient(180deg, #ffffff, var(--brand-50, #eef6f2)); box-shadow: 0 6px 16px rgba(20, 80, 60, .14); padding: 12px 2px 11px; }
+.week-wheel__wd { font-size: 11.5px; font-weight: 900; color: var(--ink-soft); }
+.week-wheel__day.is-center .week-wheel__wd { font-size: 18px; color: var(--brand-700); }
+.week-wheel__day.is-today .week-wheel__wd { color: var(--brand-700); }
+.week-wheel__date { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.week-wheel__day.is-center .week-wheel__date { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.week-wheel__count { font-size: 9px; font-weight: 800; color: var(--brand-600); white-space: nowrap; }
+.week-wheel__day.is-center .week-wheel__count { font-size: 11px; }
+.week-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.week-day-head strong { font-size: 15px; font-weight: 900; }
+.week-list { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; }
+.week-row { display: grid; grid-template-columns: 22px 1fr auto auto; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); }
+.week-row.is-done { background: #f2f7f4; border-color: #cfe4d9; opacity: .92; }
+.week-row__no { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--brand-700); color: #fff; font-size: 11px; font-weight: 900; }
+.week-row.is-done .week-row__no { background: #9bb3a6; }
+.week-row__main { min-width: 0; display: grid; gap: 1px; text-align: left; background: none; border: 0; padding: 0; }
+.week-row__main strong { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-row.is-done .week-row__main strong { color: var(--ink-soft); }
+.week-row__move { display: inline-flex; flex-direction: column; gap: 2px; }
+.week-move { width: 26px; height: 20px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; font-size: 9px; line-height: 1; color: var(--brand-700); }
+.week-move[disabled] { opacity: .3; }
+.week-empty { padding: 18px 12px; }
+
+/* 보고 등록 뒤 드라이브 자동 백업 한 줄 */
+.sent-card__backup { margin: 6px 0 0; padding: 6px 9px; border-radius: 9px; background: #eef6f2; font-size: 11.5px; font-weight: 800; color: var(--brand-800); }
+.sent-card__backup[data-sent-backup="failed"] { background: #fde8e6; color: #b3261e; }
+.sent-card__backup[data-sent-backup="off"] { background: var(--surface-3, #f4f6f5); color: var(--muted); font-weight: 700; }
+.week-idle { margin-top: 4px; border: 1px dashed var(--line-strong); border-radius: 12px; padding: 8px 10px; background: #fbfcfb; }
+.week-idle > summary { font-size: 12px; font-weight: 800; color: var(--ink-soft); cursor: pointer; }
+
+/* ============================================================
+   v2.22.0 (#5306) — 담당팀 업장 카드 슬림 통합 · 일반 보고서 양식
+   ============================================================ */
+
+.site-head-card { padding: 12px 13px 10px; }
+.site-head-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.site-head-card__who { min-width: 0; }
+.site-head-card__who h2 { font-size: 16.5px; font-weight: 900; line-height: 1.3; word-break: keep-all; }
+.site-head-card__who p { margin-top: 2px; }
+.site-head-card__actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.site-head-card__actions .sort-btn { font-size: 11px; }
+.site-head-card__actions .btn { font-size: 11.5px; padding: 6px 9px; }
+.site-head-card__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; padding: 8px 10px; border-radius: 11px; background: var(--surface-3, #f4f6f5); }
+.site-head-card__trash { min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-head-card__trash em { margin-right: 6px; font-style: normal; font-size: 10.5px; font-weight: 900; color: var(--brand-700); }
+.site-head-card__start { flex: none; min-width: 64px; }
+.site-head-card__clock { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.site-head-card__clock.is-set { color: var(--ink-soft); font-weight: 700; }
+.site-head-card__toggle { margin-top: 6px; font-size: 12px; font-weight: 800; color: var(--brand-700); }
+.site-head-card__more { margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.site-head-card__when { margin-top: 10px; }
+.site-head-card__more .field-info__list { margin-top: 2px; }
+.site-head-card__more .hint { margin-top: 8px; }
+
+/* 일반 보고서 — ① 현장정보 ② 청소공정 ③ 청소사진 ④ 특이사항 */
+.report-doc__block > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.report-doc__site .report-doc__meta { margin-top: 4px; }
+.report-doc__issues .report-doc__issue-line { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--line); }
+.report-doc__issues .report-doc__issue-line:first-of-type { margin-top: 4px; padding-top: 0; border-top: 0; }
+.report-doc__issue-line > strong { display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 900; color: var(--brand-800); }
+.report-doc__issue-line ul { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.55; }
+.report-doc__issue-line p { margin: 0; font-size: 12px; line-height: 1.6; }
+.report-doc__rest { margin-top: 8px; }
+.report-doc__rest > summary { font-size: 11.5px; font-weight: 800; color: var(--muted); cursor: pointer; }
