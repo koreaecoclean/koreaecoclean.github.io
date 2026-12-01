@@ -712,6 +712,8 @@ export function createCustomerView(container) {
    */
   function contractFilesTemplate({ site = null, viewer = null } = {}) {
     const siteId = site && site.id ? site.id : '';
+    // 견적만 있는 방(업장 아직 없음)에는 계약서 파일 칸을 그리지 않습니다.
+    if (!siteId) return '';
     const files = (site && Array.isArray(site.contractFiles) ? site.contractFiles : []).filter((file) => file && file.url);
     const isAdmin = !!(viewer && viewer.role === 'admin');
     return `
