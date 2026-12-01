@@ -25,7 +25,7 @@ import {
   fmtWon,
   localDateOf,
 } from '../ui.js';
-import { store, countReportPhotos, reportNoOf, QUOTE_STATUS, AGREEMENT_STATUS, isExtraQuote, INVOICE_STATUS, billingMonthLabel, COMPLAINT_TYPES } from '../store.js';
+import { store, countReportPhotos, reportNoOf, QUOTE_STATUS, AGREEMENT_STATUS, isExtraQuote, INVOICE_STATUS, billingMonthLabel, COMPLAINT_TYPES, BIZ_INFO_FIELDS } from '../store.js';
 import { CATEGORY_META, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import {
   getSession,
@@ -35,6 +35,8 @@ import {
   redeemRoomCode,
 } from '../auth.js';
 import { openQuoteSheet, openAgreementSheet } from './quote-contract.js';
+import { quoteFormTemplate, emptyQuoteDraft, quoteDraftPricing, quoteCalcHtml, frequencyTextOf, bizLicenseCardTemplate } from './quote-form.js';
+import { ocrBizLicense } from '../biz-license.js';
 import { openReportSheet } from './report-sheet.js';
 import {
   supplyNeedsPanelTemplate,
@@ -69,6 +71,11 @@ export function createCustomerView(container) {
     category: '',
     previewCode: '',
     roomTab: '',
+    // v2.20.0 — ① 견적 「견적하기」 작성 폼 (대표) · ② 계약 사업자등록증 첨부 · OCR
+    quoteOpen: false,
+    quoteDraft: null,
+    quoteSettings: null,
+    biz: { open: false, busy: false, progress: 0, status: '', error: '', note: '', ref: null, info: null },
     // 10단계 — 고객이 보내는 불편 사항(컴플레인) 초안 · 접수 목록
     complaint: { photos: [] },
     complaints: [],
@@ -608,70 +615,94 @@ export function createCustomerView(container) {
       </section>`;
   }
 
-  function quoteTabTemplate(documents) {
-    const all = (documents.quotes || []).filter((quote) => quote.status !== 'draft');
+  /**
+   * ① 견적 탭 — 대표(최고관리자)에게는 그 자리에서 여는 「견적하기」 폼을 함께 그립니다.
+   * 고객에게는 지금까지처럼 도착한 견적서만 보입니다.
+   */
+  function quoteTabTemplate(documents, { viewer = null, site = null } = {}) {
+    const isAdmin = !!(viewer && viewer.role === 'admin');
+    const all = (documents.quotes || []).filter((quote) => quote.status !== 'draft' || isAdmin);
     const extra = all.filter(isExtraQuote);
     const quotes = all.filter((quote) => !isExtraQuote(quote));
     const issues = documents.issues || [];
+    const latest = quotes.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
+    const actions = isAdmin && site
+      ? `<div class="quote-actions" data-quote-actions>
+           <button class="btn btn--primary btn--block" type="button" data-quote-open="${esc(latest ? latest.id : '')}">
+             ${latest ? '✏️ 견적 수정' : '🧮 견적하기 — 주 1~7회 · 할인 5/10%'}
+           </button>
+           ${latest ? '<button class="btn btn--quiet btn--sm btn--block" type="button" data-quote-open="new">+ 새 견적하기</button>' : ''}
+         </div>`
+      : '';
+    const formHtml = isAdmin && site && state.quoteOpen && state.quoteDraft
+      ? quoteFormTemplate({
+          site,
+          quote: state.quoteDraft.editingId ? { id: state.quoteDraft.editingId } : null,
+          draft: state.quoteDraft,
+          settings: state.quoteSettings,
+          presets: store.presetsFor('process'),
+        })
+      : '';
     const empty = !quotes.length && !extra.length && !issues.length;
-    if (empty) {
-      return `<section class="panel">${emptyDoc('아직 견적서가 없습니다', '견적서가 도착하면 이곳에서 확인하실 수 있습니다.')}</section>`;
-    }
     return `
-      <div class="stack-10">
-        ${extra.length ? `<div class="stack-10" data-extra-quotes>${extra.map(extraQuoteCardTemplate).join('')}</div>` : ''}
-        ${customerIssueListTemplate(issues)}
-        ${quotes
-          .map((quote) => {
-            const status = QUOTE_STATUS[quote.status] || QUOTE_STATUS.draft;
-            const meta = categoryMetaOf(quote, 'clientCategory', 'clientCategoryLabel');
-            return `
-              <section class="panel doc-tab" data-quote-tab="${esc(quote.id)}">
-                <div class="section-head">
-                  <div>
-                    <h2>견적서</h2>
-                    <p>${esc(quote.no)} · ${esc(meta.short || '')}</p>
-                  </div>
-                  <span class="badge ${status.badge}">${esc(status.label)}</span>
-                </div>
-                <dl class="kv kv--left">
-                  <dt>청소 주기</dt><dd>${esc(quote.frequency)}</dd>
-                  <dt>기본 청소</dt><dd>${esc(quote.scope || '-')}</dd>
-                  <dt>추가 업무</dt><dd>${esc(quote.extraScope || '-')}</dd>
-                  <dt>면적</dt><dd>${esc(quote.area || '현장 확인 후 협의')}</dd>
-                  <dt>월 견적금액</dt><dd><strong>${esc(fmtWon(quote.amount))}</strong> <span class="tiny muted">${quote.vatIncluded ? '부가세 포함' : '부가세 별도'}</span></dd>
-                  <dt>유효기간</dt><dd>${esc(quote.validUntil ? `${quote.validUntil}까지` : '협의')}</dd>
-                </dl>
-                ${quotePhotosTemplate(quote)}
-                <button class="btn btn--primary btn--block" type="button" data-open-quote="${esc(quote.id)}">견적서 시트 보기</button>
-              </section>`;
-          })
-          .join('')}
-      </div>`;
+      ${formHtml}
+      ${formHtml ? '' : actions}
+      ${
+        empty
+          ? `<section class="panel">${emptyDoc(
+              '아직 견적서가 없습니다',
+              isAdmin
+                ? '위 [견적하기]를 누르면 이 업장 정보로 견적서를 바로 만들 수 있습니다.'
+                : '견적서가 도착하면 이곳에서 확인하실 수 있습니다.',
+            )}</section>`
+          : `<div class="stack-10">
+               ${extra.length ? `<div class="stack-10" data-extra-quotes>${extra.map(extraQuoteCardTemplate).join('')}</div>` : ''}
+               ${customerIssueListTemplate(issues)}
+               ${quotes
+                 .map((quote) => {
+                   const status = QUOTE_STATUS[quote.status] || QUOTE_STATUS.draft;
+                   const meta = categoryMetaOf(quote, 'clientCategory', 'clientCategoryLabel');
+                   return `
+                     <section class="panel doc-tab" data-quote-tab="${esc(quote.id)}">
+                       <div class="section-head">
+                         <div>
+                           <h2>견적서</h2>
+                           <p>${esc(quote.no)} · ${esc(meta.short || '')}</p>
+                         </div>
+                         <span class="badge ${status.badge}">${esc(status.label)}</span>
+                       </div>
+                       <dl class="kv kv--left">
+                         <dt>청소 주기</dt><dd>${esc(quote.frequency)}</dd>
+                         <dt>기본 청소</dt><dd>${esc(quote.scope || '-')}</dd>
+                         <dt>추가 업무</dt><dd>${esc(quote.extraScope || '-')}</dd>
+                         <dt>면적</dt><dd>${esc(quote.area || '현장 확인 후 협의')}</dd>
+                         <dt>월 견적금액</dt><dd><strong>${esc(fmtWon(quote.amount))}</strong> <span class="tiny muted">${quote.vatIncluded ? '부가세 포함' : '부가세 별도'}</span></dd>
+                         ${
+                           quote.discount && quote.discount.rate
+                             ? `<dt>할인</dt><dd>${esc(String(quote.discount.rate))}% · −${esc(fmtWon(quote.discount.amount))}${
+                                 quote.baseAmount ? ` <span class="tiny muted">기준가 ${esc(fmtWon(quote.baseAmount))}</span>` : ''
+                               }</dd>`
+                             : ''
+                         }
+                         <dt>유효기간</dt><dd>${esc(quote.validUntil ? `${quote.validUntil}까지` : '협의')}</dd>
+                       </dl>
+                       ${quotePhotosTemplate(quote)}
+                       <button class="btn btn--primary btn--block" type="button" data-open-quote="${esc(quote.id)}">견적서 시트 보기</button>
+                     </section>`;
+                 })
+                 .join('')}
+             </div>`
+      }`;
   }
 
-  function bizLicenseTemplate(agreement) {
-    const ref = agreement ? agreement.bizLicense : null;
-    return `
-      <div class="biz-license" data-biz-license>
-        <div class="section-head">
-          <h3>고객사 사업자등록증</h3>
-          <p>${ref ? '등록됨' : '미등록'}</p>
-        </div>
-        ${
-          ref
-            ? `<div class="biz-license__preview"><img src="${esc(store.photoThumbUrl(ref))}" alt="사업자등록증" loading="lazy" decoding="async"></div>`
-            : '<p class="tiny muted">사업자등록증 사진을 올려 주세요. 계약 정보 확인에 사용됩니다.</p>'
-        }
-        ${
-          agreement
-            ? `<label class="btn btn--quiet btn--sm biz-license__btn">
-                 ${ref ? '사진 다시 올리기' : '사업자등록증 올리기'}
-                 <input type="file" accept="image/*" hidden data-biz-license-input="${esc(agreement.id)}">
-               </label>`
-            : ''
-        }
-      </div>`;
+  /** ② 계약 — 사업자등록증 첨부 · 사업자정보 확인 · 계약서 자동 생성 (v2.20.0). */
+  function bizLicenseTemplate({ site = null, agreement = null, viewer = null } = {}) {
+    return bizLicenseCardTemplate({
+      site: site || { id: '', bizLicense: null, bizInfo: {} },
+      agreement,
+      viewer,
+      biz: state.biz,
+    });
   }
 
   function contractMemoTemplate(agreement) {
@@ -685,14 +716,14 @@ export function createCustomerView(container) {
       </div>`;
   }
 
-  function contractTabTemplate(documents) {
+  function contractTabTemplate(documents, { viewer = null, site = null } = {}) {
     const agreement = (documents.agreements || [])[0] || null;
     if (!agreement) {
       return `
         <section class="panel">
           <div class="section-head"><h2>계약서</h2><p>준비 중</p></div>
           ${emptyDoc('아직 계약서가 없습니다', '견적서를 확인하고 계약을 진행하시면 표준 계약서가 만들어집니다.')}
-          ${bizLicenseTemplate(null)}
+          ${bizLicenseTemplate({ site, agreement: null, viewer })}
         </section>`;
     }
     const status = AGREEMENT_STATUS[agreement.status] || AGREEMENT_STATUS.draft;
@@ -753,7 +784,7 @@ export function createCustomerView(container) {
                  </ul></div></details>`
             : ''
         }
-        ${bizLicenseTemplate(agreement)}
+        ${bizLicenseTemplate({ site, agreement, viewer })}
         ${contractMemoTemplate(agreement)}
       </section>`;
   }
@@ -1144,8 +1175,8 @@ export function createCustomerView(container) {
                <p>견적서를 확인하신 뒤 <b>이 견적으로 계약 진행</b>을 누르면 표준 계약서로 넘어갑니다. 계약서에 전자서명하시면 정기청소 현장이 바로 등록됩니다.</p>
                <button class="btn btn--primary btn--block" type="button" data-open-quote="${esc(quote.id)}">견적서 확인 · 계약 진행</button>
              </section>
-             ${quoteTabTemplate(documents)}`
-          : contractTabTemplate(documents)
+             ${quoteTabTemplate(documents, { viewer: session, site: null })}`
+          : contractTabTemplate(documents, { viewer: session, site: null })
       }
 
       <section class="panel">
@@ -1198,7 +1229,7 @@ export function createCustomerView(container) {
 
       ${viewer.preview ? '' : profilePanelTemplate(viewer)}
 
-      ${tab === 'quote' ? quoteTabTemplate(documents) : tab === 'contract' ? contractTabTemplate(documents) : manageTabTemplate(site, stats, viewer, schedule, documents.invoices, documents.complaints)}
+      ${tab === 'quote' ? quoteTabTemplate(documents, { viewer, site }) : tab === 'contract' ? contractTabTemplate(documents, { viewer, site }) : manageTabTemplate(site, stats, viewer, schedule, documents.invoices, documents.complaints)}
     `;
   }
 
@@ -1291,6 +1322,8 @@ export function createCustomerView(container) {
       complaints: await store.listComplaints({ siteId: site.id }, { actor: session }).catch(() => []),
     };
     state.complaints = documents.complaints;
+    state.documents = documents;
+    state.viewer = { ...session, preview: false };
     if (!['quote', 'contract', 'manage'].includes(state.roomTab)) state.roomTab = 'manage';
     if (token !== renderToken) return;
     container.innerHTML = roomTemplate(site, stats, { ...session, preview: false }, documents, schedule);
@@ -1358,6 +1391,7 @@ export function createCustomerView(container) {
       complaints: await store.listComplaints({ siteId: site.id }, { actor: session }).catch(() => []),
     };
     state.complaints = documents.complaints;
+    state.documents = documents;
 
     const viewer = {
       name: session.name,
@@ -1372,6 +1406,7 @@ export function createCustomerView(container) {
       .listSchedule({ from: toISODate(), to: toISODate(new Date(Date.now() + 13 * 86400000)) }, { actor: session })
       .catch(() => null);
 
+    state.viewer = viewer;
     container.innerHTML = previewBanner(session, site, pool) + roomTemplate(site, stats, viewer, documents, previewSchedule);
   }
 
@@ -1439,6 +1474,11 @@ export function createCustomerView(container) {
   }
 
   async function onSubmit(event) {
+    if (event.target.matches('[data-biz-form]')) {
+      event.preventDefault();
+      await saveBizInfo(event.target);
+      return;
+    }
     if (event.target.matches('[data-customer-process-form]')) {
       event.preventDefault();
       await saveSiteProcess(event.target);
@@ -1538,12 +1578,146 @@ export function createCustomerView(container) {
     }
   }
 
-  async function uploadBizLicense(agreementId, files) {
+  /* ---------------- v2.20.0 — ① 견적 「견적하기」 · ② 계약 사업자등록증 ---------------- */
+
+  /** 지금 견적 폼에 입력된 값을 상태로 옮깁니다(버튼을 누를 때 값이 날아가지 않게). */
+  function captureQuoteDraft() {
+    const form = $('[data-quote-form]', container);
+    if (!form || !state.quoteDraft) return;
+    form.querySelectorAll('[data-quote-field]').forEach((input) => {
+      state.quoteDraft[input.dataset.quoteField] = input.value;
+    });
+  }
+
+  /** 폼만 그 자리에서 다시 그립니다(스크롤 · 화면 이동 없이 견적가만 새로). */
+  function paintQuoteForm() {
+    const box = $('[data-quote-form]', container);
+    if (!box || !state.quoteDraft || !state.site) return;
+    const holder = document.createElement('div');
+    holder.innerHTML = quoteFormTemplate({
+      site: state.site,
+      quote: state.quoteDraft.editingId ? { id: state.quoteDraft.editingId } : null,
+      draft: state.quoteDraft,
+      settings: state.quoteSettings,
+      presets: store.presetsFor('process'),
+    });
+    const next = holder.firstElementChild;
+    if (next) box.replaceWith(next);
+  }
+
+  /** 견적 폼 열기 — '' 이면 비어 있는 새 견적, 'new' 는 비우기, id 면 그 견적 고치기. */
+  async function openQuoteForm(target) {
+    if (!state.site) return;
+    try {
+      if (!state.quoteSettings) state.quoteSettings = await store.getQuoteSettings();
+      const quoteId = target && target !== 'new' ? target : '';
+      const quote = quoteId ? await store.getQuote(quoteId).catch(() => null) : null;
+      state.quoteDraft = emptyQuoteDraft(state.site, quote);
+      state.quoteOpen = true;
+      await render();
+      const form = $('[data-quote-form]', container);
+      if (form) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch (error) {
+      toast(error.message || '견적 폼을 열지 못했습니다.', { tone: 'error' });
+    }
+  }
+
+  /** 폼 값 → store 에 저장. send 면 고객 방에 바로 보입니다(발송), draft 면 작성 중으로 남습니다. */
+  async function saveQuoteDraft(mode, button) {
+    captureQuoteDraft();
+    const site = state.site;
+    const draft = state.quoteDraft;
+    if (!site || !draft) return;
+    const pricing = quoteDraftPricing(draft, state.quoteSettings);
+    if (!pricing.supplyAmount) {
+      toast('평수를 넣거나 직접 조정 금액을 입력해 견적가를 만들어 주세요.', { tone: 'error' });
+      return;
+    }
+    if (button) button.disabled = true;
+    try {
+      const scopeText = (draft.processes || []).join(' → ');
+      const payload = {
+        frequency: frequencyTextOf(draft),
+        area: draft.area || (draft.pyeong ? `${draft.pyeong}평` : '') || site.area || '',
+        scope: scopeText,
+        extraScope: scopeText,
+        processes: (draft.processes || []).slice(),
+        baseAmount: pricing.baseAmount,
+        discount: {
+          rate: pricing.discountRate,
+          baseAmount: pricing.baseAmount,
+          amount: pricing.discountAmount,
+          supplyAmount: pricing.supplyAmount,
+          vatAmount: pricing.vatAmount,
+          totalAmount: pricing.totalAmount,
+          note: pricing.discountRate ? `하도급비용할인 ${pricing.discountRate}%` : '',
+        },
+        supplyAmount: pricing.supplyAmount,
+        vatAmount: pricing.vatAmount,
+        totalAmount: pricing.totalAmount,
+        amount: pricing.supplyAmount,
+        vatIncluded: false,
+        estimate: pricing,
+        memo: draft.memo || '',
+        actor: state.actor ? state.actor.name : '대표',
+      };
+      let quote = null;
+      if (draft.editingId) {
+        quote = await store.updateQuote(draft.editingId, payload, { actor: state.actor });
+      } else {
+        quote = await store.createQuoteForSite(site.id, payload, { actor: state.actor });
+      }
+      if (mode === 'send') quote = await store.sendQuote(quote.id, { actor: state.actor });
+      if (draft.workHours) {
+        await store.updateSiteSurvey(site.id, { hours: draft.workHours }, { actor: state.actor }).catch(() => null);
+      }
+      state.quoteOpen = false;
+      state.quoteDraft = null;
+      await render();
+      toast(
+        mode === 'send'
+          ? `${quote.no} 견적서를 저장하고 고객 방에 공개했습니다 · 월 ${fmtWon(quote.amount)} (부가세 별도)`
+          : `${quote.no} 견적서를 초안으로 저장했습니다. [견적 수정]에서 이어서 쓰세요.`,
+        { duration: 8000 },
+      );
+    } catch (error) {
+      if (button) button.disabled = false;
+      toast(error.message || '견적서를 저장하지 못했습니다.', { tone: 'error' });
+    }
+  }
+
+  function paintBizProgress() {
+    const box = $('[data-biz-progress]', container);
+    if (!box) return;
+    const percent = Math.max(4, Math.round((state.biz.progress || 0) * 100));
+    const bar = box.querySelector('span');
+    if (bar) bar.style.width = `${percent}%`;
+    const label = box.querySelector('p');
+    if (label) label.textContent = `${state.biz.status || '사진 읽는 중'} · ${percent}%`;
+  }
+
+  /** 현재 화면의 사업자등록증 자리만 다시 그립니다. */
+  function paintBizCard() {
+    const box = $('[data-biz-license]', container);
+    if (!box) return;
+    const agreement = ((state.documents && state.documents.agreements) || [])[0] || null;
+    const holder = document.createElement('div');
+    holder.innerHTML = bizLicenseTemplate({ site: state.site, agreement, viewer: state.viewer || null });
+    const next = holder.firstElementChild;
+    if (next) box.replaceWith(next);
+  }
+
+  /**
+   * 사업자등록증 첨부 → 사진 저장 → 브라우저 OCR(무료) → 확인 폼 채우기.
+   * 인식이 안 되면 빈 확인 폼을 열어 직접 입력할 수 있게 합니다.
+   */
+  async function attachBizLicense(siteId, agreementId, files) {
     const file = Array.from(files || [])[0];
     if (!file) return;
+    state.biz = { ...state.biz, busy: true, progress: 0.02, status: '사진 다듬는 중', error: '', open: false };
+    paintBizCard();
     try {
-      toast('사업자등록증 처리 중…', { duration: 1200 });
-      const prepared = await preparePhoto(file);
+      const prepared = await preparePhoto(file, { keepOriginal: false });
       const ref = await store.savePhoto({
         dataUrl: prepared.dataUrl,
         thumb: prepared.thumb,
@@ -1551,11 +1725,102 @@ export function createCustomerView(container) {
         height: prepared.height,
         caption: '고객사 사업자등록증',
       });
-      await store.updateAgreementMeta(agreementId, { bizLicense: ref });
-      await render();
-      toast('사업자등록증을 저장했습니다.');
+      state.biz.ref = ref;
+      const result = await ocrBizLicense(file, {
+        onProgress: (progress, status) => {
+          state.biz.progress = progress;
+          state.biz.status = status;
+          paintBizProgress();
+        },
+      });
+      const fields = result.fields || {};
+      state.biz.info = { ...(state.biz.info || {}), ...fields };
+      state.biz.note = fields.bizNumber || fields.companyName
+        ? `사업자등록증에서 읽었습니다${fields.checksumOk === false ? ' (사업자번호 확인값이 맞지 않아 한 번 봐 주세요)' : ''}. 틀린 칸은 직접 고쳐 주세요.`
+        : '사진에서 값을 읽지 못했습니다. 아래 칸에 직접 입력해 주세요.';
+      state.biz.open = true;
+      state.biz.busy = false;
+      state.biz.progress = 1;
+      state.biz.status = '인식 완료';
     } catch (error) {
-      toast(error.message || '사업자등록증을 저장하지 못했습니다.', { tone: 'error' });
+      state.biz.busy = false;
+      state.biz.open = true;
+      state.biz.error = error.message || '사진을 읽지 못했습니다.';
+      state.biz.note = '사진에서 값을 읽지 못했습니다. 아래 칸에 직접 입력해 주세요.';
+    }
+    state.biz.siteId = siteId;
+    state.biz.agreementId = agreementId;
+    await render();
+  }
+
+  /** 확인 폼 → 업장(또는 계약서)에 사업자정보 저장. */
+  async function saveBizInfo(form) {
+    const info = {};
+    form.querySelectorAll('[data-biz-field]').forEach((input) => {
+      info[input.dataset.bizField] = input.value.trim();
+    });
+    if (!info.bizNumber && !info.companyName) {
+      toast('상호나 사업자등록번호를 확인해 주세요.', { tone: 'error' });
+      return;
+    }
+    const button = form.querySelector('button[type=submit]');
+    if (button) button.disabled = true;
+    const siteId = state.biz.siteId || (state.site && state.site.id) || '';
+    try {
+      if (!siteId && state.biz.agreementId) {
+        // 견적 전용 방(업장 없음) — 계약서에 그대로 붙입니다.
+        await store.updateAgreementMeta(state.biz.agreementId, {
+          bizLicense: state.biz.ref || undefined,
+          contractMemo: undefined,
+        }, { actor: state.actor });
+        toast('사업자등록증을 계약서에 붙였습니다.');
+      } else {
+        const result = await store.saveSiteBizLicense(
+          siteId,
+          { bizLicense: state.biz.ref || undefined, bizInfo: { ...info, source: 'ocr', edited: true } },
+          { actor: state.actor },
+        );
+        toast(
+          result.savedTo === 'agreement'
+            ? '사업자등록증과 사업자정보를 접수했습니다. 대표가 확인하고 계약서를 완성합니다.'
+            : '사업자등록증과 사업자정보를 저장했습니다.',
+          { duration: 7000 },
+        );
+      }
+      state.biz = { ...state.biz, open: false, error: '', info: { ...info }, busy: false };
+      await render();
+    } catch (error) {
+      if (button) button.disabled = false;
+      toast(error.message || '사업자정보를 저장하지 못했습니다.', { tone: 'error' });
+    }
+  }
+
+  /** 대표 — 사업자정보와 최신 견적(없으면 업장 계약금액)으로 계약서 자동 생성. */
+  async function autoCreateContract(button) {
+    const site = state.site;
+    if (!site) return;
+    const ok = await confirmDialog({
+      title: '계약서를 자동 생성할까요?',
+      message: `${site.name} 업장의 최신 견적(없으면 계약금액 · 주기 · 청소공정)과 사업자정보로 표준 도급 계약서를 만듭니다. 만든 뒤 내용을 확인하고 고객에게 발송할 수 있습니다.`,
+      confirmLabel: '계약서 생성',
+    });
+    if (!ok) return;
+    if (button) button.disabled = true;
+    try {
+      const info = state.biz.info || (state.site && state.site.bizInfo) || {};
+      const agreement = await store.createAgreementForSite(
+        site.id,
+        { bizInfo: info, bizLicense: state.biz.ref || undefined },
+        { actor: state.actor },
+      );
+      await render();
+      toast(`${agreement.no} 계약서를 만들었습니다 · ${agreement.clientBusinessName} · 월 ${fmtWon(agreement.amount)}`, {
+        duration: 8000,
+      });
+      await openAgreementSheet(agreement.id, { role: 'admin', onChanged: render });
+    } catch (error) {
+      if (button) button.disabled = false;
+      toast(error.message || '계약서를 만들지 못했습니다.', { tone: 'error' });
     }
   }
 
@@ -1568,10 +1833,14 @@ export function createCustomerView(container) {
       return;
     }
     const input = event.target.closest('[data-biz-license-input]');
-    if (!input) return;
-    const files = Array.from(input.files || []);
-    input.value = '';
-    await uploadBizLicense(input.dataset.bizLicenseInput, files);
+    if (input) {
+      const files = Array.from(input.files || []);
+      input.value = '';
+      const section = input.closest('[data-contract-tab]');
+      const agreementId = section ? section.dataset.contractTab : state.biz.agreementId || '';
+      await attachBizLicense(input.dataset.bizLicenseInput || (state.site && state.site.id) || '', agreementId, files);
+      return;
+    }
   }
 
   /* ---------------- 10단계 — 불편 사항 접수 · 사진 ---------------- */
@@ -1747,6 +2016,93 @@ export function createCustomerView(container) {
       return;
     }
 
+    /* v2.20.0 — ① 견적 「견적하기」 폼 */
+    const quoteOpen = event.target.closest('[data-quote-open]');
+    if (quoteOpen) {
+      await openQuoteForm(quoteOpen.dataset.quoteOpen || '');
+      return;
+    }
+    const quoteProcess = event.target.closest('[data-quote-process]');
+    if (quoteProcess && state.quoteDraft) {
+      captureQuoteDraft();
+      const name = quoteProcess.dataset.quoteProcess;
+      const list = state.quoteDraft.processes || [];
+      const exists = list.some((row) => String(row).toLowerCase() === String(name).toLowerCase());
+      state.quoteDraft.processes = exists
+        ? list.filter((row) => String(row).toLowerCase() !== String(name).toLowerCase())
+        : [...list, name];
+      paintQuoteForm();
+      return;
+    }
+    const quoteCustom = event.target.closest('[data-quote-custom-add]');
+    if (quoteCustom && state.quoteDraft) {
+      captureQuoteDraft();
+      const input = $('[data-quote-custom]', container);
+      const name = (input ? input.value : '').trim();
+      if (!name) {
+        toast('추가할 공정 이름을 입력해 주세요.', { tone: 'error' });
+        return;
+      }
+      const list = state.quoteDraft.processes || [];
+      if (!list.some((row) => String(row).toLowerCase() === name.toLowerCase())) list.push(name);
+      state.quoteDraft.processes = list;
+      paintQuoteForm();
+      return;
+    }
+    const quoteFreq = event.target.closest('[data-quote-freq]');
+    if (quoteFreq && state.quoteDraft) {
+      captureQuoteDraft();
+      state.quoteDraft.perWeek = Number(quoteFreq.dataset.quoteFreq) || 1;
+      paintQuoteForm();
+      return;
+    }
+    const quoteDiscount = event.target.closest('[data-quote-discount]');
+    if (quoteDiscount && state.quoteDraft) {
+      captureQuoteDraft();
+      state.quoteDraft.discountRate = Number(quoteDiscount.dataset.quoteDiscount) || 0;
+      paintQuoteForm();
+      return;
+    }
+    const quoteSave = event.target.closest('[data-quote-save]');
+    if (quoteSave) {
+      await saveQuoteDraft(quoteSave.dataset.quoteSave, quoteSave);
+      return;
+    }
+    const quoteCancel = event.target.closest('[data-quote-cancel]');
+    if (quoteCancel) {
+      state.quoteOpen = false;
+      state.quoteDraft = null;
+      await render();
+      return;
+    }
+
+    /* v2.20.0 — ② 계약 사업자등록증 */
+    const bizManual = event.target.closest('[data-biz-manual]');
+    if (bizManual) {
+      state.biz = {
+        ...state.biz,
+        open: true,
+        busy: false,
+        error: '',
+        info: state.biz.info || (state.site && state.site.bizInfo) || {},
+        note: '사업자등록증의 정보를 직접 적어 주세요. 저장하면 계약서에 그대로 채워집니다.',
+        siteId: state.site ? state.site.id : state.biz.siteId || '',
+      };
+      await render();
+      return;
+    }
+    const bizCancel = event.target.closest('[data-biz-cancel]');
+    if (bizCancel) {
+      state.biz = { ...state.biz, open: false, error: '' };
+      await render();
+      return;
+    }
+    const bizContract = event.target.closest('[data-biz-contract]');
+    if (bizContract) {
+      await autoCreateContract(bizContract);
+      return;
+    }
+
     const openQuote = event.target.closest('[data-open-quote]');
     if (openQuote) {
       await openQuoteSheet(openQuote.dataset.openQuote, { role: 'customer', onChanged: render });
@@ -1850,11 +2206,34 @@ export function createCustomerView(container) {
     }
   }
 
+  /** 견적 폼 — 글자를 넣는 동안에도 견적가가 바로 바뀍니다(포커스 · 스크롤 유지). */
+  async function onInput(event) {
+    if (!state.quoteDraft) return;
+    const field = event.target.closest('[data-quote-field]');
+    if (!field) return;
+    captureQuoteDraft();
+    if (field.dataset.quoteField === 'pyeong' && !state.quoteDraft.area) {
+      state.quoteDraft.area = state.quoteDraft.pyeong ? `${state.quoteDraft.pyeong}평` : '';
+    }
+    const box = $('[data-quote-calc]', container);
+    if (!box) return;
+    const pricing = quoteDraftPricing(state.quoteDraft, state.quoteSettings);
+    const holder = document.createElement('div');
+    holder.innerHTML = quoteCalcHtml(pricing);
+    const next = holder.firstElementChild;
+    if (next) box.replaceWith(next);
+    const saveButtons = container.querySelectorAll('[data-quote-save]');
+    saveButtons.forEach((button) => {
+      button.disabled = !pricing.supplyAmount;
+    });
+  }
+
   function mount() {
     if (mounted) return;
     container.addEventListener('submit', onSubmit);
     container.addEventListener('click', onClick);
     container.addEventListener('change', onChange);
+    container.addEventListener('input', onInput);
     mounted = true;
   }
 

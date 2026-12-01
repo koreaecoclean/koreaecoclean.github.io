@@ -576,13 +576,22 @@ export const QUOTE_TEAM_SIZES = [
   { key: '4', label: '4인 이상' },
 ];
 
+// v2.20.0 — 방문 횟수는 주 1회 ~ 주 7회 일곱 칸입니다(주 4회 · 주 6회도 그 자리에서 고릅니다).
 export const QUOTE_FREQUENCIES = [
   { key: 'week1', label: '주 1회', perWeek: 1 },
   { key: 'week2', label: '주 2회', perWeek: 2 },
   { key: 'week3', label: '주 3회', perWeek: 3 },
+  { key: 'week4', label: '주 4회', perWeek: 4 },
   { key: 'week5', label: '주 5회', perWeek: 5 },
-  { key: 'daily', label: '매일', perWeek: 7 },
+  { key: 'week6', label: '주 6회', perWeek: 6 },
+  { key: 'week7', label: '주 7회', perWeek: 7 },
 ];
+
+/** 견적서 「하도급비용할인」 — 할인 없음 · 5% · 10%. */
+export const QUOTE_DISCOUNT_RATES = [0, 5, 10];
+
+/** 평일 이름 — 청소 요일을 글자로 적을 때 씁니다. */
+export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
 export const QUOTE_EXTRA_PROCESSES = [
   { key: 'carpet', label: '카펫' },
@@ -803,8 +812,10 @@ const QUOTE_SETTINGS_LABELS = {
   frequency_week1: '주 1회 조정',
   frequency_week2: '주 2회 조정',
   frequency_week3: '주 3회 조정',
+  frequency_week4: '주 4회 조정',
   frequency_week5: '주 5회 조정',
-  frequency_daily: '매일 조정',
+  frequency_week6: '주 6회 조정',
+  frequency_week7: '주 7회 조정',
   difficulty_easy: '난이도 쉬움 조정',
   difficulty_normal: '난이도 보통 조정',
   difficulty_hard: '난이도 어려움 조정',
@@ -885,15 +896,11 @@ export function parsePyeong(value) {
 
 function frequencyKeyOf(text) {
   const value = String(text || '');
-  if (/매일|주\s*7\s*회/.test(value)) return 'daily';
-  const match = value.match(/주\s*([1-7])\s*회/);
+  // v2.20.0 — 주 1~7회 모두 읽습니다(매일 = 주 7회).
+  if (/매일|주\s*7\s*(?:회|일)/.test(value)) return 'week7';
+  const match = value.match(/주\s*([1-7])\s*(?:회|일)/);
   if (!match) return '';
-  const count = Number(match[1]);
-  if (count === 1) return 'week1';
-  if (count === 2) return 'week2';
-  if (count === 3) return 'week3';
-  if (count === 5) return 'week5';
-  return '';
+  return `week${Number(match[1])}`;
 }
 
 function priceBaseFor(pyeong, settings) {
@@ -1115,6 +1122,149 @@ function safePyeong(value) {
   return Number.isFinite(value) && value > 0 ? Math.round(value * 10) / 10 : '';
 }
 
+/**
+ * v2.20.0 — 고객사 방 「견적하기」의 견적가 자동 산출.
+ *
+ *   기준가   = 기준표(주 1회) 권장금액 × 방문 횟수(주 1~7회) + 추가 공정 + 대표 직접 조정
+ *   할인액   = 기준가 × 하도급비용할인(0% · 5% · 10%)
+ *   공급가액 = 기준가 − 할인액
+ *   부가세   = 공급가액 × 10%
+ *   합계     = 공급가액 + 부가세
+ *
+ * 관리자 설정(quoteSettings)에 방문 횟수 조정률이 적혀 있으면 그 값을, 없으면 횟수 배수(×N)를 씁니다.
+ * 기준표에 없는 평수는 금액을 지어내지 않고 경고만 남깁니다(대표가 직접 조정으로 채움).
+ */
+export function priceQuote(input = {}) {
+  const settings = normalizeQuoteSettings(input.settings || null);
+  const pyeong = input.pyeong === '' || input.pyeong === null || input.pyeong === undefined
+    ? parsePyeong(input.area)
+    : Number(input.pyeong);
+  const safe = Number.isFinite(pyeong) && pyeong > 0 ? Math.round(pyeong * 10) / 10 : '';
+  const perWeek = Math.min(7, Math.max(1, Math.round(Number(input.perWeek) || 1)));
+  const freqKey = `week${perWeek}`;
+  const freqRow = QUOTE_FREQUENCIES.find((row) => row.key === freqKey) || { label: `주 ${perWeek}회`, perWeek };
+  const warnings = [];
+  const lines = [];
+
+  // ① 기준표(주 1회) 권장금액 + 표 밖 평수 규칙
+  const { base, source, note } = priceBaseFor(safe, settings);
+  const pick = settings.recommend;
+  const weeklyBase = base
+    ? pick === 'min'
+      ? base.min
+      : pick === 'max'
+        ? base.max
+        : Math.round((base.min + base.max) / 2)
+    : '';
+  const rangeText = base ? `${base.min.toLocaleString('ko-KR')} ~ ${base.max.toLocaleString('ko-KR')}원` : '';
+  if (!base) warnings.push(note);
+
+  // ② 방문 횟수 — 관리자 조정률이 있으면 그 값, 없으면 횟수 배수(×N).
+  const freqItem = settings.frequency.find((row) => row.key === freqKey) || null;
+  const freqAdjust = freqItem ? adjustmentAmount(freqItem, Number(weeklyBase) || 0) : null;
+  const usesAdjust = freqAdjust !== null && perWeek > 1;
+  const visitFactor = usesAdjust ? null : perWeek;
+  const afterVisits = weeklyBase === ''
+    ? ''
+    : usesAdjust
+      ? Math.max(0, Number(weeklyBase) + freqAdjust)
+      : Math.round(Number(weeklyBase) * visitFactor);
+  if (weeklyBase !== '') {
+    lines.push({
+      key: 'visits',
+      label: `${freqRow.label} 기준가`,
+      detail: usesAdjust
+        ? `기준표 ${Number(weeklyBase).toLocaleString('ko-KR')}원 + 조정 ${freqAdjust < 0 ? '' : '+'}${Number(freqAdjust).toLocaleString('ko-KR')}원`
+        : `기준표(주 1회) ${Number(weeklyBase).toLocaleString('ko-KR')}원 × ${visitFactor}배`,
+      amount: afterVisits,
+    });
+  } else if (perWeek > 1) {
+    warnings.push('면적(평수)이 기준표에 없어 방문 횟수 배수를 계산하지 못했습니다.');
+  }
+
+  // ③ 추가 공정 — 관리자 단가가 있는 공정만 더합니다(없으면 ‘단가 미설정’으로 알립니다).
+  const processes = (Array.isArray(input.processes) ? input.processes : [])
+    .map((row) => toText(row))
+    .filter(Boolean);
+  const processLines = [];
+  let processAmount = 0;
+  for (const label of processes) {
+    const item = settings.extras.find((row) => row.label === label || row.key === label);
+    const amount = item ? adjustmentAmount(item, Number(afterVisits) || 0) : null;
+    if (amount === null) {
+      processLines.push({ label: item ? item.label : label, amount: null, status: 'unset' });
+      warnings.push(`추가 공정 ‘${label}’ 단가가 설정되지 않아 금액에 더하지 않았습니다.`);
+      continue;
+    }
+    processAmount += amount;
+    processLines.push({ label: item.label, amount, status: 'applied' });
+  }
+  if (processAmount) {
+    lines.push({ key: 'processes', label: `추가 공정 ${processLines.filter((row) => row.status === 'applied').length}개`, amount: processAmount });
+  }
+
+  // ④ 대표 직접 조정(±원)
+  const adjustRaw = input.adjustAmount === '' || input.adjustAmount === null || input.adjustAmount === undefined
+    ? 0
+    : Number(String(input.adjustAmount).replace(/[^0-9-]/g, '')) || 0;
+  const adjustAmount = Math.round(adjustRaw);
+  if (adjustAmount) {
+    lines.push({ key: 'adjust', label: '대표 직접 조정', amount: adjustAmount });
+  }
+
+  const baseAmount = afterVisits === '' ? Math.max(0, adjustAmount) : Math.max(0, Number(afterVisits) + processAmount + adjustAmount);
+
+  // ⑤ 하도급비용할인 → 공급가액 → 부가세 → 합계
+  const rate = QUOTE_DISCOUNT_RATES.includes(Number(input.discountRate)) ? Number(input.discountRate) : 0;
+  const discountAmount = rate ? Math.round((baseAmount * rate) / 100) : 0;
+  const supplyAmount = Math.max(0, baseAmount - discountAmount);
+  const vatAmount = Math.round(supplyAmount * 0.1);
+  const totalAmount = supplyAmount + vatAmount;
+
+  return {
+    pyeong: safe,
+    area: toText(input.area),
+    perWeek,
+    frequencyKey: freqKey,
+    frequencyLabel: freqRow.label,
+    base,
+    baseSource: source,
+    rangeText,
+    weeklyBase,
+    visitFactor,
+    freqAdjust: usesAdjust ? freqAdjust : null,
+    afterVisits,
+    processes,
+    processLines,
+    processAmount,
+    adjustAmount,
+    baseAmount,
+    discountRate: rate,
+    discountAmount,
+    supplyAmount,
+    vatAmount,
+    totalAmount,
+    lines,
+    warnings,
+    computedAt: new Date().toISOString(),
+  };
+}
+
+/** 견적서의 할인 한 칸 — 비어 있으면 할인 없음. */
+export function normalizeQuoteDiscount(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const rate = QUOTE_DISCOUNT_RATES.includes(Number(source.rate)) ? Number(source.rate) : 0;
+  return {
+    rate,
+    baseAmount: toAmount(source.baseAmount),
+    amount: toAmount(source.amount),
+    supplyAmount: toAmount(source.supplyAmount),
+    vatAmount: toAmount(source.vatAmount),
+    totalAmount: toAmount(source.totalAmount),
+    note: toText(source.note),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* contract + field operations info                                     */
 /* ------------------------------------------------------------------ */
@@ -1149,6 +1299,42 @@ export function normalizeContract(contract) {
         : !!source.vatIncluded,
     note,
   };
+}
+
+/**
+ * v2.20.0 — 사업자등록증에서 확인한 고객사 사업자정보.
+ *  업장(site.bizInfo)과 계약서(agreement)가 같은 모양을 씁니다.
+ */
+export const BIZ_INFO_FIELDS = [
+  { key: 'companyName', label: '상호(법인명)', short: '상호' },
+  { key: 'bizNumber', label: '사업자등록번호', short: '사업자번호' },
+  { key: 'ceoName', label: '대표자 성명', short: '대표자' },
+  { key: 'address', label: '사업장 소재지', short: '소재지' },
+  { key: 'upjong', label: '업태', short: '업태' },
+  { key: 'jongmok', label: '종목', short: '종목' },
+];
+
+export function normalizeSiteBizInfo(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    companyName: toText(source.companyName),
+    bizNumber: toText(source.bizNumber),
+    ceoName: toText(source.ceoName),
+    address: toText(source.address),
+    upjong: toText(source.upjong),
+    jongmok: toText(source.jongmok),
+    // 'ocr' = 사업자등록증에서 읽음 · 'manual' = 직접 입력 · 'edit' = 읽은 뒤 손봄
+    source: toText(source.source),
+    ocrAt: toText(source.ocrAt),
+    by: toText(source.by),
+    edited: !!source.edited,
+  };
+}
+
+/** 사업자정보가 계약서를 만들 만큼 갖춰졌는지 (상호 · 사업자번호가 핵심). */
+export function bizInfoReady(info) {
+  const row = normalizeSiteBizInfo(info);
+  return !!(row.bizNumber || row.companyName);
 }
 
 /** 팀장(현장) 전용 운영 정보 — 금액은 도급금액만 포함합니다. */
@@ -3198,6 +3384,13 @@ export function normalizeQuote(input) {
     area: toText(source.area),
     amount: toAmount(source.amount),
     vatIncluded: !!source.vatIncluded,
+    // v2.20.0 — 고객사 방 「견적하기」: 청소공정 · 기준가 · 하도급비용할인 · 공급가액 · 부가세 · 합계
+    processes: Array.isArray(source.processes) ? source.processes.map((row) => toText(row)).filter(Boolean) : [],
+    baseAmount: toAmount(source.baseAmount),
+    discount: normalizeQuoteDiscount(source.discount),
+    supplyAmount: toAmount(source.supplyAmount),
+    vatAmount: toAmount(source.vatAmount),
+    totalAmount: toAmount(source.totalAmount),
     billingDay: toText(source.billingDay) || '1',
     periodMonths: Number(source.periodMonths) > 0 ? Math.round(Number(source.periodMonths)) : 12,
     startDate: toText(source.startDate),
@@ -3275,6 +3468,10 @@ export function normalizeAgreement(input) {
     managerTitle: toText(source.managerTitle),
     specialTerms: toText(source.specialTerms),
     bizLicense: source.bizLicense && typeof source.bizLicense === 'object' ? source.bizLicense : null,
+    bizInfo: normalizeSiteBizInfo(source.bizInfo),
+    // v2.20.0 — 사업자등록증의 갑(고객) 업태 · 종목도 계약서에 적습니다.
+    clientUpjong: toText(source.clientUpjong),
+    clientJongmok: toText(source.clientJongmok),
     contractMemo: toText(source.contractMemo),
     signedDate: toText(source.signedDate),
     signature: toText(source.signature),
@@ -3587,6 +3784,7 @@ function normalizeSite(site) {
     contract: normalizeContract(site.contract),
     ops: normalizeOps(site.ops),
     bizLicense: site.bizLicense && typeof site.bizLicense === 'object' ? site.bizLicense : null,
+    bizInfo: normalizeSiteBizInfo(site.bizInfo),
     contractMemo: toText(site.contractMemo),
     // 2단계 — 현장 방문 기록 · 구역별 사진 이력(덮어쓰지 않고 쌓입니다).
     survey: normalizeSurvey(site.survey),
@@ -8962,6 +9160,205 @@ export class Store {
     return next;
   }
 
+  /**
+   * v2.20.0 — 고객사 방 ② 계약: 사업자등록증과 추출한 사업자정보를 보관합니다.
+   *
+   *  · 대표: 업장(site.bizInfo · site.bizLicense)에 저장하고, 같은 업장의 계약서에도 맞춰 둡니다.
+   *  · 고객: 업장 행을 통째로 되쓰면 서버에서 가려진 값(계약 · 출입 비밀번호 · 방문 기록)이
+   *    지워질 수 있으므로, 그 업장의 **계약서(초안)** 에 보관합니다. 대표가 열면 바로 이어받습니다.
+   */
+  async saveSiteBizLicense(siteId, { bizLicense = undefined, bizInfo = undefined } = {}, { actor = null } = {}) {
+    if (isStaffActor(actor)) {
+      throw new StoreError('permission-denied', '사업자등록증은 대표와 그 고객사가 올립니다.');
+    }
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const customer = isCustomerActor(actor);
+    if (customer) {
+      const ids = await this._customerSiteIds(actor);
+      if (!ids.includes(site.id)) {
+        throw new StoreError('permission-denied', '내 업장의 사업자등록증만 올릴 수 있습니다.');
+      }
+    } else if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '사업자등록증은 대표와 그 고객사가 올립니다.');
+    }
+    const info = normalizeSiteBizInfo({
+      ...(site.bizInfo || {}),
+      ...(bizInfo && typeof bizInfo === 'object' ? bizInfo : {}),
+      by: toText(actor && actor.name) || toText(actor && actor.title) || (customer ? '고객' : '대표'),
+      ocrAt: new Date().toISOString(),
+    });
+    const license = bizLicense === undefined ? site.bizLicense || null : bizLicense || null;
+    const who = info.by;
+    const now = new Date().toISOString();
+
+    if (customer) {
+      // 계약서(초안)에 보관 — 대표가 [계약서 자동 생성]으로 그대로 이어받습니다.
+      const agreement = await this.createAgreementForSite(site.id, { bizInfo: info, bizLicense: license }, { actor });
+      this._notify();
+      return { site, agreement, bizInfo: info, savedTo: 'agreement' };
+    }
+
+    const next = normalizeSite({
+      ...site,
+      bizLicense: license,
+      bizInfo: info,
+      // 비어 있던 업장 정보는 사업자등록증 값으로 채웁니다(이미 적힌 값은 그대로 둡니다).
+      bizNumber: toText(site.bizNumber) || info.bizNumber,
+      ceoName: toText(site.ceoName) || info.ceoName,
+      updatedAt: now,
+      history: withHistory(site.history, makeHistoryEntry({
+        actor: who,
+        action: '사업자등록증 등록',
+        note: [info.companyName, info.bizNumber, info.ceoName].filter(Boolean).join(' · '),
+      })),
+    });
+    await this.adapter.put('sites', next);
+    // 같은 업장의 계약서가 있으면 계약서에도 같은 정보를 맞춰 둡니다.
+    const agreements = await this.listAgreements({ siteId: site.id }).catch(() => []);
+    const target = agreements.find((row) => !isAgreementClosed(row.status)) || null;
+    let agreement = target;
+    if (target) {
+      agreement = await this.updateAgreementMeta(target.id, { bizLicense: license }, { actor });
+      agreement = await this.updateAgreement(target.id, {
+        clientBizNumber: info.bizNumber || target.clientBizNumber,
+        clientBusinessName: info.companyName || target.clientBusinessName,
+        clientCeo: info.ceoName || target.clientCeo,
+        clientAddress: info.address || target.clientAddress,
+        clientUpjong: info.upjong,
+        clientJongmok: info.jongmok,
+      }, { actor }).catch(() => agreement);
+    }
+    this._notify();
+    return { site: await this.getSite(site.id, { raw: true }), agreement, bizInfo: info, savedTo: 'site' };
+  }
+
+  /**
+   * v2.20.0 — 고객사 방 ② 계약: 업장의 최신 견적(없으면 업장 계약금액 · 주기)과
+   * 사업자등록증 사업자정보를 합쳐 표준 도급 계약서를 바로 만듭니다.
+   * 이미 계약서가 있으면(초안 · 발송 대기) 그 계약서를 채우고, 체결된 계약서는 건드리지 않습니다.
+   */
+  async createAgreementForSite(siteId, patch = {}, { actor = null } = {}) {
+    denyStaff(actor, '고객 계약서 작성');
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const customer = isCustomerActor(actor);
+    if (customer) {
+      const ids = await this._customerSiteIds(actor);
+      if (!ids.includes(site.id)) {
+        throw new StoreError('permission-denied', '내 업장의 계약서만 만들 수 있습니다.');
+      }
+    }
+    const info = normalizeSiteBizInfo({ ...(site.bizInfo || {}), ...(patch.bizInfo || {}) });
+    const who = toText(actor && actor.name) || toText(actor && actor.title) || (customer ? '고객' : '대표');
+
+    // ① 이 업장의 견적 — 업장 대표 견적 → 금액이 있는 최신 정기 견적 순서.
+    const quotes = (await this.listQuotes({ siteId: site.id }).catch(() => []))
+      .filter((row) => !isExtraQuote(row) && Number(row.amount) > 0);
+    const siteQuote = quotes.find((row) => row.id === site.quoteId) || null;
+    const latestQuote = siteQuote || quotes.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
+
+    // ② 이미 있는 계약서(체결 전)면 그것을 채워 씹니다.
+    const open = (await this.listAgreements({ siteId: site.id }).catch(() => []))
+      .filter((row) => !isAgreementClosed(row.status));
+    let agreement = open.find((row) => row.status === 'draft') || open[0] || null;
+
+    if (!agreement) {
+      if (latestQuote) {
+        agreement = await this.createAgreementFromQuote(latestQuote.id, { actor });
+      } else {
+        // ②-b 견적이 하나도 없으면 업장의 계약 금액 · 주기 · 청소공정으로 만듭니다.
+        const months = 12;
+        const startDate = isoDateOf(patch.startDate) || site.startDate || todayISO();
+        const endDate = isoDateOf(patch.endDate) || addMonthsISO(startDate, months);
+        const now = new Date().toISOString();
+        const amount = toAmount(patch.amount) || toAmount(site.contract && site.contract.contractAmount);
+        agreement = normalizeAgreement({
+          id: uid('contract'),
+          no: await this._nextDocNumber('contracts', 'CT'),
+          quoteId: latestQuote ? latestQuote.id : '',
+          siteId: site.id,
+          status: 'draft',
+          clientAddress: info.address || site.address,
+          clientBusinessName: info.companyName || site.clientName || site.name,
+          clientBizNumber: info.bizNumber || site.bizNumber,
+          clientCeo: info.ceoName || site.ceoName,
+          clientUpjong: info.upjong,
+          clientJongmok: info.jongmok,
+          contactName: site.contactName,
+          contactPhone: site.contactPhone,
+          startDate,
+          endDate,
+          months,
+          amount,
+          vatIncluded: !!(site.contract && site.contract.vatIncluded),
+          billingDay: String((site.contract && site.contract.billingDay) || '').replace(/[^0-9]/g, '').slice(0, 2) || '1',
+          scope: (site.ops && site.ops.process) || '',
+          extraScope: '',
+          frequency: site.frequency || '',
+          workHours: toText(patch.workHours) || toText(site.survey && site.survey.hours),
+          managerName: isCeoActor(actor) ? who : SUPPLIER.ceo,
+          managerTitle: '대표',
+          specialTerms: '',
+          docVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+          source: 'app',
+          history: withHistory([], makeHistoryEntry({
+            actor: who,
+            action: '계약서 자동 생성',
+            note: `${site.name} 업장 정보(계약금액 · 주기 · 청소공정)와 사업자등록증 정보로 만들었습니다`,
+          })),
+        });
+        await this.adapter.put('contracts', agreement);
+        agreement = normalizeAgreement(await this.adapter.get('contracts', agreement.id));
+      }
+    }
+
+    // ③ 사업자등록증에서 확인한 정보 · 대표가 고친 금액을 계약서에 올립니다.
+    const editable = !isAgreementClosed(agreement.status);
+    if (editable) {
+      const patchFields = {
+        clientBusinessName: info.companyName || agreement.clientBusinessName,
+        clientBizNumber: info.bizNumber || agreement.clientBizNumber,
+        clientCeo: info.ceoName || agreement.clientCeo,
+        clientAddress: info.address || agreement.clientAddress,
+        clientUpjong: info.upjong || agreement.clientUpjong,
+        clientJongmok: info.jongmok || agreement.clientJongmok,
+      };
+      if (toAmount(patch.amount)) patchFields.amount = toAmount(patch.amount);
+      if (toText(patch.frequency)) patchFields.frequency = toText(patch.frequency);
+      if (toText(patch.workHours)) patchFields.workHours = toText(patch.workHours);
+      if (isoDateOf(patch.startDate)) patchFields.startDate = isoDateOf(patch.startDate);
+      if (isoDateOf(patch.endDate)) patchFields.endDate = isoDateOf(patch.endDate);
+      try {
+        agreement = await this.updateAgreement(agreement.id, patchFields, { actor });
+      } catch (error) {
+        // 발송 대기 계약서는 updateAgreement 가 막지 않지만, 막히면 그대로 두고 진행합니다.
+        agreement = await this.getAgreement(agreement.id);
+      }
+      if (patch.bizLicense !== undefined) {
+        agreement = await this.updateAgreementMeta(agreement.id, { bizLicense: patch.bizLicense }, { actor }).catch(() => agreement);
+      }
+    }
+
+    // ④ 업장 ↔ 계약서 연결 — 고객이 만든 경우 업장 행을 되쓰지 않습니다(가려진 값 보호).
+    if (!customer && editable) {
+      const current = await this.getSite(site.id, { raw: true });
+      const link = {};
+      if (current && !current.contractId) link.contractId = agreement.id;
+      if (current && !current.quoteId && agreement.quoteId) link.quoteId = agreement.quoteId;
+      if (Object.keys(link).length) await this.adapter.put('sites', { ...current, ...link });
+      await this.recordHistory('sites', site.id, {
+        actor: who,
+        action: '계약서 자동 생성',
+        note: `${agreement.no} · ${agreement.clientBusinessName} · ${Number(agreement.amount).toLocaleString('ko-KR')}원`,
+      }).catch(() => null);
+    }
+    this._notify();
+    return normalizeAgreement(await this.adapter.get('contracts', agreement.id));
+  }
+
   /** 계약서를 고객에게 보냅니다 (고객 방에 ‘서명’ 카드가 뜨는 상태). */
   async sendAgreement(id, { actor = null } = {}) {
     denyStaff(actor, '고객 계약서 발송');
@@ -9012,6 +9409,9 @@ export class Store {
         toText(payload.businessName) || agreement.clientBusinessName || (quote ? quote.clientCompany : ''),
       bizNumber: toText(payload.bizNumber) || agreement.clientBizNumber,
       ceo: toText(payload.ceo) || agreement.clientCeo,
+      // v2.20.0 — 사업자등록증에서 읽은 갑 업태 · 종목 (서명 시점 값으로 확정).
+      upjong: toText(payload.upjong) || agreement.clientUpjong,
+      jongmok: toText(payload.jongmok) || agreement.clientJongmok,
     };
     if (!client.businessName) {
       throw new StoreError('company-empty', '사업자명(상호)을 입력해 주세요.');
@@ -9179,6 +9579,8 @@ export class Store {
       clientBusinessName: client.businessName,
       clientBizNumber: client.bizNumber,
       clientCeo: client.ceo,
+      clientUpjong: client.upjong,
+      clientJongmok: client.jongmok,
       signedDate,
       signedByName: client.ceo || agreement.contactName || agreement.signedByName,
       signature: signature || agreement.signature,

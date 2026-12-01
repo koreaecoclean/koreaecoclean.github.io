@@ -451,6 +451,8 @@ export function quoteSheetHtml(quote, photos = []) {
         <p>결제일: 매월 ${esc(quote.billingDay)}일 · 계좌: ${esc(PAYMENT_ACCOUNT.bankName)} ${esc(PAYMENT_ACCOUNT.accountNumber)} (예금주: ${esc(PAYMENT_ACCOUNT.holder)})</p>
       </div>
 
+      ${quotePriceTable(quote)}
+
       ${
         photos.length
           ? `<h2 class="doc__h2">현장 상태 사진</h2>
@@ -479,6 +481,34 @@ export function quoteSheetHtml(quote, photos = []) {
         <p class="doc__sign-line">코리아 에코크린 · 대표 ${esc(SUPPLIER.ceo)} ${companySealImg({ className: 'doc__seal-img doc__seal-img--inline' })}</p>
       </footer>
     </article>`;
+}
+
+/**
+ * v2.20.0 — 기준가 · 하도급비용할인 · 공급가액 · 부가세 · 합계.
+ * 「견적하기」 폼에서 만든 견적(할인 내역이 있는 견적)에만 붙습니다.
+ */
+function quotePriceTable(quote) {
+  const discount = quote.discount || {};
+  const hasBreakdown = quote.baseAmount || (discount.amount && discount.amount > 0);
+  if (!hasBreakdown) return '';
+  const baseAmount = Number(quote.baseAmount || discount.baseAmount) || 0;
+  const discountAmount = Number(discount.amount) || 0;
+  const supply = Number(quote.supplyAmount || quote.amount) || 0;
+  const vat = Number(quote.vatAmount) || Math.round(supply * 0.1);
+  const total = Number(quote.totalAmount) || supply + vat;
+  return `
+    <h2 class="doc__h2">금액 산출 내역</h2>
+    <table class="doc-table doc-table--price">
+      <tr><th>기준가 (${esc(quote.frequency || '주 1회')} 기준)</th><td class="num">${esc(fmtNumber(baseAmount))}원</td></tr>
+      ${
+        discount.rate
+          ? `<tr><th>하도급비용할인 ${esc(String(discount.rate))}%</th><td class="num">− ${esc(fmtNumber(discountAmount))}원</td></tr>`
+          : `<tr><th>할인</th><td class="num">없음</td></tr>`
+      }
+      <tr><th>공급가액</th><td class="num"><strong>${esc(fmtNumber(supply))}원</strong></td></tr>
+      <tr><th>부가세 (10%)</th><td class="num">${esc(fmtNumber(vat))}원</td></tr>
+      <tr class="is-total"><th>합계</th><td class="num"><strong>${esc(fmtNumber(total))}원</strong></td></tr>
+    </table>`;
 }
 
 export async function openQuoteSheet(quoteId, options = {}) {
@@ -623,10 +653,11 @@ function partyRows(agreement, editable) {
       ? `<tr><th>${label}</th><td><input class="doc-input" id="${id}" type="text" value="${esc(value)}" placeholder="${esc(placeholder || '')}"></td></tr>`
       : `<tr><th>${label}</th><td>${esc(value || '-')}</td></tr>`;
   return `
-    <tr><th rowspan="4" class="doc-table__side">갑</th><th>주&nbsp;&nbsp;소</th><td>${editable ? `<input class="doc-input" id="ct-address" type="text" value="${esc(agreement.clientAddress)}" placeholder="사업장 주소">` : esc(agreement.clientAddress || '-')}</td></tr>
+    <tr><th rowspan="5" class="doc-table__side">갑</th><th>주&nbsp;&nbsp;소</th><td>${editable ? `<input class="doc-input" id="ct-address" type="text" value="${esc(agreement.clientAddress)}" placeholder="사업장 주소">` : esc(agreement.clientAddress || '-')}</td></tr>
     <tr><th>사 업 자 명</th><td>${editable ? `<input class="doc-input" id="ct-business" type="text" value="${esc(agreement.clientBusinessName)}" placeholder="사업자명(상호)">` : esc(agreement.clientBusinessName || '-')}</td></tr>
     <tr><th>사업자등록번호</th><td>${editable ? `<input class="doc-input" id="ct-biz" type="text" value="${esc(agreement.clientBizNumber)}" placeholder="000-00-00000">` : esc(agreement.clientBizNumber || '-')}</td></tr>
     <tr><th>대&nbsp;&nbsp;표&nbsp;&nbsp;자</th><td>${editable ? `<input class="doc-input" id="ct-ceo" type="text" value="${esc(agreement.clientCeo)}" placeholder="대표자 성명">` : esc(agreement.clientCeo || '-')}</td></tr>
+    <tr><th>업&nbsp;&nbsp;태 / 종목</th><td>${editable ? `<input class="doc-input" id="ct-upjong" type="text" value="${esc(agreement.clientUpjong)}" placeholder="업태"> / <input class="doc-input" id="ct-jongmok" type="text" value="${esc(agreement.clientJongmok)}" placeholder="종목">` : esc([agreement.clientUpjong, agreement.clientJongmok].filter(Boolean).join(' / ') || '-')}</td></tr>
     <tr><th rowspan="5" class="doc-table__side">을</th><th>주&nbsp;&nbsp;소</th><td>${esc(agreement.supplierAddress)}</td></tr>
     <tr><th>사 업 자 명</th><td>${esc(agreement.supplierBusinessName)}</td></tr>
     <tr><th>사업자등록번호</th><td>${esc(agreement.supplierBizNumber)}</td></tr>
@@ -908,6 +939,8 @@ export async function openAgreementSheet(agreementId, options = {}) {
         const businessName = $('#ct-business', modal)?.value.trim() || '';
         const bizNumber = $('#ct-biz', modal)?.value || '';
         const ceo = $('#ct-ceo', modal)?.value || '';
+        const upjong = $('#ct-upjong', modal)?.value.trim() || '';
+        const jongmok = $('#ct-jongmok', modal)?.value.trim() || '';
         const signedDate = $('#ct-signed-date', modal)?.value || '';
         if (!businessName) {
           toast('사업자명(상호)을 확인해 주세요.', { tone: 'error' });
@@ -926,6 +959,8 @@ export async function openAgreementSheet(agreementId, options = {}) {
             businessName,
             bizNumber,
             ceo,
+            upjong,
+            jongmok,
             signedDate,
           }, { actor: viewer });
           toast(`${result.site.name} 정기청소 현장이 등록되었습니다.`);
