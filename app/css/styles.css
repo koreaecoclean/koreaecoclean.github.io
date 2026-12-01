@@ -5625,9 +5625,20 @@ body.site-editor-open { overflow: hidden; }
 
 .site-admin { display: block; }
 .site-admin .section-head { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-.site-admin .staff-row { gap: 8px; flex-wrap: wrap; }
-.site-admin__row .btn-row { flex-wrap: wrap; gap: 6px; }
-.site-admin__row .badge { margin-top: 3px; }
+.site-admin .section-head > div { flex: 1 1 160px; min-width: 0; }
+.site-admin .section-head h2 { white-space: normal; }
+.site-admin .section-head p { white-space: normal; line-height: 1.45; }
+.site-admin .staff-row.site-admin__row {
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 8px;
+}
+.site-admin__row .staff-row__who { align-items: flex-start; }
+.site-admin__row .staff-row__who > div { min-width: 0; }
+.site-admin__row .staff-row__who span { display: block; line-height: 1.45; overflow-wrap: anywhere; }
+.site-admin__row .btn-row { flex-wrap: wrap; gap: 6px; margin: 0; }
+.site-admin__row .btn-row .btn { flex: 0 1 auto; }
+.site-admin__row .badge { margin-top: 4px; display: inline-block; }
 
 /* 지도에서 좌표 지정 창 */
 body.coord-picker-open { overflow: hidden; }
