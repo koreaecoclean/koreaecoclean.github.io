@@ -1483,13 +1483,29 @@ export function contractFileKind(type = '', name = '') {
   return '';
 }
 
-/**
- * Storage 객체 이름은 영문 · 숫자만 받습니다(한글 파일명은 400 Invalid key).
- *  화면에 보이는 이름은 그대로 두고, 저장 경로만 `contract.pdf` 처럼 바꿉니다.
- */
-export function storageSafeName(name = '', fallback = 'document') {
-  const match = String(name || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
-  return match ? `${fallback}.${match[1]}` : fallback;
+/* ------------------------------------------------------------------ */
+/* v2.23.0 (#5381) — 담당팀 본인 사업자등록증 (계정 데이터)            */
+/*  Storage(ecoclean-files/staff-license)에 올리고 계정 행에 주소만 남깁니다. */
+/* ------------------------------------------------------------------ */
+export const STAFF_LICENSE_MAX_BYTES = 10 * 1024 * 1024;
+
+/** 계정에 남는 사업자등록증 — 주소가 없으면 null(미등록). */
+export function normalizeStaffBizLicense(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const url = toText(source.url);
+  if (!url) return null;
+  const kind = contractFileKind(source.type, source.name) || (/^data:application\/pdf/.test(url) ? 'pdf' : 'image');
+  return {
+    url,
+    name: toText(source.name) || (kind === 'pdf' ? '사업자등록증.pdf' : '사업자등록증.jpg'),
+    type: toText(source.type) || (kind === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+    kind,
+    size: Math.max(0, Math.round(Number(source.size) || 0)),
+    at: toText(source.at),
+    by: toText(source.by),
+    // 서버 Storage 주소인지(true), 기기에만 둔 사진인지(false)
+    storage: source.storage === false ? false : true,
+  };
 }
 
 export function normalizeContractFile(input) {
@@ -1505,6 +1521,15 @@ export function normalizeContractFile(input) {
     at: toText(source.at),
     by: toText(source.by),
   };
+}
+
+/**
+ * Storage 객체 이름은 영문 · 숫자만 받습니다(한글 파일명은 400 Invalid key).
+ *  화면에 보이는 이름은 그대로 두고, 저장 경로만 `contract.pdf` 처럼 바꿉니다.
+ */
+export function storageSafeName(name = '', fallback = 'document') {
+  const match = String(name || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+  return match ? `${fallback}.${match[1]}` : fallback;
 }
 
 export function normalizeContractFiles(list) {
@@ -7443,6 +7468,82 @@ export class Store {
     });
     this._notify();
     return normalizeSite(await this.getSite(site.id, { raw: true }));
+  }
+
+  /* ---------------- v2.23.0 — 담당팀 본인 사업자등록증 (계정 데이터) ---------------- */
+
+  /**
+   * 직원(팀장 · 본부장)이 **본인 사업자등록증**을 올립니다 — v2.23.0 (#5381).
+   *  · 파일은 Storage(ecoclean-files/staff-license)에 올리고 계정(accounts) 행에 주소만 남깁니다.
+   *  · Storage 키는 영문만 — 한글 파일명은 `staff-license.jpg` 처럼 바꿔 저장합니다(400 Invalid key 방지).
+   *  · 본인 것만 올릴 수 있고, 최고관리자(대표)는 다른 직원 것도 올리거나 고칠 수 있습니다.
+   *  · 서버를 쓰지 않는 데모 · 오프라인에서는 압축한 사진(dataURL)을 그대로 둡니다.
+   */
+  async saveStaffBizLicense(file = {}, { actor = null, accountId = '' } = {}) {
+    const meId = toText(actor && actor.accountId);
+    const targetId = toText(accountId) || meId;
+    if (!targetId) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    if (targetId !== meId && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '내 사업자등록번호만 올릴 수 있습니다. 다른 직원 것은 대표만 등록합니다.');
+    }
+    const account = await (this._baseAdapter || this.adapter).get('accounts', targetId);
+    if (!account) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    const kind = contractFileKind(file.type, file.name);
+    if (!kind) throw new StoreError('bad-file', '사업자등록증은 이미지(JPG · PNG) 또는 PDF 만 올릴 수 있습니다.');
+    const blob = file.blob || null;
+    const size = Math.round(Number(file.size || (blob && blob.size) || 0));
+    if (size && size > STAFF_LICENSE_MAX_BYTES) {
+      throw new StoreError('too-large', '사업자등록증은 한 개 10MB까지 올릴 수 있습니다.');
+    }
+    let url = toText(file.url);
+    let storage = !!url;
+    if (!url && blob) {
+      url = await this.uploadDocument(blob, {
+        folder: 'staff-license',
+        name: storageSafeName(file.name, kind === 'pdf' ? 'staff-license' : 'staff-license-image'),
+      });
+      storage = !!url;
+    }
+    if (!url && !this.remote && file.dataUrl) {
+      // 기기에만 저장하는 데모 · 오프라인 — 압축된 사진을 그대로 둡니다.
+      url = toText(file.dataUrl);
+      storage = false;
+    }
+    if (!url) {
+      throw new StoreError('upload-failed', '사업자등록증을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    }
+    const at = new Date().toISOString();
+    const record = normalizeStaffBizLicense({
+      url,
+      name: file.name,
+      type: file.type,
+      kind,
+      size,
+      at,
+      by: toText(actor && actor.name) || '직원',
+      storage,
+    });
+    const next = { ...account, bizLicense: record, bizLicenseAt: at, updatedAt: at };
+    await this.adapter.put('accounts', next);
+    this._notify();
+    return next;
+  }
+
+  /** 본인 사업자등록증을 뺀다(서버 Storage 파일은 그대로 둡니다). */
+  async removeStaffBizLicense({ actor = null, accountId = '' } = {}) {
+    const meId = toText(actor && actor.accountId);
+    const targetId = toText(accountId) || meId;
+    if (!targetId) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    if (targetId !== meId && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '내 사업자등록증만 삭제할 수 있습니다.');
+    }
+    const account = await (this._baseAdapter || this.adapter).get('accounts', targetId);
+    if (!account) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    const at = new Date().toISOString();
+    const next = { ...account, bizLicense: null, bizLicenseAt: at, updatedAt: at };
+    await this.adapter.put('accounts', next);
+    this._notify();
+    return next;
   }
 
   /** PDF · 이미지 문서를 Storage 에 올립니다 — 사진 원본(15MB)과 달리 계약서는 20MB까지. */

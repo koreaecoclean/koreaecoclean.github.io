@@ -5369,3 +5369,57 @@ body.site-editor-open { overflow: hidden; }
 .report-doc__issue-line p { margin: 0; font-size: 12px; line-height: 1.6; }
 .report-doc__rest { margin-top: 8px; }
 .report-doc__rest > summary { font-size: 11.5px; font-weight: 800; color: var(--muted); cursor: pointer; }
+
+/* ============================================================
+   v2.23.0 (#5381) — 담당팀 폴더 개편
+   ① 계약서 탭(도급계약서 · 별첨 · 사업자등록증)
+   ② 현장 흐름 ① 현장도착(GPS) → ② 사진등록 → ③ 등록하기(GPS)
+   ③ 청소공정 매뉴얼 구역별 [전체 선택]
+   ============================================================ */
+
+/* ① 계약서 탭 */
+.staff-annex__list { display: grid; gap: 9px; }
+.staff-annex__row { padding: 10px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.staff-annex__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.staff-annex__head strong { font-size: 13px; font-weight: 900; color: var(--body); word-break: keep-all; }
+.staff-annex__kv { margin-top: 6px; font-size: 12px; }
+.staff-annex__kv dt { width: 62px; }
+
+.staff-license__card { display: grid; gap: 8px; }
+.staff-license__preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.staff-license__preview img { display: block; width: 100%; height: auto; }
+.staff-license__preview[data-staff-license-preview="file"] { padding: 14px 12px; text-align: center; }
+.staff-license__file { display: inline-block; font-size: 13px; font-weight: 800; color: var(--brand-700); text-decoration: none; word-break: break-all; }
+.staff-license__meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.staff-license__meta strong { font-size: 12.5px; font-weight: 800; color: var(--body); }
+.staff-license__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.staff-license__btn { position: relative; }
+.staff-license__hint { margin: 0 0 4px; }
+.staff-license--admin .staff-license__preview { max-height: 320px; overflow: auto; }
+
+/* ② 현장 흐름 3단계 */
+.visit-steps { display: flex; align-items: stretch; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.visit-step { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 10.5px; font-weight: 800; color: var(--muted); }
+.visit-step em { flex: none; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3, #eef2f0); font-style: normal; font-size: 10px; font-weight: 900; color: var(--muted); }
+.visit-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-step.is-now { border-color: var(--brand-500, #2f7d5f); color: var(--brand-800, #1f5c46); background: #eef7f1; }
+.visit-step.is-now em { background: var(--brand-600, #2f7d5f); color: #fff; }
+.visit-step.is-done { color: var(--ink-soft); }
+.visit-step.is-done em { background: #cfe4d9; color: #1f5c46; }
+.visit-steps__note { margin: 7px 0 0; }
+.visit-steps__cta { display: grid; gap: 6px; margin-top: 9px; }
+.visit-steps__cta .btn[disabled] { opacity: .55; }
+.photo-gate .btn--block { margin-top: 10px; }
+
+/* ③ 청소공정 매뉴얼 — 구역마다 [전체 선택] */
+.manual-area-note { margin: -2px 0 10px; }
+.manual-area__head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px 2px; }
+.manual-area__head strong { font-size: 12.5px; font-weight: 800; color: var(--body); }
+.manual-area__head > span { font-size: 11px; color: var(--muted); }
+.manual-area__all { margin-left: auto; flex: none; padding: 4px 9px; font-size: 11px; font-weight: 800; }
+.manual-area__all.is-on { border-color: #cfe4d9; background: #eef7f1; color: var(--brand-800, #1f5c46); }
+.manual-area[data-manual-area-state="partial"] .manual-area__all { border-color: #ecdcb8; background: #fdf6e6; color: #8a6a1f; }
+
+/* 주간 판의 이번 주 일정 한 줄 */
+.week-board__week { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); }
+.week-board__week strong { color: var(--body); font-weight: 900; }

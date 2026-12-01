@@ -1,8 +1,9 @@
 -- ============================================================
--- 코리아 에코크린 PWA — Supabase 스키마 v2.18.0
+-- 코리아 에코크린 PWA — Supabase 스키마 v2.23.0
 --
 --  Supabase 대시보드 → SQL Editor 에 통째로 붙여넣고 RUN 하세요.
---  이 파일은 2026-11-30 v2.18.0 적용분(비품 요청 · 청소공정 · 부관리자 권한)까지 반영했습니다.
+--  이 파일은 2026-12-01 v2.23.0 적용분(직원 본인 사업자등록증 계정 저장)까지 반영했습니다.
+--  v2.23.0 은 정책 · 함수만 바꿉니다(행 데이터는 건드리지 않음).
 --  여러 번 실행해도 안전합니다(정책 · 함수 · 트리거를 지우고 다시 만듭니다).
 --
 -- 프로젝트
@@ -397,7 +398,8 @@ set search_path = public, extensions, pg_temp as $fn$
       --  견적서 · 고객 계약서 · 직원 계약서(도급) · 1회용 코드는 여전히 대표만입니다.
       and p_collection in ('sites','reports','supplyOrders','attitudeLogs')
     else public.kec_can_see(p_collection, p_id, p_data)
-      and p_collection in ('sites','reports','quotes','contracts','staffContracts','supplyOrders')
+      -- v2.23.0 — 본인 계정(accounts)에 사업자등록증 칸을 씁니다(아래 kec_guard_item 이 다른 칸을 지켜 줌).
+      and p_collection in ('sites','reports','quotes','contracts','staffContracts','supplyOrders','accounts')
   end;
 $fn$;
 
@@ -467,9 +469,21 @@ declare
   v_newhist jsonb;
 begin
   -- 역할이 없는 실행(운영 · 서버 함수)은 그대로 둡니다. RLS 가 이미 앱 사용자만 통과시킵니다.
-  if new.collection <> 'sites' or v_role in ('admin', '') then return new; end if;
+  if v_role in ('admin', '') then return new; end if;
 
   d := new.data;
+
+  -- v2.23.0 (#5381) — 담당팀이 **본인 계정**에 쓰는 것은 사업자등록증 칸뿐입니다.
+  --  이름 · 전화번호 · 역할 · 담당 업장 · 권한은 서버 값(이전 행)을 그대로 지킵니다.
+  if new.collection = 'accounts' then
+    new.data := coalesce(old.data, '{}'::jsonb)
+      || case when d ? 'bizLicense'   then jsonb_build_object('bizLicense', d->'bizLicense')       else '{}'::jsonb end
+      || case when d ? 'bizLicenseAt' then jsonb_build_object('bizLicenseAt', d->'bizLicenseAt')   else '{}'::jsonb end
+      || case when d ? 'updatedAt'    then jsonb_build_object('updatedAt', d->'updatedAt')         else '{}'::jsonb end;
+    return new;
+  end if;
+
+  if new.collection <> 'sites' then return new; end if;
 
   if v_role = 'customer' then
     -- 고객은 자기 업장에서 '불편사항 · 요청' · '비품 요청'과 이력만 남길 수 있습니다.

@@ -26,7 +26,7 @@ import {
   openLightbox,
   modeSwitchTemplate,
 } from '../ui.js';
-import { store, StoreError, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, SCHEDULE_DAYS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, scheduleDayText, scheduleTimeText, durationText, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel } from '../store.js';
+import { store, StoreError, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, GPS_EXCEPTION_REASONS, durationText, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel, STAFF_LICENSE_MAX_BYTES } from '../store.js';
 import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../seed.js';
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, dataUrlBytes } from '../photos.js';
@@ -42,7 +42,18 @@ import { staffContractsPanel, handleStaffContractClick, handleStaffContractChang
 import { autoBackupReport, loadAutoBackupConfig } from '../drive-auto.js';
 import { addDaysTo, weekWheelDays, weekDayRows, monthDayText, weekdayLabelOfDate, weekdayKeyOfDate, moveRow } from '../week-wheel.js';
 import { resultText as driveResultText } from '../drive-backup.js';
-import { groupScheduleByDistrict, REGION_UNKNOWN } from '../region.js';
+// v2.23.0 — 청소공정 매뉴얼을 구역(섹션)마다 [전체 선택] 으로 켜고 끕니다.
+import {
+  WEEKDAY_KEYS,
+  WEEKDAY_NAMES,
+  manualDays,
+  manualItems,
+  manualAreas,
+  defaultManualDay,
+  areaSelectionState,
+  applyAreaSelection,
+  areaToggleLabel,
+} from '../manual-areas.js';
 
 
 
@@ -79,43 +90,7 @@ function addMemoChip(note, chip) {
   return body ? `${body}\n- ${chip}` : `- ${chip}`;
 }
 
-/* ---------------- 청소공정 매뉴얼 ---------------- */
-
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const WEEKDAY_NAMES = { sun: '일', mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토' };
-
-/** 현장의 요일별 매뉴얼 (없으면 빈 배열). */
-function manualDays(site) {
-  const days = site && site.manual && Array.isArray(site.manual.days) ? site.manual.days : [];
-  return days.filter((day) => day && Array.isArray(day.areas));
-}
-
-/** 선택한 요일의 작업 항목을 구역 순서대로 펼칩니다. */
-function manualItems(site, dayKey) {
-  const days = manualDays(site);
-  const day = days.find((row) => row.key === dayKey) || days[0];
-  if (!day) return { day: null, items: [] };
-  const items = [];
-  day.areas.forEach((area, areaIndex) => {
-    (area.items || []).forEach((label, itemIndex) => {
-      items.push({
-        id: `${day.key}:${areaIndex}:${itemIndex}`,
-        area: area.label || '',
-        floors: area.floors || '',
-        label,
-      });
-    });
-  });
-  return { day, items };
-}
-
-/** 오늘 요일이 작업일이면 그 요일, 아니면 첫 요일. */
-function defaultManualDay(site) {
-  const days = manualDays(site);
-  if (!days.length) return '';
-  const todayKey = WEEKDAY_KEYS[new Date().getDay()];
-  return (days.find((day) => day.key === todayKey) || days[0]).key;
-}
+/* 청소공정 매뉴얼의 요일 · 구역 나누기는 js/manual-areas.js 가 맡습니다 (v2.23.0). */
 
 /* ---------------- 처음 상태 사진 시트 ---------------- */
 
@@ -423,15 +398,13 @@ export function createLeaderView(container) {
     week: { center: '', selected: '', entries: [], schedule: null, order: {}, busy: '' },
     // v2.22.0 (#5306) — 업장 카드 [더보기] 펼친 상태
     siteMore: {},
-    scheduleMonth: '',
-    scheduleMonthSchedule: { entries: [] },
     scheduleBusy: '',
     visitForm: { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '' },
-    // 6단계 — 월간 격자 달력 · 수정 요청 보완
-    scheduleView: 'list',
-    calendarDate: '',
-    // v2.19.0 — 고른 날짜의 구(구 단위) · 업장 주소(구·동 파싱용)
-    scheduleDistrict: '',
+    // v2.23.0 — 현장 화면 흐름: [현장도착(GPS)] → [사진등록] → [등록하기(GPS)]
+    //  photoStage 를 열어야 청소공정 매뉴얼 · 사진 칸이 펼쳐집니다.
+    photoStage: false,
+    // v2.23.0 — 계약서 탭 ③ 본인 사업자등록증 (등록/교체 중 표시)
+    staffLicense: { busy: false, error: '' },
     siteAddress: {},
     editingReportId: '',
     editingReport: null,
@@ -618,18 +591,17 @@ export function createLeaderView(container) {
   function employeeTabsTemplate(active, session) {
     // 2026-11-27 지시 — 직원 평가(근무태도 A~F)는 대표만 봅니다.
     //  직원 화면에는 평가 탭이 없고, 다른 직원의 관리업장도 열리지 않습니다.
+    // v2.23.0 (#5381) — 「계약서」를 맨 왼쪽 첫 탭에 두고, 「일정」 탭은 「관리 업장」으로 합쳤습니다.
+    //  순서: 계약서 · 관리 업장 · 내 배정 · 장비·봉투
     const tabs = [
-      { key: 'sites', label: '관리 업장' },
       { key: 'contracts', label: '계약서' },
+      { key: 'sites', label: '관리 업장' },
     ];
     // 4단계 — 내게 온 팀장 배정 요청 (대표 요청 → 수락/거절 → 도급계약서 서명)
     if (canReceiveAssignments(session)) {
       const pending = (state.assignments || []).filter((row) => row.status === 'pending').length;
       tabs.push({ key: 'assign', label: pending ? `내 배정 ${pending}` : '내 배정' });
     }
-    // 5단계 — 오늘 일정 · GPS 현장 도착/완료
-    const todayCount = (state.schedule.entries || []).filter((row) => row.date === state.schedule.today).length;
-    if (session) tabs.push({ key: 'schedule', label: todayCount ? `일정 ${todayCount}` : '일정' });
     // 청소장비 · 봉투는 구입 당사자 직원만 봅니다. 부관리자(본부장) 화면에는 나오지 않습니다.
     if (session && session.role === 'leader' && canUseSupply(session)) {
       tabs.push({ key: 'supply', label: '장비 · 봉투' });
@@ -647,21 +619,13 @@ export function createLeaderView(container) {
 
   /* ---------------- 5단계 — 일정 · GPS 현장 도착/완료 (기획서 14·15장) ---------------- */
 
-  function scheduleEntryOf(siteId) {
-    return (state.schedule.entries || []).find(
-      (entry) => entry.siteId === siteId && entry.date === state.schedule.today,
-    ) || null;
-  }
-
-  /** 그 날짜의 일정 — 오늘 · 이번 주 · 월간에서 찾습니다(보고서 화면 연결용). */
+  /** 그 날짜의 일정 — 오늘 일정 + 관리 업장 주간(7일) 일정에서 찾습니다(보고서 화면 연결용). */
   function scheduleEntryOfDate(siteId, date) {
-    const rows = (state.schedule.entries || []).concat(
-      (state.scheduleMonthSchedule && state.scheduleMonthSchedule.entries) || [],
-    );
+    const rows = (state.schedule.entries || []).concat((state.week && state.week.entries) || []);
     return rows.find((entry) => entry.siteId === siteId && entry.date === date) || null;
   }
 
-  /** 보고서 화면에 보여 주는 «현장 도착 = 시작 / 청소 완료 = 종료» 기록. */
+  /** 보고서 화면에 보여 주는 «현장도착 = 시작 / 등록하기(GPS) = 종료» 기록. */
   function workRecordCardTemplate(entry) {
     const start = entry && entry.actualStart ? fmtTime(entry.actualStart) : '';
     const end = entry && entry.actualEnd ? fmtTime(entry.actualEnd) : '';
@@ -674,32 +638,11 @@ export function createLeaderView(container) {
     ].filter(Boolean);
     return `
       <section class="sched-work-card" data-report-worktime="${esc(entry.siteId)}">
-        <strong>현장 도착 · 청소 완료 기록</strong>
+        <strong>현장도착 · 등록(GPS) 기록</strong>
         <p>${lines.join(' <span class="tiny muted">·</span> ')}</p>
         <p class="tiny muted">이 시작 · 종료 시간이 보고서에 함께 등록됩니다.</p>
         ${duration ? `<div><button class="link-btn" type="button" data-fill-duration="${esc(entry.workMinutes)}">소요 시간 ${esc(duration)}로 채우기</button></div>` : ''}
       </section>`;
-  }
-
-  function gpsBadgeTemplate(entry) {
-    // v2.22.0 (#5325) — GPS 판정(거리 · 반경 · 예외 사유)은 대표 · 부관리자만 봅니다.
-    //  일반 팀장·직원에게는 시각만 보여 줍니다.
-    if (entry && entry.gpsDetail === false) {
-      const at = entry.actualStart ? fmtTime(entry.actualStart) : '';
-      return `<span class="badge" data-gps-status="time-only">${at ? `시작 ${esc(at)}` : '시작 기록'}</span>`;
-    }
-    const gps = (entry && entry.gps) || { key: '', label: '' };
-    const parts = [gps.arriveLabel, gps.doneLabel].filter(Boolean);
-    if (!parts.length) return '<span class="badge" data-gps-status="none">도착 전</span>';
-    const badgeOf = (text) => {
-      const cls = text.indexOf('위치 인증') === 0
-        ? 'badge--done'
-        : text.indexOf('위치 기록') === 0
-          ? 'badge--wait'
-          : 'badge--stop';
-      return `<span class="badge ${cls}">${esc(text)}</span>`;
-    };
-    return `<span data-gps-status="${esc(gps.key)}">${parts.map(badgeOf).join(' ')}</span>`;
   }
 
   function visitFormTemplate(siteId) {
@@ -729,303 +672,6 @@ export function createLeaderView(container) {
           <button class="btn btn--quiet btn--sm" type="button" data-visit-cancel="${esc(siteId)}">취소</button>
         </div>
       </form>`;
-  }
-
-  function todayScheduleCardTemplate(entry) {
-    const busy = state.scheduleBusy === entry.siteId;
-    const done = entry.status === 'done';
-    const started = !!entry.arrive;
-    const finished = !!entry.done;
-    const startClock = entry.actualStart ? fmtTime(entry.actualStart) : '';
-    const endClock = entry.actualEnd ? fmtTime(entry.actualEnd) : '';
-    const duration = entry.workDurationText || '';
-    const overrideLabel = entry.override
-      ? (SCHEDULE_OVERRIDE_TYPES[entry.override.type] || {}).label || '일정 변경'
-      : '';
-    return `
-      <article class="sched-card" data-schedule-site="${esc(entry.siteId)}" data-schedule-date="${esc(entry.date)}" data-schedule-status="${esc(entry.status)}">
-        <div class="sched-card__head">
-          <div>
-            <strong>${esc(entry.siteName)}</strong>
-            <span class="tiny muted">${esc(entry.time || '시간 미설정')} · ${esc(entry.weekdayLabel)}요일</span>
-          </div>
-          <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
-        </div>
-        ${entry.changed ? `<p class="tiny muted">일정 변경 · ${esc(overrideLabel)}${entry.override && entry.override.note ? ` · ${esc(entry.override.note)}` : ''}</p>` : ''}
-        <div class="sched-work" data-work-times="${esc(entry.siteId)}">
-          <div class="sched-work__row" data-work-start="${esc(entry.actualStart || '')}">
-            <span class="sched-work__label">시작</span>
-            <strong class="sched-work__value${started ? ' is-set' : ''}">${started ? esc(startClock) : '등록 전'}</strong>
-          </div>
-          <div class="sched-work__row" data-work-end="${esc(entry.actualEnd || '')}">
-            <span class="sched-work__label">종료</span>
-            <strong class="sched-work__value${finished ? ' is-set' : ''}">${finished ? esc(endClock) : '—'}</strong>
-            ${duration ? `<span class="sched-work__dur" data-work-duration="${esc(entry.workMinutes)}분">소요 ${esc(duration)}</span>` : ''}
-          </div>
-        </div>
-        <div class="sched-gps" data-gps-status="${esc((entry.gps || {}).key || '')}">
-          ${gpsBadgeTemplate(entry)}
-          ${entry.reportId ? '<span class="badge badge--done">보고 연결</span>' : ''}
-        </div>
-        ${entry.hasCoordinates === false ? '<p class="tiny muted">업장 좌표가 아직 없습니다 — 시각은 기록되고, 거리·반경 확인은 대표가 좌표를 등록한 뒤 가능합니다.</p>' : ''}
-        ${
-          finished
-            ? `<p class="sched-work__done" data-work-summary="${esc(entry.siteId)}">${icons.check} 청소 완료${startClock && endClock ? ` · 시작 ${esc(startClock)} → 종료 ${esc(endClock)}` : ''}${duration ? ` (소요 ${esc(duration)})` : ''}</p>
-               <button class="link-btn sched-work__redo" type="button" data-visit-redo-done="${esc(entry.siteId)}">완료 시간 다시 기록</button>`
-            : started
-              ? `<p class="sched-work__started" data-work-started="${esc(entry.siteId)}">${icons.check} 시작 등록됨 · ${esc(startClock)}</p>
-                 <div class="btn-row">
-                   <button class="btn btn--primary" type="button" data-visit-done="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>청소 완료 (종료 시간 등록)</button>
-                 </div>
-                 <button class="link-btn sched-work__redo" type="button" data-visit-arrive="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>시작 시간 다시 기록</button>`
-              : `<div class="btn-row">
-                   <button class="btn btn--primary" type="button" data-visit-arrive="${esc(entry.siteId)}" ${busy || done ? 'disabled' : ''}>현장 도착 (GPS 확인) · 시작 등록</button>
-                   <button class="btn btn--quiet btn--sm" type="button" data-visit-done="${esc(entry.siteId)}" ${busy || done ? 'disabled' : ''}>청소 완료</button>
-                 </div>
-                 <p class="tiny muted sched-work__hint">현장에 도착해 [현장 도착]을 누르면 그 시각이 <strong>청소 시작 시간</strong>으로 등록됩니다.</p>`
-        }
-        ${visitFormTemplate(entry.siteId)}
-      </article>`;
-  }
-
-  function monthKeyOf(value) {
-    const date = value ? new Date(`${value}-01T12:00:00`) : new Date();
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-  }
-
-  function monthRangeOf(key) {
-    const [year, month] = String(key || monthKeyOf()).split('-').map(Number);
-    const first = `${year}-${String(month).padStart(2, '0')}-01`;
-    const end = new Date(year, month, 0);
-    const last = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
-    return { from: first, to: last };
-  }
-
-  function shiftMonthKey(key, delta) {
-    const [year, month] = String(key || monthKeyOf()).split('-').map(Number);
-    const date = new Date(year, month - 1 + Number(delta || 0), 1);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-  }
-
-  function monthLabelOf(key) {
-    const [year, month] = String(key || monthKeyOf()).split('-').map(Number);
-    return `${year}년 ${month}월`;
-  }
-
-  /* ---------------- v2.19.0 — 월간 달력 · 구 → 동 일정 ---------------- */
-
-  /** 달력 한 칸 — 그날 일정이 몇 건인지 숫자로 보여 줍니다. */
-  function calendarCellTemplate(cell, rows, selected) {
-    if (!cell.inMonth) return '<span class="cal-cell is-empty" aria-hidden="true"></span>';
-    const classes = ['cal-cell'];
-    if (cell.isToday) classes.push('is-today');
-    if (cell.date === selected) classes.push('is-selected');
-    if (cell.weekday === 0) classes.push('is-sunday');
-    if (cell.weekday === 6) classes.push('is-saturday');
-    return `<button class="${classes.join(' ')}" type="button" data-cal-date="${esc(cell.date)}"
-      aria-pressed="${cell.date === selected}" aria-label="${esc(`${cell.day}일 · 일정 ${rows.length}건`)}"
-      ${rows.length ? `data-cal-count="${rows.length}"` : ''} data-cal-statuses="${esc(rows.map((row) => row.status).join(','))}">
-      <span class="cal-cell__day">${cell.day}${cell.isToday ? '<span class="cal-cell__today">오늘</span>' : ''}</span>
-      <span class="cal-cell__marks">${rows
-        .slice(0, 4)
-        .map(
-          (entry) => `<i class="cal-mark cal-mark--${esc(entry.status)}" title="${esc(entry.siteName)} · ${esc(entry.statusLabel)}" aria-hidden="true">${esc(String(entry.siteName || '').slice(0, 2))}</i>`,
-        )
-        .join('')}</span>
-      <span class="cal-cell__count${rows.length ? ' is-set' : ''}">${rows.length ? `${rows.length}건` : ''}</span>
-    </button>`;
-  }
-
-  /** 한 달 달력 — ‹ 2026년 12월 › 로 달을 넘깁니다. */
-  function monthCalendarTemplate(grid, byDate, selected) {
-    return `
-      <div class="cal-grid" data-schedule-calendar="${esc(grid.key)}">
-        <div class="cal-weekdays" role="row">
-          ${CALENDAR_WEEKDAYS.map((day) => `<span role="columnheader">${esc(day.label)}</span>`).join('')}
-        </div>
-        ${grid.weeks
-          .map(
-            (week) => `<div class="cal-week" role="row">
-              ${week.map((cell) => calendarCellTemplate(cell, byDate[cell.date] || [], selected)).join('')}
-            </div>`,
-          )
-          .join('')}
-      </div>
-      <div class="cal-legend" aria-hidden="true">
-        ${['planned', 'active', 'done', 'missed', 'off']
-          .map((key) => `<span><i class="cal-mark cal-mark--${key}"></i>${esc((SCHEDULE_STATUS[key] || {}).short || key)}</span>`)
-          .join('')}
-      </div>`;
-  }
-
-  /** 오늘 날짜를 골랐을 때 그 자리에서 바로 쓰는 [현장 도착] · [청소 완료]. */
-  function quickVisitButtons(entry) {
-    if (!entry || entry.date !== (state.schedule.today || toISODate())) return '';
-    const busy = state.scheduleBusy === entry.siteId;
-    if (entry.status === 'done' || entry.done) {
-      const end = entry.actualEnd ? fmtTime(entry.actualEnd) : '';
-      return `<span class="dong-row__done" data-work-summary="${esc(entry.siteId)}">${icons.check} 완료${end ? ` ${esc(end)}` : ''}</span>`;
-    }
-    if (entry.arrive) {
-      return `<div class="dong-row__actions">
-        <span class="dong-row__started" data-work-started="${esc(entry.siteId)}">${icons.check} 시작 ${esc(fmtTime(entry.actualStart))}</span>
-        <button class="btn btn--primary btn--sm" type="button" data-visit-done="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>청소 완료</button>
-      </div>`;
-    }
-    return `<div class="dong-row__actions">
-      <button class="btn btn--primary btn--sm" type="button" data-visit-arrive="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>현장 도착</button>
-      <button class="btn btn--quiet btn--sm" type="button" data-visit-done="${esc(entry.siteId)}" ${busy ? 'disabled' : ''}>청소 완료</button>
-    </div>`;
-  }
-
-  /**
-   * 고른 날짜의 일정 — ① 구 단위로 묶어 보여 주고
-   * ② 구를 누르면 그 구의 **동별 업체 목록**(방문 시간 · 상태)이 펼쳐집니다.
-   */
-  function dayGroupingTemplate(selected, dayEntries) {
-    if (!selected) return '';
-    const groups = groupScheduleByDistrict(dayEntries, (entry) => state.siteAddress[entry.siteId] || '');
-    // 구 이름에 「/」 같은 글자가 있어도 화면 id 로 쓸 수 있게 바꿔 둡니다.
-    const domIdOf = (key) => `cal-district-${String(key).replace(/[^0-9A-Za-z가-힣]+/g, '-')}`;
-    const picked = groups.find((row) => row.key === state.scheduleDistrict) || null;
-    const head = `
-      <div class="cal-detail__head">
-        <strong>${esc(fmtDateLong(selected))}</strong>
-        <span class="tiny muted">${dayEntries.length ? `${dayEntries.length}곳 · ${groups.length}개 지역` : ''}</span>
-      </div>`;
-    if (!dayEntries.length) {
-      return `<div class="cal-detail" data-cal-detail="${esc(selected)}">${head}
-        <p class="tiny muted cal-empty">이 날은 일정이 없습니다.</p>
-      </div>`;
-    }
-    const districtRows = groups
-      .map((row) => {
-        const open = !!(picked && picked.key === row.key);
-        const rows = open
-          ? row.dongs
-              .map(
-                (dong) => `
-                <div class="dong-block" data-cal-dong="${esc(dong.key)}">
-                  ${dong.entries
-                    .map(
-                      (entry) => `<div class="dong-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-date="${esc(entry.date)}" data-schedule-status="${esc(entry.status)}">
-                        <div class="dong-row__who">
-                          <span class="dong-row__dong">${esc(dong.label)}</span>
-                          <strong>${esc(entry.siteName)}</strong>
-                          <span class="tiny muted">${esc(entry.time || '시간 미설정')} · ${esc(entry.weekdayLabel || '')}요일</span>
-                        </div>
-                        <span class="badge ${esc(entry.statusBadge)}">${esc(entry.statusLabel)}</span>
-                        ${quickVisitButtons(entry)}
-                      </div>`,
-                    )
-                    .join('')}
-                </div>`,
-              )
-              .join('')
-          : '';
-        return `
-          <button class="district-row${open ? ' is-open' : ''}" type="button" data-cal-district="${esc(row.key)}"
-            aria-expanded="${open}" aria-controls="${esc(domIdOf(row.key))}">
-            <span class="district-row__name">${esc(row.label)}</span>
-            <span class="district-row__dong">${esc(row.dongs.map((dong) => dong.label).slice(0, 3).join(' · '))}${row.dongs.length > 3 ? ` 외 ${row.dongs.length - 3}` : ''}</span>
-            <span class="district-row__count">${row.count}곳</span>
-            <span class="district-row__arrow" aria-hidden="true">${open ? '▴' : '▾'}</span>
-          </button>
-          ${open ? `<div class="dong-list" id="${esc(domIdOf(row.key))}" data-cal-dong-list="${esc(row.key)}">${rows}</div>` : ''}`;
-      })
-      .join('');
-    const roadNote = groups.some((row) => row.dongs.some((dong) => dong.road))
-      ? '<p class="tiny muted cal-note">법정동이 없는 도로명 주소는 도로명으로 묶었습니다.</p>'
-      : '';
-    const unknownNote = groups.some((row) => row.key === REGION_UNKNOWN)
-      ? '<p class="tiny muted cal-note">주소가 등록되지 않은 업장은 「기타/미지정」으로 모았습니다. 대표가 업장 정보에서 주소를 넣으면 구 · 동으로 나뉩니다.</p>'
-      : '';
-    return `<div class="cal-detail" data-cal-detail="${esc(selected)}">
-      ${head}
-      <p class="tiny muted cal-detail__hint">구를 누르면 동별 업체 목록이 펼쳐집니다.</p>
-      <div class="district-list" data-cal-districts>${districtRows}</div>
-      ${roadNote}${unknownNote}
-    </div>`;
-  }
-
-  /** 담당팀 「일정」의 한 달 달력 — 날짜 → 구 → 동 순서로 좁혀 봅니다. */
-  function scheduleMonthTemplate() {
-    const monthKey = state.scheduleMonth || monthKeyOf();
-    const source = state.scheduleMonthSchedule || { entries: [] };
-    const today = source.today || toISODate();
-    // 지난 날은 실제 기록이 있는 날만 보여 줍니다.
-    const entries = (source.entries || []).filter(
-      (entry) => entry.date >= today || entry.arrive || entry.done || entry.reportId,
-    );
-    const grid = monthGrid(monthKey, { today });
-    const byDate = entriesByDate(entries);
-    const selected = state.calendarDate && state.calendarDate.startsWith(`${grid.key}-`)
-      ? state.calendarDate
-      : today.startsWith(`${grid.key}-`)
-        ? today
-        : '';
-    const dayEntries = selected ? byDate[selected] || [] : [];
-    const monthCount = entries.filter((entry) => entry.date.startsWith(`${grid.key}-`)).length;
-    return `
-      <section class="panel schedule-month" data-schedule-month-panel>
-        <div class="section-head sched-month-head">
-          <h2 style="font-size:15px">월간 일정</h2>
-          <div class="sched-month-nav">
-            <button class="link-btn" type="button" data-schedule-month="prev" aria-label="지난달">‹</button>
-            <strong>${esc(monthLabelOf(monthKey))}</strong>
-            <button class="link-btn" type="button" data-schedule-month="next" aria-label="다음달">›</button>
-          </div>
-        </div>
-        <p class="hint sched-month-count">이 달 <strong>${monthCount}건</strong> · 날짜를 누르면 구별로, 구를 누르면 동별 업체가 보입니다.</p>
-        ${monthCalendarTemplate(grid, byDate, selected)}
-        ${dayGroupingTemplate(selected, dayEntries)}
-      </section>`;
-  }
-
-  function schedulePanelTemplate() {
-    const schedule = state.schedule || {};
-    const today = schedule.today || toISODate();
-    const entries = schedule.entries || [];
-    const todayEntries = entries.filter((entry) => entry.date === today);
-    // 상태 합계는 ‘오늘’ 기준입니다.
-    const summary = { planned: 0, active: 0, done: 0, missed: 0, off: 0 };
-    todayEntries.forEach((entry) => {
-      if (Object.prototype.hasOwnProperty.call(summary, entry.status)) summary[entry.status] += 1;
-    });
-    const statusRow = [
-      ['planned', '예정'],
-      ['active', '진행 중'],
-      ['done', '완료'],
-      ['missed', '미방문'],
-    ]
-      .map(
-        ([key, label]) => `<div data-schedule-count="${key}"><strong>${Number(summary[key]) || 0}</strong><span>${label}</span></div>`,
-      )
-      .join('');
-    return `
-      <section class="panel schedule-today" data-schedule-panel>
-        <div class="section-head">
-          <div>
-            <h2>오늘 일정</h2>
-            <p>${esc(fmtDateLong(today))}</p>
-          </div>
-          <span class="badge">${todayEntries.length}곳</span>
-        </div>
-        <div class="sched-stats">${statusRow}</div>
-        <p class="hint">현장에 도착하면 [현장 도착]을 누르세요. 그 시각이 <strong>청소 시작 시간</strong>으로 등록되고, 위치가 확인되면 거리와 반경 안 여부도 함께 기록됩니다. [청소 완료]를 누르면 종료 시간과 <strong>소요 시간</strong>이 계산됩니다.</p>
-      </section>
-      <div class="sched-list">
-        ${todayEntries.length ? todayEntries.map(todayScheduleCardTemplate).join('') : '<div class="empty"><strong>오늘 예정된 업장이 없습니다</strong><span>아래 달력에서 날짜를 눌러 이 달 일정을 확인하세요.</span></div>'}
-      </div>
-      ${scheduleMonthTemplate()}
-      <section class="panel">
-        <div class="section-head"><h2>기록 안내</h2></div>
-        <p class="tiny muted">
-          위치는 근무 중 현장 도착 · 완료를 누를 때 그 순간의 좌표만 기록합니다. 근무가 끝나면 위치를 추적하지 않습니다.
-          위치 권한을 거부했거나 실내라 위치가 잡히지 않으면 사유를 골라 기록할 수 있고, 그 기록은 ‘위치 미인증 · 예외’로 표시됩니다.
-          도착 시각은 청소 시작, 완료 시각은 종료로 남아 보고서에도 함께 등록됩니다.
-        </p>
-      </section>`;
   }
 
   /** 브라우저 위치 — 없거나 거부되면 예외 흐름으로 넘깁니다. */
@@ -1465,8 +1111,34 @@ export function createLeaderView(container) {
   }
 
   /**
+   * v2.23.0 (#5381) — 현장 작업 흐름 3단계
+   *   ① [현장도착(GPS)]  — 도착/시작 시간 · GPS 위치 기록
+   *   ② [사진등록]      — 누르면 청소공정 매뉴얼 + 사진 칸이 펼쳐집니다
+   *   ③ [등록하기(GPS)] — GPS 종료 시간을 자동 기록하고 보고서를 관리자에게 확인 요청으로 보냅니다
+   */
+  function photoStageTemplate(site, started) {
+    const open = !!state.photoStage;
+    const stepClass = (done, now) => `visit-step${done ? ' is-done' : now ? ' is-now' : ''}`;
+    return `
+      <ol class="visit-steps" data-visit-steps data-photo-stage="${open ? 'open' : 'closed'}">
+        <li class="${stepClass(started, !started)}" data-visit-step="arrive"><em>1</em><span>현장도착(GPS)</span></li>
+        <li class="${stepClass(open, started && !open)}" data-visit-step="photo"><em>2</em><span>사진등록</span></li>
+        <li class="${stepClass(false, open)}" data-visit-step="submit"><em>3</em><span>등록하기(GPS)</span></li>
+      </ol>
+      ${
+        open
+          ? '<p class="tiny muted visit-steps__note" data-photo-stage-state="open">청소공정 매뉴얼과 사진 칸이 펼쳐졌습니다 · 다 채운 뒤 맨 아래 [등록하기(GPS)] 를 누르세요.</p>'
+          : `<div class="visit-steps__cta" data-photo-stage-state="closed">
+               <button class="btn btn--primary btn--block" type="button" data-photo-stage="open"
+                 ${started ? '' : 'disabled'}>사진등록</button>
+               <span class="tiny muted">${started ? '청소를 마쳤으면 [사진등록] 을 눌러 청소공정과 사진을 남깁니다.' : '먼저 [현장도착(GPS)] 로 시작 시간을 등록하면 [사진등록] 이 열립니다.'}</span>
+             </div>`
+      }`;
+  }
+
+  /**
    * v2.22.0 (#5306) — 업장 카드 + 현장정보 통합 · 슬림 카드
-   *  접힌 상태: 업체명 · 배출장소 · [시작] 만. 펼치면 주소 · 계약 · 출입 · 주차 · 청소공정 · 주의사항 등.
+   *  접힌 상태: 업체명 · 배출장소 · [현장도착(GPS)] 만. 펼치면 주소 · 계약 · 출입 · 주차 · 청소공정 · 주의사항 등.
    */
   function siteHeaderCardTemplate(site, session, workEntry, draft) {
     const handover = site.handover || {};
@@ -1499,14 +1171,16 @@ export function createLeaderView(container) {
           <span class="site-head-card__trash" data-site-trash><em>배출</em> ${trash ? esc(trash) : '<span class="ops-empty">미등록</span>'}</span>
           <button class="btn btn--primary btn--sm site-head-card__start" type="button"
                   data-visit-arrive="${esc(site.id)}" ${started ? `disabled title="시작 ${esc(startClock)} 기록됨"` : ''}>
-            ${started ? `${esc(startClock)} 시작` : '시작'}
+            ${started ? `${esc(startClock)} 현장도착` : '현장도착(GPS)'}
           </button>
         </div>
         <p class="site-head-card__clock${started || endClock ? ' is-set' : ''}" data-site-clock>
           ${started || endClock
             ? `<span>시작 <strong>${esc(startClock || '—')}</strong></span><span>종료 <strong>${esc(endClock || '—')}</strong></span>${duration ? `<span>소요 <strong>${esc(duration)}</strong></span>` : ''}`
-            : '<span class="tiny muted">[시작] 을 누르면 위치를 확인하고 시작 시간을 등록합니다.</span>'}
+            : '<span class="tiny muted">[현장도착(GPS)] 을 누르면 위치를 확인하고 시작 시간을 등록합니다.</span>'}
         </p>
+        ${photoStageTemplate(site, started)}
+        ${visitFormTemplate(site.id)}
         <button class="link-btn site-head-card__toggle" type="button" data-site-more="${esc(site.id)}" aria-expanded="${open}">
           ${open ? '접기' : '더보기'}
         </button>
@@ -1671,6 +1345,11 @@ export function createLeaderView(container) {
     }
     const rows = weekDayRows(selected, byDate[selected] || [], orderMap);
     const totalDone = (byDate[selected] || []).filter((row) => row.done).length;
+    // v2.23.0 — 「일정」 탭을 없앴으므로 주간 판에서 이번 주 일정까지 함께 보여 줍니다.
+    const weekFrom = addDaysTo(center, -3);
+    const weekTo = addDaysTo(center, 3);
+    const weekRows = entries.filter((entry) => entry.date >= weekFrom && entry.date <= weekTo);
+    const weekDone = weekRows.filter((entry) => entry.status === 'done' || entry.reportId).length;
     // 이 요일에 일정이 없는 관리 업장도 열 수 있게 따로 모읍니다(목록에서 사라지지 않게).
     const scheduledIds = new Set(rows.map((row) => row.siteId));
     const idle = (sites || []).filter((site) => !scheduledIds.has(site.id));
@@ -1681,6 +1360,7 @@ export function createLeaderView(container) {
           <h2>관리 업장</h2>
           <p>${isManagerActor(session) ? `${sites.length}곳 · 부관리자 전체` : `${sites.length}곳 배정 · 본인 관리업장`}</p>
         </div>
+        <p class="week-board__week" data-week-summary>이번 주 일정 <strong>${weekRows.length}곳</strong>${weekDone ? ` · 완료 ${weekDone}` : ''} · 요일을 누르면 그날 업장이 열립니다</p>
         ${weekWheelTemplate(days, center)}
         <div class="week-day-head">
           <strong data-week-day-title>${esc(monthDayText(selected))} (${esc(weekdayLabelOfDate(selected))})</strong>
@@ -1704,7 +1384,7 @@ export function createLeaderView(container) {
                </details>`
             : ''
         }
-        <p class="hint">▲▼ 로 이 요일의 순서를 바꾸면 바로 저장됩니다 · 보고를 마친 현장은 자동으로 아래로 내려가고 다음 현장이 위로 올라옵니다.</p>
+        <p class="hint">▲▼ 로 이 요일의 순서를 바꾸면 바로 저장됩니다 · 보고를 마친 현장은 자동으로 아래로 내려가고 다음 현장이 위로 올라옵니다. 업장을 누르면 [현장도착(GPS)] → [사진등록] 으로 보고서를 씁니다.</p>
       </section>`;
   }
 
@@ -1801,6 +1481,41 @@ export function createLeaderView(container) {
       </section>`;
   }
 
+  /** v2.23.0 — 관리자(최고관리자)가 보는 직원 사업자등록증. */
+  function staffLicenseAdminCard(lead) {
+    const license = lead && lead.bizLicense ? lead.bizLicense : null;
+    const isImage = licenseIsImage(license);
+    return `
+      <section class="panel staff-license staff-license--admin" data-staff-license-admin="${esc(lead.id)}">
+        <div class="section-head">
+          <h2>사업자등록증</h2>
+          <p>${license ? '등록됨' : '미등록'}</p>
+        </div>
+        ${
+          license
+            ? `<div class="staff-license__card">
+                 <div class="staff-license__preview" data-staff-license-preview="${isImage ? 'image' : 'file'}">
+                   ${
+                     isImage
+                       ? `<img src="${esc(license.url)}" alt="${esc(lead.name)} 사업자등록증" loading="lazy" decoding="async">`
+                       : `<a class="staff-license__file" href="${esc(license.url)}" target="_blank" rel="noopener">📄 ${esc(license.name || '사업자등록증.pdf')}</a>`
+                   }
+                 </div>
+                 <div class="staff-license__meta">
+                   <strong>${esc(license.name || '사업자등록증')}</strong>
+                   <span>${license.at ? `등록 ${esc(fmtDateLong(localDateOf(license.at)))}` : '등록됨'}${license.by ? ` · ${esc(license.by)}` : ''}</span>
+                 </div>
+               </div>
+               ${
+                 isImage
+                   ? `<div class="btn-row"><button class="link-btn" type="button" data-license-view="${esc(license.url)}" data-license-name="${esc(lead.name)}사업자등록증">크게 보기</button></div>`
+                   : ''
+               }`
+            : `<p class="tiny muted">${esc(lead.name)} ${esc(lead.title || '팀장')} 이 아직 사업자등록증을 올리지 않았습니다. 직원이 담당팀 → 계약서 → ③ 사업자등록증에서 직접 등록합니다.</p>`
+        }
+      </section>`;
+  }
+
   /** 관리자 화면의 「관리팀」 — 관리 인원 전원 → 그 사람의 담당 업장. */
   async function managerSitesTemplate(session, sites) {
     const leads = state.teamLeads;
@@ -1867,6 +1582,7 @@ export function createLeaderView(container) {
       </section>
       ${picked && picked.manager ? managerScopeCardTemplate(picked) : ''}
       ${picked ? leadContractTemplate(picked, session) : ''}
+      ${picked ? staffLicenseAdminCard(picked) : ''}
       <section class="panel">
         <div class="section-head"><h2>최근 7일</h2></div>
         <div class="kv" id="week-summary"><dt>불러오는 중</dt><dd>-</dd></div>
@@ -1887,16 +1603,13 @@ export function createLeaderView(container) {
                 contracts: state.teamContracts || [],
                 form: state.staffContractForm,
               })
-            : myDocsTemplate(state.myContracts) ||
-              `<section class="panel">${`<div class="empty"><strong>아직 계약서가 없습니다</strong><span>대표가 계약서를 보내면 이곳에 표시됩니다.</span></div>`}</section>`
+            : staffContractTabTemplate(session, sites)
           : tab === 'supply'
             ? supplyStaffPanel({                  catalog: state.supplyCatalog,
                   orders: state.supplyOrders,
                   session,
                   state: { supply: { open: state.supplyRequestOpen } },
                 })
-              : tab === 'schedule'
-                ? schedulePanelTemplate()
               : tab === 'assign' && canReceiveAssignments(session)
                 ? assignmentPanelTemplate(session)
               : state.managerMode
@@ -2178,19 +1891,36 @@ export function createLeaderView(container) {
 
   /* ---------------- 내 계약서 · 배정 직원 (금액 없음) ---------------- */
 
+  /* ---------------- v2.23.0 (#5381) — 계약서 탭: ① 도급계약서 ② 별첨 ③ 사업자등록증 ---------------- */
+
+  /**
+   * 계약서 탭(직원 본인) — 한 화면에 세 가지를 차례로 보여 줍니다.
+   *  ① 도급계약서(서명 · 열람) ② 별첨(배정 현장 조건) ③ 사업자등록증(직원 본인)
+   */
+  function staffContractTabTemplate(session, sites) {
+    const contracts = state.myContracts || [];
+    return `
+      ${myDocsTemplate(contracts)}
+      ${annexPanelTemplate(session, sites, contracts)}
+      ${staffLicenseTemplate(session)}
+    `;
+  }
+
   function myDocsTemplate(contracts) {
-    if (!contracts || !contracts.length) return '';
+    const rows = contracts || [];
     return `
       <section class="panel my-docs" data-my-docs>
         <div class="section-head">
-          <h2>내 계약서</h2>
-          <p>대표가 보낸 계약</p>
+          <h2>① 도급계약서</h2>
+          <p>${rows.length ? `${rows.length}건` : '아직 없음'}</p>
         </div>
-        ${contracts
-          .map((contract) => {
-            const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
-            const status = STAFF_STATUS[contract.status] || STAFF_STATUS.draft;
-            return `
+        ${
+          rows.length
+            ? rows
+                .map((contract) => {
+                  const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
+                  const status = STAFF_STATUS[contract.status] || STAFF_STATUS.draft;
+                  return `
               <div class="my-doc-row" data-my-contract="${esc(contract.id)}">
                 <div class="my-doc-row__who">
                   <strong>${esc(meta.label)}</strong>
@@ -2203,9 +1933,128 @@ export function createLeaderView(container) {
                   </button>
                 </div>
               </div>`;
-          })
-          .join('')}
-        <p class="hint">계약 내용 확인과 전자서명은 이 화면에서 바로 할 수 있습니다.</p>
+                })
+                .join('')
+            : `<div class="empty my-docs__empty"><strong>아직 계약서가 없습니다</strong><span>대표가 계약서를 보내면 이곳에 표시됩니다. 서명은 계약서를 열어 폰에서 합니다.</span></div>`
+        }
+        <p class="hint">계약 내용 확인과 전자서명은 이 화면에서 바로 할 수 있습니다. 별첨본(배정 현장 표)은 계약서 안에 함께 들어 있습니다.</p>
+      </section>
+    `;
+  }
+
+  /** 별첨 — 이 사람에게 배정된 현장의 조건(주기 · 시간 · 도급액 · 주소 · 청소공정). */
+  function annexPanelTemplate(session, sites, contracts) {
+    const rows = (sites || []).filter(Boolean);
+    const contract =
+      (contracts || []).find((row) => row.status === 'signed') || (contracts || [])[0] || null;
+    return `
+      <section class="panel staff-annex" data-staff-annex="${esc(contract ? contract.id : '')}">
+        <div class="section-head">
+          <h2>② 별첨 — 배정 현장 조건</h2>
+          <p>${rows.length ? `${rows.length}곳` : '배정 없음'}</p>
+        </div>
+        ${
+          rows.length
+            ? `<div class="staff-annex__list">${rows
+                .map((site) => {
+                  const handover = site.handover || {};
+                  const ops = site.ops || {};
+                  // 직원에게 허용된 금액은 **본인 도급금액 하나**입니다(고객과의 계약 금액은 내려오지 않음).
+                  const amount =
+                    Number((site.staffPay || {}).amount) || Number((handover.pay || {}).amount) || 0;
+                  const hours = site.annexHours || handover.workHours || '';
+                  const process = String(ops.process || '').split('\n')[0].slice(0, 90);
+                  return `<article class="staff-annex__row" data-annex-site="${esc(site.id)}">
+                    <div class="staff-annex__head">
+                      <strong>${esc(site.name)}</strong>
+                      <span class="badge">${esc(site.frequency || '주기 미정')}</span>
+                    </div>
+                    <dl class="kv kv--left staff-annex__kv">
+                      <dt>주기</dt><dd>${esc(site.frequency || '미정')}</dd>
+                      <dt>시간</dt><dd>${esc(hours || '협의')}</dd>
+                      <dt>도급금액</dt><dd>${amount ? `${esc(wonText(amount))}` : '미정 · 대표에게 확인'}</dd>
+                      <dt>소재지</dt><dd>${esc(site.address || handover.address || '미등록')}</dd>
+                      ${process ? `<dt>청소공정</dt><dd>${esc(process)}</dd>` : ''}
+                    </dl>
+                  </article>`;
+                })
+                .join('')}</div>`
+            : '<p class="tiny muted">아직 배정된 현장이 없습니다. 대표가 현장을 배정하면 이곳에 조건이 표시됩니다.</p>'
+        }
+        ${
+          contract
+            ? `<div class="btn-row"><button class="btn btn--quiet btn--sm" type="button" data-open-staff-contract="${esc(contract.id)}">계약서 · 별첨본 보기</button></div>`
+            : ''
+        }
+        <p class="hint">별첨은 도급계약서 제2조의 대상물 · 도급액 표입니다. 고객과의 계약 금액은 표시되지 않습니다.</p>
+      </section>`;
+  }
+
+  /** 내 계정에서 사업자등록증 정보를 꺼냅니다(없으면 null). */
+  function staffLicenseOf(session) {
+    const account = (session && session.account) || {};
+    const row = account.bizLicense;
+    if (!row || typeof row !== 'object' || !row.url) return null;
+    return row;
+  }
+
+  function licenseIsImage(license) {
+    if (!license) return false;
+    // 파일 종류(kind) · MIME · 확장자로만 판단합니다.
+    //  (주소에는 base64 가 들어 있어 우연히 'pdf' 글자가 섮일 수 있습니다 — 예전에 그걸로 PDF 로 잘못 보았습니다.)
+    const kind = String(license.kind || '').toLowerCase();
+    const type = String(license.type || '').toLowerCase();
+    const name = String(license.name || '').toLowerCase();
+    if (kind === 'pdf' || type.indexOf('pdf') >= 0 || /\.pdf$/.test(name)) return false;
+    if (kind === 'image' || type.indexOf('image/') === 0) return true;
+    return /\.(jpe?g|png|gif|webp|heic)$/.test(name) || String(license.url || '').indexOf('data:image/') === 0;
+  }
+
+  /** ③ 사업자등록증 — 직원 본인이 등록 · 미리보기 · 교체 · 삭제합니다. */
+  function staffLicenseTemplate(session) {
+    const license = staffLicenseOf(session);
+    const busy = !!(state.staffLicense && state.staffLicense.busy);
+    const error = (state.staffLicense && state.staffLicense.error) || '';
+    const isImage = licenseIsImage(license);
+    const when = license && license.at ? fmtDateLong(localDateOf(license.at)) : '';
+    return `
+      <section class="panel staff-license" data-staff-license>${''}
+        <div class="section-head">
+          <h2>③ 사업자등록증 (내 것)</h2>
+          <p>${license ? '등록됨' : '미등록'}</p>
+        </div>
+        ${
+          license
+            ? `<div class="staff-license__card">
+                 <div class="staff-license__preview" data-staff-license-preview="${isImage ? 'image' : 'file'}">
+                   ${
+                     isImage
+                       ? `<img src="${esc(license.url)}" alt="내 사업자등록증" loading="lazy" decoding="async">`
+                       : `<a class="staff-license__file" href="${esc(license.url)}" target="_blank" rel="noopener">📄 ${esc(license.name || '사업자등록증.pdf')}</a>`
+                   }
+                 </div>
+                 <div class="staff-license__meta">
+                   <strong>${esc(license.name || (isImage ? '사업자등록증.jpg' : '사업자등록증.pdf'))}</strong>
+                   <span>${when ? `등록 ${esc(when)}` : '등록됨'}${license.by ? ` · ${esc(license.by)}` : ''}</span>
+                 </div>
+               </div>`
+            : `<p class="tiny muted staff-license__hint">사업자등록증 사진 또는 PDF 를 올리면 내 도급계약서(을) 정보로 확인합니다. 등록한 파일은 대표(최고관리자)와 관리자 화면의 직원 상세에서만 보입니다.</p>`
+        }
+        <div class="staff-license__actions">
+          <label class="btn ${license ? 'btn--quiet' : 'btn--primary'} btn--sm staff-license__btn">
+            ${license ? '사업자등록증 교체' : '📎 사업자등록증 등록 (이미지 · PDF)'}
+            <input type="file" accept="image/*,application/pdf" hidden data-staff-license-input
+                   ${busy ? 'disabled' : ''}>
+          </label>
+          ${
+            license
+              ? `<button class="btn btn--danger btn--sm" type="button" data-staff-license-remove ${busy ? 'disabled' : ''}>삭제</button>`
+              : ''
+          }
+        </div>
+        ${busy ? '<p class="tiny muted" data-staff-license-busy>올리는 중… 잠시만 기다려 주세요.</p>' : ''}
+        ${error ? `<p class="pin-error" data-staff-license-error>${esc(error)}</p>` : ''}
+        <p class="hint">이미지·PDF 한 개 ${esc(String(Math.round(STAFF_LICENSE_MAX_BYTES / 1024 / 1024)))}MB까지 올릴 수 있습니다. 한글 파일명은 서버 키를 영문으로 바꿔 저장합니다.</p>
       </section>
     `;
   }
@@ -2307,11 +2156,14 @@ export function createLeaderView(container) {
     const meta = categoryMetaOf(site);
     const hasManual = manualDays(site).length > 0;
     const workEntry = scheduleEntryOfDate(site.id, draft.date);
-    // 현장 도착 · 청소 완료로 계산된 소요 시간이 있으면 처음 열 때 그 값으로 채워 둡니다
+    // 현장도착 · [등록하기(GPS)] 로 계산된 소요 시간이 있으면 처음 열 때 그 값으로 채워 둡니다
     //  (팀장이 직접 고친 뒤에는 덮어쓰지 않음).
     if (!draft.durationTouched && workEntry && Number(workEntry.workMinutes) > 0) {
       draft.duration = Number(workEntry.workMinutes);
     }
+    // v2.23.0 (#5381) — 관리업장에서 업장을 열면 먼저 [현장도착(GPS)], 청소를 마친 뒤 [사진등록] 으로
+    //  청소공정 매뉴얼 · 사진 칸이 펼쳐집니다. 수정 요청 보완은 바로 펼친 채로 시작합니다.
+    const photoOpen = !!(state.photoStage || state.editingReportId);
 
     return `
       ${leaderBarTemplate(session)}
@@ -2332,9 +2184,11 @@ export function createLeaderView(container) {
 
       ${baselinePanelTemplate(site)}
 
-
       ${workRecordCardTemplate(workEntry)}
 
+      ${
+        photoOpen
+          ? `
       ${hasManual ? manualCardTemplate(site, draft) : ''}
 
       <div class="report-grid" data-report-grid>
@@ -2368,16 +2222,17 @@ export function createLeaderView(container) {
             </section>`
       }
 
-
       <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
         ${state.editingReportId
           ? '고친 내용을 다시 등록하면 <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명이 확인하면 고객사로 발송됩니다.'
-          : '[등록하기] 를 누르면 <strong>GPS 종료 시간</strong>이 함께 등록되고, <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명만 확인해도 고객사로 발송됩니다.'}
+          : '[등록하기(GPS)] 를 누르면 <strong>GPS 종료 시간</strong>이 함께 등록되고, <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명만 확인해도 고객사로 발송됩니다.'}
       </p>
 
-      <div class="submit-bar">
-        <button class="btn btn--primary" type="button" data-action="submit-report">${state.editingReportId ? '보완해서 등록하기' : '등록하기'}</button>
-      </div>
+      <div class="submit-bar" data-submit-bar>
+        <button class="btn btn--primary" type="button" data-action="submit-report">${state.editingReportId ? '보완해서 등록하기(GPS)' : '등록하기(GPS)'}</button>
+      </div>`
+          : ''
+      }
 
       <section class="panel">
         <div class="section-head">
@@ -2564,26 +2419,21 @@ export function createLeaderView(container) {
   }
 
   function manualBodyTemplate(site, draft) {
-    const { day, items } = manualItems(site, draft.manualDay);
+    // v2.23.0 (#5381) — 모든 구역을 한 번에 켜던 단추는 없앴습니다.
+    //  구역(섹션)마다 [전체 선택] · [전체 해제] 를 따로 누르고, 항목 하나씩도 그대로 고릅니다.
+    const { day, areas } = manualAreas(site, draft.manualDay);
     if (!day) return '';
     const days = manualDays(site);
     const todayKey = WEEKDAY_KEYS[new Date().getDay()];
     const showDays = days.length > 1;
     const offDay = showDays && !days.some((row) => row.key === todayKey);
     const checked = draft.manual || {};
-    const done = items.filter((item) => checked[item.id]).length;
-    const percent = items.length ? Math.round((done / items.length) * 100) : 0;
-
-    // 같은 구역(사무실 · 화장실 · 계단 · 주방 · 홀)을 묶어서 보여줍니다.
-    const groups = [];
-    for (const item of items) {
-      let group = groups[groups.length - 1];
-      if (!group || group.area !== item.area || group.floors !== item.floors) {
-        group = { area: item.area, floors: item.floors, items: [] };
-        groups.push(group);
-      }
-      group.items.push(item);
-    }
+    const itemCount = areas.reduce((sum, area) => sum + area.items.length, 0);
+    const done = areas.reduce(
+      (sum, area) => sum + area.items.filter((item) => checked[item.id]).length,
+      0,
+    );
+    const percent = itemCount ? Math.round((done / itemCount) * 100) : 0;
 
     return `
       ${
@@ -2603,16 +2453,20 @@ export function createLeaderView(container) {
               .join(' · ')} 중 고르세요</p>`
           : ''
       }
-      ${groups
-        .map(
-          (group) => `
-        <div class="manual-area">
+      ${areas
+        .map((area) => {
+          const areaState = areaSelectionState(area, checked);
+          return `
+        <div class="manual-area" data-manual-area="${esc(area.id)}" data-manual-area-state="${esc(areaState)}">
           <div class="manual-area__head">
-            <strong>${esc(group.area)}</strong>
-            ${group.floors ? `<span>${esc(group.floors)}</span>` : ''}
+            <strong>${esc(area.label)}</strong>
+            ${area.floors ? `<span>${esc(area.floors)}</span>` : ''}
+            <button class="btn btn--quiet btn--sm manual-area__all${areaState === 'all' ? ' is-on' : ''}" type="button"
+              data-manual-area-all="${esc(area.id)}" data-area-state="${esc(areaState)}"
+              aria-pressed="${areaState === 'all'}">${esc(areaToggleLabel(areaState))}</button>
           </div>
           <div class="check-list">
-            ${group.items
+            ${area.items
               .map(
                 (item) => `
               <label class="check-item">
@@ -2622,29 +2476,44 @@ export function createLeaderView(container) {
               )
               .join('')}
           </div>
-        </div>`,
-        )
+        </div>`;
+        })
         .join('')}
       <div class="progress-line" style="margin-top:10px">
-        <span data-manual-progress-text>${done}/${items.length}</span>
+        <span data-manual-progress-text>${done}/${itemCount}</span>
         <div class="progress-line__bar"><i data-manual-progress style="width:${percent}%"></i></div>
       </div>
     `;
   }
 
+  /** 구역 하나의 [전체 선택] 단추를 지금 선택 상태에 맞춰 바꿉니다(화면 다시 그리기 없이). */
+  function paintAreaButton(areaEl) {
+    if (!areaEl) return;
+    const inputs = $$('[data-manual-check]', areaEl);
+    const button = $('[data-manual-area-all]', areaEl);
+    if (!button || !inputs.length) return;
+    const all = inputs.every((input) => input.checked);
+    const none = inputs.every((input) => !input.checked);
+    const stateName = all ? 'all' : none ? 'none' : 'partial';
+    areaEl.dataset.manualAreaState = stateName;
+    button.dataset.areaState = stateName;
+    button.setAttribute('aria-pressed', String(all));
+    button.classList.toggle('is-on', all);
+    button.textContent = areaToggleLabel(stateName);
+  }
+
   /** 청소 가능 시간 한 줄 + (요일 버튼) + 톡톡 눌러 확인하는 작업 체크리스트. */
   function manualCardTemplate(site, draft) {
     const manual = site.manual || {};
-    const { day, items } = manualItems(site, draft.manualDay);
-    if (!day || !items.length) return '';
-    const subtitle = day.key === 'daily' ? '매일 같은 작업' : `${day.label}요일 작업`;
+    const { day, areas } = manualAreas(site, draft.manualDay);
+    if (!day || !areas.length) return '';
+    const subtitle = day.key === 'daily' ? '매일 같은 작업' : `${day.label.trim()}요일 작업`;
     return `
       <section class="panel manual-card" id="manual-card" data-manual-card="${esc(site.id)}">
         <div class="section-head">
           <h2>${icons.check} 청소공정 매뉴얼</h2>
           <div class="manual-head__right">
             <p data-manual-subtitle>${esc(subtitle)}</p>
-            <button class="btn btn--quiet btn--sm" type="button" data-action="manual-all">전체 선택 · 완료</button>
           </div>
         </div>
         ${
@@ -2656,6 +2525,7 @@ export function createLeaderView(container) {
         </p>`
             : ''
         }
+        <p class="tiny muted manual-area-note">구역마다 [전체 선택] 으로 한 번에 고르거나, 항목을 하나씩 눌러도 됩니다.</p>
         <div data-manual-body>${manualBodyTemplate(site, draft)}</div>
       </section>
     `;
@@ -2751,6 +2621,72 @@ export function createLeaderView(container) {
     $('[data-manual-card]', container)?.classList.add('is-day-changed');
   }
 
+  /* ---------------- v2.23.0 — ③ 내 사업자등록증 등록 · 교체 · 삭제 ---------------- */
+
+  /** 사진은 기기에서 한 번 줄여 올립니다(1600px · JPEG) — Storage 업로드가 빠르고 가벼움. */
+  async function uploadStaffLicense(files) {
+    const file = Array.from(files || [])[0];
+    if (!file || !state.session) return;
+    const isPdf = String(file.type || '').includes('pdf') || /\.pdf$/i.test(file.name || '');
+    if (!isPdf && !/^image\//.test(String(file.type || ''))) {
+      toast('사업자등록증은 이미지(JPG · PNG) 또는 PDF 만 올릴 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    if (file.size > STAFF_LICENSE_MAX_BYTES) {
+      toast('사업자등록증은 한 개 10MB까지 올릴 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    state.staffLicense = { busy: true, error: '' };
+    await render();
+    try {
+      let blob = file;
+      let dataUrl = '';
+      let size = file.size;
+      if (!isPdf) {
+        const prepared = await preparePhoto(file);
+        dataUrl = prepared.dataUrl;
+        blob = await (await fetch(prepared.dataUrl)).blob();
+        size = blob.size;
+      }
+      await store.saveStaffBizLicense(
+        { blob, name: file.name, type: blob.type || file.type, size, dataUrl },
+        { actor: state.session },
+      );
+      state.session = (await getSession()) || state.session;
+      state.staffLicense = { busy: false, error: '' };
+      await render();
+      toast('사업자등록증을 등록했습니다. 대표(최고관리자)가 확인할 수 있습니다.', { duration: 6000 });
+    } catch (error) {
+      state.staffLicense = { busy: false, error: error.message || '사업자등록증을 올리지 못했습니다.' };
+      await render();
+      toast(error.message || '사업자등록증을 올리지 못했습니다.', { tone: 'error', duration: 7000 });
+    }
+  }
+
+  async function removeStaffLicense(button) {
+    if (!state.session || state.staffLicense.busy) return;
+    const ok = await confirmDialog({
+      title: '사업자등록증을 삭제할까요?',
+      message: '내 계정에서 사업자등록증을 뺩니다. 대표 화면에서도 보이지 않습니다.\n다시 올리면 새 파일로 등록됩니다.',
+      confirmLabel: '삭제',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    state.staffLicense = { busy: true, error: '' };
+    if (button) setBusy(button, true, '지우는 중…');
+    try {
+      await store.removeStaffBizLicense({ actor: state.session });
+      state.session = (await getSession()) || state.session;
+      state.staffLicense = { busy: false, error: '' };
+      await render();
+      toast('사업자등록증을 삭제했습니다.');
+    } catch (error) {
+      state.staffLicense = { busy: false, error: error.message || '삭제하지 못했습니다.' };
+      await render();
+      toast(error.message || '사업자등록증을 삭제하지 못했습니다.', { tone: 'error' });
+    }
+  }
+
   async function refreshMyReports(session) {
     const box = $('#my-reports', container);
     if (!box) return;
@@ -2821,7 +2757,7 @@ export function createLeaderView(container) {
 
   async function render(options = {}) {
     mount();
-    if (options && options.tab && ['sites', 'contracts', 'supply', 'assign', 'schedule'].includes(options.tab)) {
+    if (options && options.tab && ['sites', 'contracts', 'supply', 'assign'].includes(options.tab)) {
       state.leaderTab = options.tab;
     }
     // v2.19.0 — 관리팀에서 고른 사람(본부장·팀장)을 화면 기록과 같은 방식으로 되살립니다.
@@ -2847,6 +2783,8 @@ export function createLeaderView(container) {
       state.teamLeadId = '';
       state.schedule = { entries: [], days: [], summary: {}, today: '' };
       state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '' };
+      state.photoStage = false;
+      state.staffLicense = { busy: false, error: '' };
       state.siteIssues = [];
       state.sitePayouts = [];
       state.siteComplaints = [];
@@ -2904,6 +2842,8 @@ export function createLeaderView(container) {
         phoneDigits: account.phone || '',
         leaderCode: account.leaderCode || '',
         manager: !!(account.canManageStaff || /본부장/.test(account.title || '')),
+        // v2.23.0 — 관리자 화면에서 그 직원의 사업자등록증을 확인합니다.
+        bizLicense: account.bizLicense && account.bizLicense.url ? account.bizLicense : null,
         assignedSiteIds: (account.assignedSiteIds || []).slice(),
       }));
       state.teamLeads = state.teamAccounts
@@ -2944,12 +2884,8 @@ export function createLeaderView(container) {
       });
     }
     state.revisionCounts = revisionCounts;
-    const monthRange = monthRangeOf(state.scheduleMonth || monthKeyOf());
-    state.scheduleMonthSchedule = await store.listSchedule(
-      { from: monthRange.from, to: monthRange.to },
-      { actor: state.session },
-    );
     // v2.22.0 — 관리 업장 주간(7일) 회전 휠: 가운데 날짜 앞뒤 7일 일정을 미리 불러 둡니다.
+    //  v2.23.0 (#5381) — 「일정」 탭(월간 달력)은 없어지고 이 주간 판이 일정과 현장 보고를 함께 맡습니다.
     if (!state.managerMode) {
       const weekCenter = state.week.center || toISODate();
       state.week.center = weekCenter;
@@ -3124,8 +3060,8 @@ export function createLeaderView(container) {
     state.busy = true;
     setBusy(button, true, '등록 중…');
 
-    // v2.22.0 (#5306) — [등록하기] 를 누르면 GPS로 **종료 시간**을 먼저 등록합니다.
-    //  (이미 [청소 완료]를 눌렀으면 그 기록을 그대로 씁니다. 위치를 못 잡으면 예외로 기록.)
+    // v2.22.0 (#5306) — [등록하기(GPS)] 를 누르면 GPS로 **종료 시간**을 먼저 등록합니다.
+    //  (이미 도착·시작 기록이 있으면 그 시각을 그대로 씁니다. 위치를 못 잡으면 예외로 기록.)
     let endAt = '';
     let endMode = '';
     try {
@@ -3193,7 +3129,7 @@ export function createLeaderView(container) {
             // 로그인한 계정을 그대로 연결해 보고서 → 팀장 계약 → 업장이 이어집니다.
             accountId: session.accountId || '',
             durationMin: draft.duration,
-            // v2.22.0 — [등록하기] 로 기록한 GPS 종료 시각(시작은 도착 기록에서 이어집니다).
+            // v2.22.0 — [등록하기(GPS)] 로 기록한 GPS 종료 시각(시작은 도착 기록에서 이어집니다).
             workEndAt: endAt || '',
             checklist: checkRows,
             note: draft.note,
@@ -3223,6 +3159,8 @@ export function createLeaderView(container) {
       state.editingReportId = '';
       state.editingReport = null;
       state.existingPhotos = null;
+      // v2.23.0 — 등록을 마치면 다음 현장은 다시 ① [현장도착(GPS)] 부터 시작합니다.
+      state.photoStage = false;
       startDraft(session, site);
       await render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3231,8 +3169,7 @@ export function createLeaderView(container) {
           endAt ? (endMode === 'gps' ? `종료 ${endAt} (GPS)` : `종료 ${endAt}`) : '종료 시간 미기록'
         } · 최고관리자 · 부관리자 확인 요청 — 둘 중 한 명이 확인하면 고객사로 발송됩니다.`,
         { duration: 8000 },
-      );
-      // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
+      );      // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
       loadAutoBackupConfig()
         .then((config) => {
           if (!config || !config.enabled) {
@@ -3367,10 +3304,20 @@ export function createLeaderView(container) {
       return;
     }
 
+    // v2.23.0 — ③ 계약서 탭의 내 사업자등록증
+    const licenseInput = target.closest('[data-staff-license-input]');
+    if (licenseInput) {
+      const files = Array.from(licenseInput.files || []);
+      licenseInput.value = '';
+      await uploadStaffLicense(files);
+      return;
+    }
+
     if (!draft) return;
     const manualCheck = target.closest('[data-manual-check]');
     if (manualCheck) {
       draft.manual[manualCheck.dataset.manualCheck] = manualCheck.checked;
+      paintAreaButton(manualCheck.closest('[data-manual-area]'));
       refreshManualProgress();
       return;
     }
@@ -3454,7 +3401,22 @@ export function createLeaderView(container) {
       return;
     }
 
-    /* -------- 5단계 — 현장 도착(GPS) · 청소 완료 · 예외 기록 -------- */
+    /* -------- v2.23.0 (#5381) — [사진등록] 으로 청소공정 · 사진 칸 펼치기 -------- */
+    const photoStage = event.target.closest('[data-photo-stage]');
+    if (photoStage) {
+      if (photoStage.tagName === 'BUTTON' && photoStage.disabled) {
+        toast('먼저 [현장도착(GPS)] 로 시작 시간을 등록해 주세요.', { tone: 'error' });
+        return;
+      }
+      state.photoStage = true;
+      state.staffLicense = { ...(state.staffLicense || {}), error: '' };
+      await render();
+      const card = container.querySelector('#manual-card') || container.querySelector('[data-report-grid]');
+      if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+
+    /* -------- 5단계 — 현장 도착(GPS) · 예외 기록 -------- */
     const arriveButton = event.target.closest('[data-visit-arrive]');
     if (arriveButton) {
       const siteId = arriveButton.dataset.visitArrive;
@@ -3468,49 +3430,6 @@ export function createLeaderView(container) {
         if (!ok) return;
       }
       await recordVisitAtSite(siteId, 'arrive');
-      return;
-    }
-    const redoDone = event.target.closest('[data-visit-redo-done]');
-    if (redoDone) {
-      const siteId = redoDone.dataset.visitRedoDone;
-      const entry = scheduleEntryOfDate(siteId, toISODate());
-      const ok = await confirmDialog({
-        title: '완료 시간을 다시 기록할까요?',
-        message: `이미 종료 ${fmtTime(entry && entry.actualEnd)}로 등록되어 있습니다.\n지금 시각으로 다시 기록하면 종료 시간과 소요 시간이 바뀝니다.`,
-        confirmLabel: '다시 기록',
-      });
-      if (!ok) return;
-      await recordVisitAtSite(siteId, 'done');
-      return;
-    }
-    const doneButton = event.target.closest('[data-visit-done]');
-    if (doneButton) {
-      await recordVisitAtSite(doneButton.dataset.visitDone, 'done');
-      return;
-    }
-    const scheduleMonth = event.target.closest('[data-schedule-month]');
-    if (scheduleMonth) {
-      const delta = scheduleMonth.dataset.scheduleMonth === 'prev' ? -1 : 1;
-      state.scheduleMonth = shiftMonthKey(state.scheduleMonth || monthKeyOf(), delta);
-      state.calendarDate = '';
-      state.scheduleDistrict = '';
-      await render();
-      return;
-    }
-    // v2.19.0 — 날짜를 누르면 그날 일정이 구 단위로, 구를 누르면 동별 업체가 펼쳐집니다.
-    const calDate = event.target.closest('[data-cal-date]');
-    if (calDate) {
-      const next = calDate.dataset.calDate || '';
-      state.calendarDate = next === state.calendarDate ? '' : next;
-      state.scheduleDistrict = '';
-      await render();
-      return;
-    }
-    const calDistrict = event.target.closest('[data-cal-district]');
-    if (calDistrict) {
-      const key = calDistrict.dataset.calDistrict || '';
-      state.scheduleDistrict = state.scheduleDistrict === key ? '' : key;
-      await render();
       return;
     }
     // 현장 기록으로 계산한 소요 시간을 보고서 칸에 그대로 채웁니다.
@@ -3539,9 +3458,41 @@ export function createLeaderView(container) {
       return;
     }
 
+    // v2.23.0 — 관리자가 직원 사업자등록증을 크게 봅니다.
+    const licenseView = event.target.closest('[data-license-view]');
+    if (licenseView) {
+      openLightbox([{ url: licenseView.dataset.licenseView, caption: licenseView.dataset.licenseName || '사업자등록증' }], 0);
+      return;
+    }
+
+    // v2.23.0 — ③ 사업자등록증 삭제
+    const licenseRemove = event.target.closest('[data-staff-license-remove]');
+    if (licenseRemove) {
+      await removeStaffLicense(licenseRemove);
+      return;
+    }
+
     const manualDay = event.target.closest('[data-manual-day]');
     if (manualDay) {
       await switchManualDay(manualDay.dataset.manualDay);
+      return;
+    }
+
+    // v2.23.0 (#5381) — 구역(섹션)마다 [전체 선택] · [전체 해제]. 구역 안의 항목만 바뀝니다.
+    const manualAreaAll = event.target.closest('[data-manual-area-all]');
+    if (manualAreaAll) {
+      const draft = state.draft;
+      const areaEl = manualAreaAll.closest('[data-manual-area]');
+      if (!draft || !areaEl) return;
+      const inputs = $$('[data-manual-check]', areaEl);
+      if (!inputs.length) return;
+      const turnOn = !inputs.every((input) => input.checked);
+      inputs.forEach((input) => {
+        input.checked = turnOn;
+        draft.manual[input.dataset.manualCheck] = turnOn;
+      });
+      paintAreaButton(areaEl);
+      refreshManualProgress();
       return;
     }
 
@@ -3731,6 +3682,10 @@ export function createLeaderView(container) {
       state.editingReport = null;
       state.existingPhotos = null;
       state.issueDraft = { note: '', photos: [] };
+      // v2.23.0 — 업장을 새로 열면 ① [현장도착(GPS)] 부터. 이미 시작한 방문이면 [사진등록] 단계로 이어집니다.
+      const openedEntry = scheduleEntryOfDate(pick.dataset.pickSite, toISODate());
+      state.photoStage = !!(openedEntry && openedEntry.actualStart && !openedEntry.actualEnd);
+      state.staffLicense = { busy: false, error: '' };
       const site = await store.getSiteFor(state.session, state.siteId);
       if (site && state.session) startDraft(state.session, site);
       await render();
@@ -3845,24 +3800,9 @@ export function createLeaderView(container) {
       state.editingReportId = '';
       state.editingReport = null;
       state.existingPhotos = null;
+      state.photoStage = false;
       await render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (action === 'manual-all') {
-      // v2.21.0 — 청소매뉴얼을 한 번에 모두 체크(또는 모두 해제)합니다.
-      const draft = state.draft;
-      if (!draft) return;
-      const boxes = $$('[data-manual-check]', container);
-      if (!boxes.length) return;
-      const allOn = boxes.every((box) => box.checked);
-      boxes.forEach((box) => {
-        box.checked = !allOn;
-        draft.manual[box.dataset.manualCheck] = !allOn;
-      });
-      refreshManualProgress();
-      const button = $('[data-action="manual-all"]', container);
-      if (button) button.textContent = allOn ? '전체 선택 · 완료' : '전체 해제';
       return;
     }
     if (action === 'check-all') {
@@ -3919,7 +3859,7 @@ export function createLeaderView(container) {
   }
 
   /** Deep-link API for tests / future links: open the report form for one site. */
-  async function openSite(siteId) {
+  async function openSite(siteId, options = {}) {
     const session = await getSession();
     if (!session || (session.role !== 'leader' && session.role !== 'admin')) return false;
     // 딥링크로도 배정되지 않은 남의 업장은 열리지 않습니다(v2.8.2).
@@ -3929,6 +3869,11 @@ export function createLeaderView(container) {
     state.siteId = site.id;
     state.sent = null;
     startDraft(session, site);
+    // v2.23.0 — 이미 현장도착(시작)을 남긴 방문을 다시 열면 [사진등록] 단계부터 이어집니다.
+    const entry = scheduleEntryOfDate(site.id, toISODate());
+    state.photoStage = options && options.photoStage !== undefined
+      ? !!options.photoStage
+      : !!(entry && entry.actualStart && !entry.actualEnd);
     await render();
     return true;
   }
@@ -3958,6 +3903,7 @@ export function createLeaderView(container) {
       state.editingReport = null;
       state.existingPhotos = null;
       state.issueDraft = { note: '', photos: [] };
+      state.photoStage = false;
       if (state.siteId) {
         const session = await getSession();
         const site = session ? await store.getSiteFor(session, state.siteId).catch(() => null) : null;

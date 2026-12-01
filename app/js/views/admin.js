@@ -5067,6 +5067,8 @@ export function createAdminView(container) {  const state = {
         const contract = await store.getStaffContract(state.staffDetail, { actor: session });
         if (contract) {
           const checks = await store.listStaffChecks({}, { actor: session });
+          // v2.23.0 — 직원이 올린 사업자등록증을 직원방에서 확인합니다.
+          const person = contract.accountId ? await store.getAccount(contract.accountId).catch(() => null) : null;
           const reportsBySite = {};
           for (const id of contract.siteIds) {
             const rows = await store.listReports({ siteId: id, limit: 1 });
@@ -5080,6 +5082,7 @@ export function createAdminView(container) {  const state = {
             canSeeMoney: state.isCeo,
             canSeeEvaluation: state.isCeo,
             reportsBySite,
+            account: person,
           });
           return;
         }

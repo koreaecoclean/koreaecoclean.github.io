@@ -755,7 +755,7 @@ export function managerDashboardTemplate({ session, sites, lastBySite, myContrac
 /* 최고관리자(대표) 전용. 직원 평가는 대표만 매기고 봅니다(v2.8.2).      */
 /* ------------------------------------------------------------------ */
 
-export function staffRoomTemplate({ contract, checks, sites, canSeeMoney, canSeeEvaluation = false, reportsBySite = {} }) {
+export function staffRoomTemplate({ contract, checks, sites, canSeeMoney, canSeeEvaluation = false, reportsBySite = {}, account = null }) {
   const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
   const status = STAFF_STATUS[contract.status] || STAFF_STATUS.draft;
   const siteName = (id) => (sites.find((site) => site.id === id) || {}).name || id;
@@ -871,8 +871,46 @@ export function staffRoomTemplate({ contract, checks, sites, canSeeMoney, canSee
         ${sitesBlock}
       </section>
 
+      ${staffLicenseBlock(account)}
+
       ${canSeeEvaluation ? attitudeBlock : ''}
     </div>`;
+}
+
+/**
+ * v2.23.0 (#5381) — 직원이 담당팀 → 계약서 → ③ 사업자등록증에서 올린 본인 사업자등록증.
+ *  최고관리자(대표)의 직원방에서 확인합니다(이미지는 눌러서 크게, PDF는 새 탭).
+ */
+function staffLicenseBlock(account) {
+  const license = account && account.bizLicense && account.bizLicense.url ? account.bizLicense : null;
+  // 파일 종류(kind) · MIME · 확장자로 판단합니다(주소의 base64 안에 'pdf' 글자가 섞일 수 있음).
+  const isImage = !!(
+    license &&
+    String(license.kind || '') !== 'pdf' &&
+    !String(license.type || '').toLowerCase().includes('pdf') &&
+    !/\.pdf$/i.test(String(license.name || ''))
+  );
+  return `
+    <section class="panel staff-room__section staff-license staff-license--admin" data-staff-room-license>
+      <div class="section-head"><h3>사업자등록증</h3><p>${license ? '등록됨' : '미등록'}</p></div>
+      ${
+        license
+          ? `<div class="staff-license__card">
+               <div class="staff-license__preview" data-staff-license-preview="${isImage ? 'image' : 'file'}">
+                 ${
+                   isImage
+                     ? `<a href="${esc(license.url)}" target="_blank" rel="noopener"><img src="${esc(license.url)}" alt="직원 사업자등록증" loading="lazy" decoding="async"></a>`
+                     : `<a class="staff-license__file" href="${esc(license.url)}" target="_blank" rel="noopener">📄 ${esc(license.name || '사업자등록증.pdf')}</a>`
+                 }
+               </div>
+               <div class="staff-license__meta">
+                 <strong>${esc(license.name || '사업자등록증')}</strong>
+                 <span>${license.at ? `등록 ${esc(fmtDateLong(localDateOf(license.at)))}` : '등록됨'}${license.by ? ` · ${esc(license.by)}` : ''}</span>
+               </div>
+             </div>`
+          : '<p class="tiny muted">직원이 아직 사업자등록증을 올리지 않았습니다. 담당팀 → 계약서 → ③ 사업자등록증에서 직접 등록합니다.</p>'
+      }
+    </section>`;
 }
 
 /* ------------------------------------------------------------------ */

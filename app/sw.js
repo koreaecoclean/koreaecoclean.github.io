@@ -7,7 +7,7 @@
    Bump CACHE_VERSION whenever shell files change.
    ============================================================ */
 
-const CACHE_VERSION = 'v2.22.0';
+const CACHE_VERSION = 'v2.23.0';
 const CACHE_NAME = `kec-shell-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -30,6 +30,7 @@ const PRECACHE = [
   './js/drive-auto.js',
   './js/role-permissions.js',
   './js/week-wheel.js',
+  './js/manual-areas.js',
   './js/drive-code.js',
   './js/contract-text.js',
   './js/biz-license.js',
