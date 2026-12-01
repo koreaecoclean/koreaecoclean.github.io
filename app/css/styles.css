@@ -5604,3 +5604,83 @@ body.site-editor-open { overflow: hidden; }
   align-self: center;
   white-space: nowrap;
 }
+
+/* ---------- 46. 업장 좌표 · 지도 지정 · 위치 안내 (v2.25.0 · #5517) ---------- */
+.coord-field .field__hint { margin-top: 2px; }
+.coord-field .field__hint.is-ok { color: var(--brand-700); font-weight: 600; }
+.coord-field .field__hint.is-error { color: var(--danger); font-weight: 600; }
+
+.geo-fail {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--danger-100);
+  border: 1px solid rgba(178, 60, 47, .25);
+}
+.geo-fail strong { display: block; font-size: 13px; color: var(--danger); margin-bottom: 2px; }
+.geo-fail p { margin: 0; color: var(--ink-soft); line-height: 1.55; }
+
+.site-head-card__coords { margin: 2px 0 0; }
+.site-head-card__coords.is-missing { color: var(--gold-600); }
+
+.site-admin { display: block; }
+.site-admin .section-head { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.site-admin .staff-row { gap: 8px; flex-wrap: wrap; }
+.site-admin__row .btn-row { flex-wrap: wrap; gap: 6px; }
+.site-admin__row .badge { margin-top: 3px; }
+
+/* 지도에서 좌표 지정 창 */
+body.coord-picker-open { overflow: hidden; }
+.coord-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(8, 38, 21, .55);
+  padding: 0;
+}
+.coord-picker__card {
+  width: 100%;
+  max-width: var(--app-max);
+  max-height: 94vh;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  box-shadow: var(--shadow-md);
+}
+.coord-picker__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.coord-picker__head strong { display: block; font-size: 16px; color: var(--ink); }
+.coord-picker__head span { display: block; margin-top: 2px; }
+.coord-picker__search { display: flex; gap: 6px; margin: 10px 0 8px; }
+.coord-picker__search .input { flex: 1 1 auto; min-width: 0; }
+.coord-picker__map-wrap {
+  position: relative;
+  height: 300px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+}
+.coord-picker__map { position: absolute; inset: 0; }
+.coord-picker__pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -92%);
+  font-size: 28px;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35));
+}
+.coord-picker__readout { margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.coord-picker__status { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.coord-picker__status.is-ok { color: var(--brand-700); font-weight: 600; }
+.coord-picker__status.is-error { color: var(--danger); font-weight: 600; }
+.coord-picker__coords { display: flex; gap: 8px; }
+.coord-picker__coords .field { flex: 1 1 0; }
+.coord-picker__actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.coord-picker__actions .btn--primary { margin-left: auto; }
+.coord-picker .leaflet-container { font: inherit; }

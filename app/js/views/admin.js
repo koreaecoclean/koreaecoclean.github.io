@@ -76,6 +76,9 @@ import {
   cacheAutoBackupConfig,
 } from '../drive-auto.js';
 import { PERMISSIONS, permissionGroups, normalizeRolePermissions, permissionCount } from '../role-permissions.js';
+// v2.25.0 (#5517) — 업장 좌표: 주소로 찾기(무료 지오코딩) · 현재 위치 · 지도에서 지정
+import { bestPosition, geocodeAddress, formatLatLng, accuracyText, geoErrorInfo, coordSourceText } from '../geo.js';
+import { openCoordPicker } from './coord-picker.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -353,6 +356,26 @@ export function createAdminView(container) {  const state = {
             <div class="field">
               <label for="ns-address">주소</label>
               <input class="input" id="ns-address" type="text" placeholder="예: 서울시 양천구 목동서로 100, 6층" maxlength="120">
+            </div>
+            <div class="field coord-field" data-ns-coord-block>
+              <label>업장 좌표 <span class="tiny muted">(현장도착 GPS 확인 기준 · 선택)</span></label>
+              <p class="field__hint" data-ns-coord-status>주소로 찾거나 지도에서 지정해 두면, 팀장이 [현장도착(GPS)]를 누를 때 이 자리 기준으로 확인됩니다.</p>
+              <div class="field-row">
+                <div class="field">
+                  <label for="ns-lat">위도</label>
+                  <input class="input" id="ns-lat" inputmode="decimal" data-ns-lat placeholder="예: 37.514529">
+                </div>
+                <div class="field">
+                  <label for="ns-lng">경도</label>
+                  <input class="input" id="ns-lng" inputmode="decimal" data-ns-lng placeholder="예: 126.866817">
+                </div>
+              </div>
+              <input type="hidden" data-ns-coord-source value="">
+              <div class="btn-row btn-row--stack">
+                <button class="btn btn--quiet btn--sm" type="button" data-ns-geocode>주소로 좌표 찾기</button>
+                <button class="btn btn--quiet btn--sm" type="button" data-ns-here>현재 위치로 찾기</button>
+                <button class="btn btn--ghost btn--sm" type="button" data-ns-map>지도에서 지정</button>
+              </div>
             </div>
             <div class="field-row">
               <div class="field">
@@ -3410,8 +3433,8 @@ export function createAdminView(container) {  const state = {
             const how = visit.mode === 'manual'
               ? `위치 미인증 · ${esc(visit.reasonLabel || '사유 기록')}${visit.note ? ` · ${esc(visit.note)}` : ''}`
               : visit.distanceM === null
-                ? '위치 기록 · 거리 확인 불가'
-                : `${visit.inRange ? '반경 안' : '반경 밖'} · ${visit.distanceM}m`;
+                ? `위치 기록 · 거리 확인 불가${visit.accuracy ? ` (±${esc(String(visit.accuracy))}m)` : ''}${visit.place ? ` · ${esc(visit.place)}` : ''}`
+                : `${visit.inRange ? '반경 안' : '반경 밖'} · ${visit.distanceM}m${visit.accuracy ? ` (±${esc(String(visit.accuracy))}m)` : ''}${visit.place ? ` · ${esc(visit.place)}` : ''}`;
             return `<li data-work-visit="${esc(visit.kind)}"><span>${esc(when)}</span><span>${kindLabel} · ${esc(visit.name || '')}${esc(duration)}</span><span class="tiny muted">${how}</span></li>`;
           })
           .join('')
@@ -3456,12 +3479,22 @@ export function createAdminView(container) {  const state = {
               <input class="input" inputmode="decimal" data-schedule-lng value="${typeof config.lng === 'number' ? config.lng : ''}" placeholder="예: 126.8665">
             </div>
           </div>
+          <input type="hidden" data-schedule-source value="${esc(config.coordSource || '')}">
+          <input type="hidden" data-schedule-accuracy value="${esc(config.coordAccuracyM === null || config.coordAccuracyM === undefined ? '' : String(config.coordAccuracyM))}">
+          <input type="hidden" data-schedule-coord-label value="${esc(config.coordLabel || '')}">
+          ${
+            typeof config.lat === 'number'
+              ? `<p class="tiny muted" data-schedule-coord-info="${esc(site.id)}">${esc(coordSourceText(config.coordSource) || '좌표 등록됨')}${config.coordAccuracyM ? ` · ${esc(accuracyText(config.coordAccuracyM))}` : ''}${config.coordUpdatedAt ? ` · ${esc(String(config.coordUpdatedAt).slice(0, 10))}` : ''}</p>`
+              : `<p class="tiny muted" data-schedule-coord-info="${esc(site.id)}">주소로 찾기·지도에서 지정으로 이 업장 자리를 꼬옥 정해 주세요. 좌표가 없으면 팀장 위치가 기록만 되고 거리 확인은 안 됩니다.</p>`
+          }
           <div class="field">
             <label>위치 메모 <span class="tiny muted">(선택)</span></label>
             <input class="input" type="text" maxlength="80" data-schedule-note value="${esc(config.addressNote || '')}" placeholder="예: 지하 1층 정문 기준">
           </div>
           <div class="btn-row btn-row--stack">
+            <button class="btn btn--quiet btn--sm" type="button" data-schedule-geocode="${esc(site.id)}">주소로 좌표 찾기</button>
             <button class="btn btn--quiet btn--sm" type="button" data-schedule-here="${esc(site.id)}">현재 위치로 좌표 등록</button>
+            <button class="btn btn--ghost btn--sm" type="button" data-schedule-pick="${esc(site.id)}">지도에서 지정</button>
             <button class="btn btn--primary btn--sm" type="submit">일정 · 위치 저장</button>
           </div>
           ${state.scheduleError && state.scheduleError.siteId === site.id ? `<p class="pin-error">${esc(state.scheduleError.message)}</p>` : ''}
@@ -3510,6 +3543,7 @@ export function createAdminView(container) {  const state = {
     const days = Array.from(form.querySelectorAll('[data-schedule-day]:checked')).map((input) => input.value);
     const lat = (form.querySelector('[data-schedule-lat]') || {}).value || '';
     const lng = (form.querySelector('[data-schedule-lng]') || {}).value || '';
+    const accuracy = (form.querySelector('[data-schedule-accuracy]') || {}).value || '';
     return {
       days: days.includes('daily') ? ['daily'] : days,
       startTime: (form.querySelector('[data-schedule-start]') || {}).value || '',
@@ -3517,6 +3551,11 @@ export function createAdminView(container) {  const state = {
       radiusM: Number((form.querySelector('[data-schedule-radius]') || {}).value) || DEFAULT_GPS_RADIUS_M,
       lat: String(lat).trim() === '' ? null : lat,
       lng: String(lng).trim() === '' ? null : lng,
+      // v2.25.0 (#5517) — 좌표를 어떻게 정했는지 함께 저장합니다.
+      coordSource: (form.querySelector('[data-schedule-source]') || {}).value || '',
+      coordAccuracyM: String(accuracy).trim() === '' ? null : Number(accuracy),
+      coordLabel: (form.querySelector('[data-schedule-coord-label]') || {}).value || '',
+      coordUpdatedAt: new Date().toISOString(),
       addressNote: (form.querySelector('[data-schedule-note]') || {}).value || '',
       actor: state.session ? state.session.name : '대표',
     };
@@ -3569,33 +3608,254 @@ export function createAdminView(container) {  const state = {
     }
   }
 
-  async function fillScheduleCoordinates(button) {
-    const siteId = button.dataset.scheduleHere;
+  /**
+   * v2.25.0 (#5517) — 일정 · 위치 설정의 좌표 칸을 채우는 세 가지 길.
+   *  · 현재 위치: 정밀(GPS) → Wi-Fi·기지국 → 최근 위치로 다시 시도합니다.
+   *  · 주소로 찾기: 무료 지오코딩(OpenStreetMap) — 주소를 그대로 넣고 찾습니다.
+   *  · 지도에서 지정: 지도를 움직여 건물 위에 핀을 맞춥니다(가장 정확).
+   */
+  function scheduleCoordTargets(button) {
     const box = button.closest('[data-schedule-site-box]');
     const form = box ? box.querySelector('[data-schedule-form]') : null;
+    return { box, form };
+  }
+
+  function writeScheduleCoordinates(form, { lat, lng, source = 'manual', accuracy = null, label = '' } = {}) {
     if (!form) return;
-    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : null;
-    if (!geo || typeof geo.getCurrentPosition !== 'function') {
-      toast('이 기기에서는 위치 기능을 쓸 수 없습니다. 좌표를 직접 입력해 주세요.', { tone: 'error' });
+    const latInput = form.querySelector('[data-schedule-lat]');
+    const lngInput = form.querySelector('[data-schedule-lng]');
+    const sourceInput = form.querySelector('[data-schedule-source]');
+    const accInput = form.querySelector('[data-schedule-accuracy]');
+    const labelInput = form.querySelector('[data-schedule-coord-label]');
+    if (latInput) latInput.value = Number(lat).toFixed(6);
+    if (lngInput) lngInput.value = Number(lng).toFixed(6);
+    if (sourceInput) sourceInput.value = source;
+    if (accInput) accInput.value = accuracy ? String(Math.round(accuracy)) : '';
+    if (labelInput) labelInput.value = label || '';
+  }
+
+  async function fillScheduleCoordinates(button) {
+    const { form } = scheduleCoordTargets(button);
+    if (!form) return;
+    setBusy(button, true, '위치 확인 중…');
+    try {
+      const position = await bestPosition({
+        onStage: (stage) => {
+          if (stage && stage.label && !stage.done) toast(stage.label, { duration: 2400 });
+        },
+      });
+      writeScheduleCoordinates(form, {
+        lat: position.lat,
+        lng: position.lng,
+        source: position.mode === 'gps' ? 'gps' : 'network',
+        accuracy: position.accuracy,
+      });
+      toast(`현재 위치를 좌표로 채웠습니다 · ${formatLatLng(position.lat, position.lng)}${position.accuracy ? ` · ${accuracyText(position.accuracy)}` : ''} — [일정 · 위치 저장]을 눌러 반영해 주세요.`, {
+        duration: 6000,
+      });
+    } catch (error) {
+      const info = (error && error.info) || geoErrorInfo(error);
+      toast(`${info.title} — ${info.detail}`, { tone: 'error', duration: 8000 });
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  async function geocodeScheduleCoordinates(button) {
+    const siteId = button.dataset.scheduleGeocode;
+    const { form } = scheduleCoordTargets(button);
+    if (!form) return;
+    const site = await store.getSite(siteId).catch(() => null);
+    const address = (site && (site.address || (site.survey && site.survey.address) || '')) || '';
+    if (!address) {
+      toast('이 업장에 주소가 없습니다. [업장 정보 수정]에서 주소를 먼저 넣거나 [지도에서 지정]으로 맞춰 주세요.', { tone: 'error', duration: 6000 });
       return;
     }
-    setBusy(button, true, '위치 확인 중…');
-    const finish = (message, tone) => {
+    setBusy(button, true, '주소 찾는 중…');
+    try {
+      const found = await geocodeAddress(address);
+      if (!found) {
+        toast('주소로 위치를 찾지 못했습니다. 도로명·번지를 확인하거나 [지도에서 지정]으로 맞춰 주세요.', { tone: 'error', duration: 6000 });
+        return;
+      }
+      writeScheduleCoordinates(form, { lat: found.lat, lng: found.lng, source: 'geocode', label: found.label });
+      toast(
+        `${found.precision === 'building' ? '주소로 찾았습니다' : '도로까지 찾았습니다'} · ${found.label} — 저장 전에 [지도에서 지정]으로 건물 위치를 확인해 주세요.`,
+        { duration: 7000 },
+      );
+    } finally {
       setBusy(button, false);
-      toast(message, tone ? { tone } : undefined);
+    }
+  }
+
+  async function pickScheduleCoordinates(button) {
+    const siteId = button.dataset.schedulePick;
+    const { form } = scheduleCoordTargets(button);
+    if (!form) return;
+    const site = await store.getSite(siteId).catch(() => null);
+    const latInput = form.querySelector('[data-schedule-lat]');
+    const lngInput = form.querySelector('[data-schedule-lng]');
+    const startLat = Number(latInput && latInput.value);
+    const startLng = Number(lngInput && lngInput.value);
+    const picked = await openCoordPicker({
+      siteName: (site && site.name) || '',
+      address: (site && (site.address || (site.survey && site.survey.address) || '')) || '',
+      lat: Number.isFinite(startLat) && startLat !== 0 ? startLat : null,
+      lng: Number.isFinite(startLng) && startLng !== 0 ? startLng : null,
+      title: '업장 자리 지정',
+    });
+    if (!picked) return;
+    writeScheduleCoordinates(form, { lat: picked.lat, lng: picked.lng, source: picked.source || 'map', accuracy: picked.accuracy });
+    toast(`지도에서 고른 좌표로 채웠습니다 · ${formatLatLng(picked.lat, picked.lng)} — [일정 · 위치 저장]을 눌러 반영해 주세요.`, { duration: 6000 });
+  }
+
+  /* ---------------- v2.25.0 새 현장 등록 — 좌표 칸 ---------------- */
+
+  /** 고객사(업장) 관리 줄 — 지도에서 고른 좌표를 바로 저장합니다(대표 전용). */
+  async function setSiteCoordinatesFromMap(siteId, button) {
+    if (!isCeoNow()) {
+      toast('업장 좌표는 대표(최고관리자)만 지정할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const site = await store.getSite(siteId).catch(() => null);
+    if (!site) {
+      toast('업장을 찾지 못했습니다. 화면을 새로 고쳐 다시 시도해 주세요.', { tone: 'error' });
+      return;
+    }
+    const config = siteSchedule(site);
+    const picked = await openCoordPicker({
+      siteName: site.name,
+      address: site.address || (site.survey && site.survey.address) || '',
+      lat: typeof config.lat === 'number' ? config.lat : null,
+      lng: typeof config.lng === 'number' ? config.lng : null,
+      title: `${site.name} 위치 지정`,
+    });
+    if (!picked) return;
+    setBusy(button, true, '저장 중…');
+    try {
+      await store.saveSiteCoordinates(
+        siteId,
+        { lat: picked.lat, lng: picked.lng, source: picked.source, accuracy: picked.accuracy, label: picked.label || '' },
+        { actor: state.session },
+      );
+      await render();
+      toast(`${site.name} 좌표를 저장했습니다 · ${formatLatLng(picked.lat, picked.lng)} — 팀장 [현장도착(GPS)]가 이 자리 기준으로 확인됩니다.`, {
+        duration: 7000,
+      });
+    } catch (error) {
+      toast(error.message || '좌표를 저장하지 못했습니다.', { tone: 'error' });
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  function newSiteCoordNodes() {
+    return {
+      lat: $('#ns-lat', container),
+      lng: $('#ns-lng', container),
+      status: container.querySelector('[data-ns-coord-status]'),
+      source: container.querySelector('[data-ns-coord-source]'),
+      address: $('#ns-address', container),
     };
-    geo.getCurrentPosition(
-      (position) => {
-        const coords = (position && position.coords) || {};
-        const latInput = form.querySelector('[data-schedule-lat]');
-        const lngInput = form.querySelector('[data-schedule-lng]');
-        if (latInput) latInput.value = Number(coords.latitude).toFixed(6);
-        if (lngInput) lngInput.value = Number(coords.longitude).toFixed(6);
-        finish('현재 위치를 좌표로 채웠습니다. [일정 · 위치 저장]을 눌러 반영해 주세요.');
-      },
-      () => finish('현재 위치를 확인하지 못했습니다. 좌표를 직접 입력해 주세요.', 'error'),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
+  }
+
+  function setNewSiteCoordStatus(text, tone = '') {
+    const node = newSiteCoordNodes().status;
+    if (!node) return;
+    node.textContent = text;
+    node.classList.toggle('is-error', tone === 'error');
+    node.classList.toggle('is-ok', tone === 'ok');
+  }
+
+  function writeNewSiteCoordinates({ lat, lng, source = 'manual', accuracy = null, label = '' } = {}) {
+    const nodes = newSiteCoordNodes();
+    if (nodes.lat) nodes.lat.value = Number(lat).toFixed(6);
+    if (nodes.lng) nodes.lng.value = Number(lng).toFixed(6);
+    if (nodes.source) {
+      nodes.source.value = source;
+      nodes.source.dataset.accuracy = accuracy ? String(Math.round(accuracy)) : '';
+      nodes.source.dataset.label = label || '';
+    }
+  }
+
+  function readNewSiteCoordinates() {
+    const nodes = newSiteCoordNodes();
+    const lat = Number(nodes.lat && nodes.lat.value);
+    const lng = Number(nodes.lng && nodes.lng.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return {};
+    if (lat < 33 || lat > 39 || lng < 124 || lng > 132) return {};
+    const accuracy = nodes.source && nodes.source.dataset.accuracy ? Number(nodes.source.dataset.accuracy) : null;
+    return {
+      lat,
+      lng,
+      coordSource: (nodes.source && nodes.source.value) || 'manual',
+      coordAccuracyM: Number.isFinite(accuracy) ? accuracy : null,
+      coordLabel: (nodes.source && nodes.source.dataset.label) || '',
+      coordUpdatedAt: new Date().toISOString(),
+      coordUpdatedBy: state.session ? state.session.name : '대표',
+    };
+  }
+
+  async function runNewSiteCoord(kind, button) {
+    const nodes = newSiteCoordNodes();
+    const address = (nodes.address && nodes.address.value ? nodes.address.value : '').trim();
+    if (kind === 'geocode') {
+      if (!address) {
+        setNewSiteCoordStatus('주소 칸에 도로명 주소를 먼저 적어 주세요. (예: 서울 양천구 목동동로 387)', 'error');
+        if (nodes.address) nodes.address.focus();
+        return;
+      }
+      setBusy(button, true, '주소 찾는 중…');
+      setNewSiteCoordStatus('주소로 위치를 찾는 중…');
+      try {
+        const found = await geocodeAddress(address);
+        if (!found) {
+          setNewSiteCoordStatus('주소로 찾지 못했습니다. 도로명·번지를 확인하거나 [지도에서 지정]으로 맞춰 주세요.', 'error');
+          return;
+        }
+        writeNewSiteCoordinates({ lat: found.lat, lng: found.lng, source: 'geocode', label: found.label });
+        setNewSiteCoordStatus(
+          `${found.precision === 'building' ? '주소로 찾았습니다' : '도로까지 찾았습니다'} · ${found.label}${found.precision === 'building' ? '' : ' — 건물 위치는 [지도에서 지정]으로 확인해 주세요.'}`,
+          'ok',
+        );
+      } finally {
+        setBusy(button, false);
+      }
+      return;
+    }
+    if (kind === 'here') {
+      setBusy(button, true, '위치 확인 중…');
+      setNewSiteCoordStatus('정밀 위치(GPS) 확인 중…');
+      try {
+        const position = await bestPosition({
+          onStage: (stage) => {
+            if (stage && stage.label && !stage.done) setNewSiteCoordStatus(stage.label);
+          },
+        });
+        writeNewSiteCoordinates({ lat: position.lat, lng: position.lng, source: position.mode === 'gps' ? 'gps' : 'network', accuracy: position.accuracy });
+        setNewSiteCoordStatus(`현재 위치로 채웠습니다 · ${formatLatLng(position.lat, position.lng)}${position.accuracy ? ` · ${accuracyText(position.accuracy)}` : ''}`, 'ok');
+      } catch (error) {
+        const info = (error && error.info) || geoErrorInfo(error);
+        setNewSiteCoordStatus(`${info.title} — ${info.detail}`, 'error');
+      } finally {
+        setBusy(button, false);
+      }
+      return;
+    }
+    if (kind === 'map') {
+      const lat = Number(nodes.lat && nodes.lat.value);
+      const lng = Number(nodes.lng && nodes.lng.value);
+      const picked = await openCoordPicker({
+        siteName: ($('#ns-name', container) || {}).value || '',
+        address,
+        lat: Number.isFinite(lat) && lat !== 0 ? lat : null,
+        lng: Number.isFinite(lng) && lng !== 0 ? lng : null,
+        title: '업장 자리 지정',
+      });
+      if (!picked) return;
+      writeNewSiteCoordinates({ lat: picked.lat, lng: picked.lng, source: picked.source || 'map', accuracy: picked.accuracy });
+      setNewSiteCoordStatus(`지도에서 고른 자리 · ${formatLatLng(picked.lat, picked.lng)}`, 'ok');
+    }
   }
 
   /* ---------------- 2단계 현장 방문 · 자동 견적 ---------------- */
@@ -4559,18 +4819,29 @@ export function createAdminView(container) {  const state = {
   ];
 
   /** 대표가 어느 묶음을 보든 한 번에 추가 · 제거하는 빠른 실행 (v2.16.2 · v2.17.0 제거 짝) */
-  function adminQuickActionsTemplate({ driveCount = 0, driveReady = false, sites = [], accounts = [] } = {}) {
+  function adminQuickActionsTemplate({ driveCount = 0, driveReady = false, sites = [], accounts = [], unusedTotal = 0 } = {}) {
     const picker = state.adminRemovePicker || '';
     return `
       <div class="admin-quick" data-admin-quick>
-        <span class="admin-quick__pair">
-          <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 업장 추가</button>
-          ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="site">− 업장 제거</button>` : ''}
-        </span>
+        ${
+          isCeoNow()
+            ? `<span class="admin-quick__pair">
+                 <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 고객사(업장) 추가</button>
+                 <button class="btn btn--danger btn--sm" type="button" data-quick-remove="site">− 고객사(업장) 제거</button>
+               </span>`
+            : ''
+        }
         <span class="admin-quick__pair">
           <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
           ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="staff">− 팀장 · 직원 제거</button>` : ''}
         </span>
+        ${
+          isCeoNow()
+            ? `<button class="btn btn--edit btn--sm" type="button" data-open-invite-codes>
+                 🔑 고객사 초대 · 코드 발급${unusedTotal ? ` (미사용 ${unusedTotal})` : ''}
+               </button>`
+            : ''
+        }
         ${
           isCeoNow()
             ? `<button class="btn btn--ghost btn--sm drive-quick" type="button" data-drive-quick>
@@ -4581,9 +4852,58 @@ export function createAdminView(container) {  const state = {
                }</span>`
             : ''
         }
-        <span class="tiny muted">추가와 제거를 어느 묶음에서든 바로 합니다.</span>
+        <span class="tiny muted">${isCeoNow() ? '고객사(업장) · 팀장 추가와 제거를 어느 묶음에서든 바로 합니다.' : '고객사(업장) 추가·제거는 대표(최고관리자) 전용입니다. 부관리자는 현장 · 보고 · 일정을 맡습니다.'}</span>
       </div>
+      ${isCeoNow() ? siteAdminPanelTemplate(sites) : ''}
       ${picker ? adminRemovePickerTemplate(picker, { sites, accounts }) : ''}`;
+  }
+
+  /**
+   * v2.25.0 (#5517) — 고객사(업장) 관리 — 관리자 폴더 맨 위에서 바로 보고 고칩니다.
+   *  · 추가 · 제거는 대표만. 좌표(현장도착 GPS 기준)는 이 줄에서 바로 지정합니다.
+   *  · 주소로 찾기 · 현재 위치 · 지도에서 지정 — 셋 다 됩니다.
+   */
+  function siteAdminPanelTemplate(sites = []) {
+    const withCoord = sites.filter((site) => site.schedule && typeof site.schedule.lat === 'number').length;
+    return `
+      <section class="panel site-admin" data-site-admin-panel>
+        <div class="section-head">
+          <div>
+            <h2>고객사(업장) 관리</h2>
+            <p>${sites.length}곳 · 좌표 등록 ${withCoord}곳</p>
+          </div>
+          <button class="btn btn--primary btn--sm" type="button" data-quick-add="site">＋ 고객사(업장) 추가</button>
+        </div>
+        <p class="tiny muted">
+          줄을 보면 그 업장의 <strong>기준 좌표</strong>가 등록됐는지 바로 보입니다. 좌표가 없으면 팀장 위치는 기록만 되고 거리 확인(반경 안/밖)은 안 됩니다.
+        </p>
+        <div class="staff-list site-admin__list">
+          ${sites
+            .map((site) => {
+              const config = siteSchedule(site);
+              const hasCoord = typeof config.lat === 'number' && typeof config.lng === 'number';
+              return `<div class="staff-row site-admin__row" data-site-admin-row="${esc(site.id)}">
+                <div class="staff-row__who">
+                  <div>
+                    <strong>${esc(site.name)}</strong>
+                    <span>${esc(site.code)} · ${esc(site.address || '주소 없음')}</span>
+                    <span class="badge ${hasCoord ? 'badge--done' : 'badge--wait'}" data-site-admin-coord="${esc(site.id)}">${
+                      hasCoord
+                        ? `좌표 ${esc(formatLatLng(config.lat, config.lng, 4))}${config.coordSource ? ` · ${esc(coordSourceText(config.coordSource))}` : ''}`
+                        : '좌표 미등록'
+                    }</span>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn--quiet btn--sm" type="button" data-site-coord-pick="${esc(site.id)}">지도에서 좌표 지정</button>
+                  <button class="btn btn--edit btn--sm" type="button" data-open-invite-codes="${esc(site.id)}">🔑 고객사 초대 · 코드 발급</button>
+                  <button class="btn btn--danger btn--sm" type="button" data-remove-site="${esc(site.id)}">고객사(업장) 제거</button>
+                </div>
+              </div>`;
+            })
+            .join('') || '<p class="tiny muted">등록된 고객사(업장)가 없습니다. [+ 고객사(업장) 추가]로 시작하세요.</p>'}
+        </div>
+      </section>`;
   }
 
   /** v2.17.0 — 상단 [− 업장 제거] · [− 팀장 · 직원 제거] 로 고르는 목록 (확인창은 기존 그대로) */
@@ -4955,7 +5275,7 @@ export function createAdminView(container) {  const state = {
       </div>
       ${modeSwitchTemplate(getWorkMode())}
 
-      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts })}
+      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal })}
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal } })}
 
@@ -5548,6 +5868,8 @@ export function createAdminView(container) {  const state = {
             .filter((input) => input.checked)
             .map((input) => input.dataset.nsOffDay),
           offDates: ($('#ns-off-dates', container)?.value || '').split(/[,\s]+/).filter(Boolean),
+          // v2.25.0 (#5517) — 주소로 찾은 좌표 · 지도에서 지정한 좌표를 업장과 함께 저장합니다.
+          ...readNewSiteCoordinates(),
         },
         contract: {
           contractAmount: $('#ns-contract-amount', container)?.value || 0,
@@ -6248,6 +6570,39 @@ export function createAdminView(container) {  const state = {
       await fillScheduleCoordinates(scheduleHere);
       return;
     }
+    // v2.25.0 (#5517) — 주소로 좌표 찾기 · 지도에서 지정
+    const scheduleGeocode = event.target.closest('[data-schedule-geocode]');
+    if (scheduleGeocode) {
+      await geocodeScheduleCoordinates(scheduleGeocode);
+      return;
+    }
+    const schedulePick = event.target.closest('[data-schedule-pick]');
+    if (schedulePick) {
+      await pickScheduleCoordinates(schedulePick);
+      return;
+    }
+    // 새 현장 등록 — 좌표 칸
+    const nsGeocode = event.target.closest('[data-ns-geocode]');
+    if (nsGeocode) {
+      await runNewSiteCoord('geocode', nsGeocode);
+      return;
+    }
+    const nsHere = event.target.closest('[data-ns-here]');
+    if (nsHere) {
+      await runNewSiteCoord('here', nsHere);
+      return;
+    }
+    const nsMap = event.target.closest('[data-ns-map]');
+    if (nsMap) {
+      await runNewSiteCoord('map', nsMap);
+      return;
+    }
+    // 고객사(업장) 관리 줄 — 지도에서 바로 좌표 저장
+    const siteCoordPick = event.target.closest('[data-site-coord-pick]');
+    if (siteCoordPick) {
+      await setSiteCoordinatesFromMap(siteCoordPick.dataset.siteCoordPick, siteCoordPick);
+      return;
+    }
     const overrideRemove = event.target.closest('[data-schedule-override-remove]');
     if (overrideRemove) {
       const ok = await confirmDialog({
@@ -6761,6 +7116,28 @@ export function createAdminView(container) {  const state = {
         return;
       }
       await openSiteEditor(editSite.dataset.openSiteEditor, { onSaved: () => render() });
+      return;
+    }
+
+    // v2.25.0 (#5560) — [🔑 고객사 초대 · 코드 발급] 바로가기 → 코드·용품·설정의 1회용 코드 칸으로
+    const openInvite = event.target.closest('[data-open-invite-codes]');
+    if (openInvite) {
+      if (!isCeoNow()) {
+        toast('고객사 초대 · 1회용 코드 발급은 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+        return;
+      }
+      const siteId = openInvite.dataset.openInviteCodes || '';
+      state.adminGroup = 'tools';
+      if (siteId) state.codeOpen = { ...(state.codeOpen || {}), [siteId]: true };
+      await render();
+      const fold = siteId
+        ? container.querySelector(`[data-code-fold="${siteId}"]`)
+        : container.querySelector('[data-code-folds]');
+      if (fold) {
+        if (fold.tagName === 'DETAILS') fold.open = true;
+        fold.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+      toast('1회용 청소코드 · 고객사 초대 칸을 열었습니다. 업장을 펼쳐 [코드 발급]을 누르세요.', { duration: 5000 });
       return;
     }
 

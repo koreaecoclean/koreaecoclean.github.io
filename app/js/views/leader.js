@@ -33,6 +33,8 @@ import { preparePhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
 import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
+// v2.25.0 (#5517) — 위치: 정밀 → Wi-Fi·기지국 → 최근 위치로 다시 시도하고, 왜 안 잡혔는지 알려 줍니다.
+import { bestPosition, geoErrorInfo, positionSummary, accuracyText, accuracyTone, reverseGeocode } from '../geo.js';
 // v2.24.0 (#5425) — 담당팀 폴더는 담당팀(팀장 · 직원)과 관리자만. 고객사 계정은 열 수 없습니다.
 import { canSeeStaffFolder, folderDeniedTemplate } from '../access.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
@@ -654,7 +656,18 @@ export function createLeaderView(container) {
     return `
       <form class="sched-exception" data-visit-manual-form="${esc(siteId)}" data-visit-site="${esc(siteId)}" novalidate>
         <input type="hidden" data-visit-kind value="${kind}">
-        <p class="tiny"><strong>위치를 확인하지 못했습니다.</strong> 사유를 골라 기록하면 대표 화면에 ‘위치 미인증 · 예외’로 표시됩니다.</p>
+        ${
+          form.geo
+            ? `<div class="geo-fail" data-visit-geo="${esc(form.geo.key || 'unknown')}">
+                 <strong>${esc(form.geo.title || '위치를 확인하지 못했습니다.')}</strong>
+                 <p class="tiny">${esc(form.geo.detail || '')}</p>
+               </div>`
+            : '<p class="tiny"><strong>위치를 확인하지 못했습니다.</strong></p>'
+        }
+        <div class="btn-row" style="margin:8px 0">
+          <button class="btn btn--primary btn--sm" type="button" data-visit-retry="${esc(siteId)}" data-visit-retry-kind="${kind}">위치 다시 잡기</button>
+        </div>
+        <p class="tiny">그래도 안 되면 사유를 골라 기록하세요 — <strong>대표 화면에 ‘위치 미인증 · 예외’</strong>로 표시되고, 현장 작업은 그대로 이어집니다.</p>
         <label class="field">
           <span class="field__label">사유</span>
           <select class="input" data-visit-reason data-visit-reason-site="${esc(siteId)}">
@@ -676,58 +689,74 @@ export function createLeaderView(container) {
       </form>`;
   }
 
-  /** 브라우저 위치 — 없거나 거부되면 예외 흐름으로 넘깁니다. */
-  function currentPosition() {
-    return new Promise((resolve, reject) => {
-      const geo = typeof navigator !== 'undefined' ? navigator.geolocation : null;
-      if (!geo || typeof geo.getCurrentPosition !== 'function') {
-        const error = new Error('이 기기에서는 위치 기능을 쓸 수 없습니다.');
-        error.code = 'unsupported';
-        reject(error);
-        return;
-      }
-      geo.getCurrentPosition(
-        (position) => resolve(position),
-        (error) => reject(error || new Error('위치를 확인하지 못했습니다.')),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-      );
+  /**
+   * 브라우저 위치 (v2.25.0 · #5517)
+   *  · 정밀(GPS) 15초 → Wi-Fi·기지국 12초 → 최근 위치 8초 순서로 다시 시도합니다.
+   *  · 실내 청소 현장에서 고정밀만 시도해 시간 초과되던 것이 「GPS를 못 잡는다」의 원인이었습니다.
+   *  · 단계마다 화면에 지금 무엇을 하는지 알려 줍니다(팀장이 기다리는 이유를 알 수 있게).
+   */
+  function currentPosition({ stage = true } = {}) {
+    return bestPosition({
+      onStage: (step) => {
+        if (!stage || !step || !step.label || step.done) return;
+        toast(step.label, { duration: 2600 });
+      },
     });
+  }
+
+  /** 위치 오류 → 예외 사유 기본값 */
+  function visitReasonOf(error) {
+    const info = (error && error.info) || geoErrorInfo(error);
+    return info.reason || 'etc';
   }
 
   async function recordVisitAtSite(siteId, kind) {
     if (!state.session || state.scheduleBusy) return;
     state.scheduleBusy = siteId;
-    state.visitForm = { siteId: '', kind, reason: 'indoor', note: '', error: '' };
+    state.visitForm = { siteId: '', kind, reason: 'indoor', note: '', error: '', geo: null };
     await render();
     try {
-      const position = await currentPosition();
-      const coords = (position && position.coords) || {};
+      const position = await currentPosition({ stage: true });
+      const place = await reverseGeocode(position.lat, position.lng, { timeoutMs: 3500 }).catch(() => '');
       const result = await store.recordSiteVisit(
         siteId,
         {
           kind,
           date: toISODate(),
           mode: 'gps',
-          lat: coords.latitude,
-          lng: coords.longitude,
-          accuracy: coords.accuracy,
+          lat: position.lat,
+          lng: position.lng,
+          accuracy: position.accuracy,
+          positionMode: position.mode,
+          place,
         },
         { actor: state.session },
       );
       state.scheduleBusy = '';
       await render();
-      toast(result.message, { duration: 5000 });
+      toast(result.message, { duration: 6000 });
+      if (result.check && result.check.hasCoordinates === false) {
+        toast('이 업장은 기준 좌표가 없어 거리 확인을 못 했습니다. 대표가 [관리자 → 일정 · 위치]에서 좌표를 등록하면 다음부터 자동 확인됩니다.', {
+          duration: 7000,
+        });
+      }
     } catch (error) {
+      const info = (error && error.info) || geoErrorInfo(error);
       state.scheduleBusy = '';
       state.visitForm = {
         siteId,
         kind,
-        reason: error && error.code === 'unsupported' ? 'unsupported' : error && error.code === 1 ? 'denied' : 'indoor',
+        reason: visitReasonOf(error),
         note: '',
         error: '',
+        geo: info,
       };
       await render();
-      toast('위치를 확인하지 못했습니다. 사유를 골라 예외로 기록해 주세요.', { tone: 'error', duration: 6000 });
+      const where = kind === 'done' ? '등록하기(GPS)' : '현장도착(GPS)';
+      toast(`${where} · ${info.title} — ${info.retry ? '다시 시도하거나 ' : ''}사유를 골라 예외로 기록해 주세요.`, {
+        tone: 'error',
+        duration: 7000,
+      });
     }
   }
 
@@ -751,7 +780,7 @@ export function createLeaderView(container) {
         },
         { actor: state.session },
       );
-      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '' };
+      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '', geo: null };
       state.scheduleBusy = '';
       await render();
       toast(result.message, { duration: 5000 });
@@ -763,6 +792,7 @@ export function createLeaderView(container) {
         reason: reasonInput ? reasonInput.value : 'indoor',
         note: noteInput ? noteInput.value : '',
         error: error.message || '기록하지 못했습니다.',
+        geo: null,
       };
       await render();
       toast(error.message || '현장 기록을 남기지 못했습니다.', { tone: 'error' });
@@ -1181,6 +1211,11 @@ export function createLeaderView(container) {
             ? `<span>시작 <strong>${esc(startClock || '—')}</strong></span><span>종료 <strong>${esc(endClock || '—')}</strong></span>${duration ? `<span>소요 <strong>${esc(duration)}</strong></span>` : ''}`
             : '<span class="tiny muted">[현장도착(GPS)] 을 누르면 위치를 확인하고 시작 시간을 등록합니다.</span>'}
         </p>
+        ${
+          (site.schedule && typeof site.schedule.lat === 'number' && typeof site.schedule.lng === 'number')
+            ? `<p class="tiny muted site-head-card__coords" data-site-coords="${esc(site.id)}">기준 좌표 등록됨 · 허용 반경 ${esc(String((site.schedule && site.schedule.radiusM) || 200))}m</p>`
+            : `<p class="tiny muted site-head-card__coords is-missing" data-site-coords-missing="${esc(site.id)}">기준 좌표 미등록 — 위치는 그대로 기록되지만 거리 확인은 대표가 이 업장 좌표를 등록한 뒤부터 됩니다.</p>`
+        }
         ${photoStageTemplate(site, started)}
         ${visitFormTemplate(site.id)}
         <button class="link-btn site-head-card__toggle" type="button" data-site-more="${esc(site.id)}" aria-expanded="${open}">
@@ -2807,7 +2842,7 @@ export function createLeaderView(container) {
       state.teamContracts = [];
       state.teamLeadId = '';
       state.schedule = { entries: [], days: [], summary: {}, today: '' };
-      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '' };
+      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '', geo: null };
       state.photoStage = false;
       state.staffLicense = { busy: false, error: '' };
       state.siteIssues = [];
@@ -3089,27 +3124,49 @@ export function createLeaderView(container) {
     //  (이미 도착·시작 기록이 있으면 그 시각을 그대로 씁니다. 위치를 못 잡으면 예외로 기록.)
     let endAt = '';
     let endMode = '';
+    let endNote = '';
     try {
       const todayEntry = scheduleEntryOfDate(site.id, draft.date) || scheduleEntryOfDate(site.id, toISODate());
       if (!todayEntry || !todayEntry.done) {
         try {
-          const position = await currentPosition();
-          const coords = (position && position.coords) || {};
+          const position = await currentPosition({ stage: true });
+          const place = await reverseGeocode(position.lat, position.lng, { timeoutMs: 3000 }).catch(() => '');
           const saved = await store.recordSiteVisit(
             site.id,
-            { kind: 'done', date: draft.date, mode: 'gps', lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy },
+            {
+              kind: 'done',
+              date: draft.date,
+              mode: 'gps',
+              lat: position.lat,
+              lng: position.lng,
+              accuracy: position.accuracy,
+              positionMode: position.mode,
+              place,
+            },
             { actor: session },
           );
           endAt = (saved && saved.work && saved.work.actualEnd) || '';
           endMode = 'gps';
+          endNote = positionSummary(position);
         } catch (error) {
+          const info = (error && error.info) || geoErrorInfo(error);
           const saved = await store.recordSiteVisit(
             site.id,
-            { kind: 'done', date: draft.date, mode: 'manual', reason: 'indoor', note: '등록할 때 자동 기록' },
+            {
+              kind: 'done',
+              date: draft.date,
+              mode: 'manual',
+              reason: info.reason || 'indoor',
+              note: `등록할 때 위치 확인 실패: ${info.title}`,
+            },
             { actor: session },
           );
           endAt = (saved && saved.work && saved.work.actualEnd) || '';
           endMode = 'manual';
+          endNote = `위치 미인증(${info.title})`;
+          toast(`위치를 확인하지 못해 ‘위치 미인증’으로 기록했습니다(${info.title}). 보고는 그대로 등록됩니다 — 다음에 [현장도착(GPS)]를 다시 누르면 재시도합니다.`, {
+            duration: 8000,
+          });
         }
       }
     } catch (error) {
@@ -3191,7 +3248,7 @@ export function createLeaderView(container) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast(
         `${revisionId ? '보완한 보고를 다시 등록했습니다' : '보고를 등록했습니다'} · ${
-          endAt ? (endMode === 'gps' ? `종료 ${endAt} (GPS)` : `종료 ${endAt}`) : '종료 시간 미기록'
+          endAt ? (endMode === 'gps' ? `종료 ${endAt} (GPS${endNote ? ` · ${endNote}` : ''})` : `종료 ${endAt}`) : '종료 시간 미기록'
         } · 최고관리자 · 부관리자 확인 요청 — 둘 중 한 명이 확인하면 고객사로 발송됩니다.`,
         { duration: 8000 },
       );      // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
@@ -3472,8 +3529,16 @@ export function createLeaderView(container) {
     }
     const visitCancel = event.target.closest('[data-visit-cancel]');
     if (visitCancel) {
-      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '' };
+      state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '', geo: null };
       await render();
+      return;
+    }
+    // v2.25.0 (#5517) — 예외 화면에서도 [위치 다시 잡기]로 정밀 → 저정밀로 다시 시도합니다.
+    const visitRetry = event.target.closest('[data-visit-retry]');
+    if (visitRetry) {
+      const siteId = visitRetry.dataset.visitRetry;
+      const kind = visitRetry.dataset.visitRetryKind === 'done' ? 'done' : 'arrive';
+      await recordVisitAtSite(siteId, kind);
       return;
     }
 

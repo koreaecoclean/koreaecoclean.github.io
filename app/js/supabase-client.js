@@ -254,22 +254,48 @@ export class SupabaseAuth {
 
   async refresh() {
     if (!this.session || !this.session.refresh_token) return false;
-    try {
-      const payload = await this._post('/auth/v1/token?grant_type=refresh_token', {
-        refresh_token: this.session.refresh_token,
-      });
-      this._adopt(payload);
-      return true;
-    } catch (error) {
-      if (error && error.status === 400) this._save(null);
+    // v2.25.0 (#5560) — 여러 요청이 동시에 갱신하면 Supabase 가 한쪽을 400 으로 돌려주고
+    //  그 순간 세션이 지워져 자동 로그인이 끊겼습니다. 한 번만 갱신하고 나머지는 그 결과를 기다립니다.
+    if (this._refreshing) return this._refreshing;
+    this._refreshing = (async () => {
+      const usedToken = this.session && this.session.refresh_token;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const payload = await this._post('/auth/v1/token?grant_type=refresh_token', {
+            refresh_token: usedToken,
+          });
+          this._adopt(payload);
+          this.lastRefreshAt = Date.now();
+          return true;
+        } catch (error) {
+          if (!error || error.status !== 400) return false;
+          // 다른 탭·다른 화면이 먼저 갱신해 토큰이 바뀌었을 수 있습니다 — 저장소를 다시 읽어 봅니다.
+          const before = this.session && this.session.refresh_token;
+          this._restore();
+          if (this.session && this.session.refresh_token && this.session.refresh_token !== before) return true;
+          if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+        }
+      }
+      // 두 번 다 거절되면 그때만 이 기기 토큰을 지웁니다(앱 세션은 auth.js 가 지키고 있습니다).
+      this._save(null);
       return false;
-    }
+    })().finally(() => {
+      this._refreshing = null;
+    });
+    return this._refreshing;
+  }
+
+  /** v2.25.0 (#5560) — 만료가 가까우면 미리 갱신합니다(앱을 켜 둔 동안 자동 갱신). */
+  async ensureFresh({ marginMs = 120000 } = {}) {
+    if (!this.session) return false;
+    if (Date.now() < Number(this.session.expires_at || 0) - marginMs) return true;
+    return this.refresh();
   }
 
   /** 지금 쓸 수 있는 access token (만료 임박이면 먼저 갱신) */
   async accessToken() {
     if (!this.session) return '';
-    if (Date.now() > Number(this.session.expires_at || 0)) {
+    if (Date.now() > Number(this.session.expires_at || 0) - 60000) {
       const ok = await this.refresh();
       if (!ok) return '';
     }

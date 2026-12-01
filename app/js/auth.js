@@ -239,14 +239,21 @@ export async function logout() {
 
 /**
  * 앱을 열 때 — 기기에 남은 로그인을 서버 세션과 맞춥니다. (v2.16.0)
- *  · 서버 세션이 있으면 그대로 이어서 동기화
- *  · 예전 버전에서 로그인해 둔 기기는 한 번만 비밀번호로 조용히 옮겨 탑니다
- *  · 옮길 수 없으면 로그인 화면으로 돌려보냅니다(비밀번호 입력은 그대로)
+ *  v2.25.0 (#5560) — 사용자가 [로그아웃]을 누르지 않는 한 자동 로그인을 유지합니다.
+ *  · 서버 토큰이 남아 있으면(만료됐어도) 미리 갱신하고 그대로 이어 갑니다.
+ *  · 서버 토큰만 사라졌어도(기기 저장소 정리·오래된 갱신 토큰) 앱 세션은 지우지 않고,
+ *    “다시 로그인하면 서버와 맞춰집니다” 상태로 화면을 그대로 씁니다.
+ *  · 자동 logout() 은 없습니다 — 계정이 없거나 사용이 중지된 경우만 예외입니다.
  */
 export async function prepareAuth() {
   const auth = syncAuth();
   if (!auth) return getSession();
   if (auth.hasSession()) {
+    try {
+      if (typeof auth.ensureFresh === 'function') await auth.ensureFresh();
+    } catch (error) {
+      /* 갱신 실패는 네트워크 문제일 수 있습니다 — 기기 세션으로 계속 씁니다. */
+    }
     await store.syncAfterLogin();
     return getSession();
   }
@@ -268,8 +275,17 @@ export async function prepareAuth() {
       console.warn('[auth] 기존 로그인을 서버 세션으로 옮기지 못했습니다', error);
     }
   }
-  await logout();
-  return null;
+  // v2.25.0 — 서버 토큰을 되살리지 못해도 로그인 화면으로 되돌리지 않습니다.
+  //  화면 · 기기 자료는 그대로 쓰고, 서버 동기화만 [다시 로그인] 전까지 멈춥니다.
+  store.reauthRequired = true;
+  if (store.remote) {
+    try {
+      store.remote.setStatus('login', '다시 로그인하면 서버와 맞춥니다');
+    } catch (error) {
+      /* 상태 표시를 못 바꿔도 화면은 그대로 */
+    }
+  }
+  return getSession();
 }
 
 /* ------------------------------------------------------------------ */

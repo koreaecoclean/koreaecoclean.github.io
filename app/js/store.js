@@ -1700,8 +1700,12 @@ export const GPS_EXCEPTION_REASONS = [
   { key: 'etc', label: '기타 (메모)' },
 ];
 
-/** 업장 기준 허용 반경 기본값(m). 대표가 업장마다 바꿀 수 있습니다. */
-export const DEFAULT_GPS_RADIUS_M = 200;
+/**
+ * 업장 기준 허용 반경 기본값(m).
+ *  v2.25.0 (#5560) — 실내에서 Wi-Fi·기지국으로 잡은 위치도 업장 주소 기준 1km 이내면 정상 범위로
+ *  잡히도록 기본값을 200m → 1,000m 로 넓혔습니다. 대표가 업장마다 바꿀 수 있습니다.
+ */
+export const DEFAULT_GPS_RADIUS_M = 1000;
 
 /** 업장마다 보관하는 도착 · 완료 기록 최대 건수(최신순). */
 export const MAX_SITE_VISITS = 240;
@@ -1831,6 +1835,12 @@ export function normalizeScheduleConfig(input) {
     radiusM: Math.min(3000, Math.max(50, Math.round(Number(source.radiusM) || DEFAULT_GPS_RADIUS_M))),
     lat: lat === null ? null : Number(lat.toFixed(6)),
     lng: lng === null ? null : Number(lng.toFixed(6)),
+    // v2.25.0 — 이 좌표를 어떻게 정했는지(현재 위치 · 주소로 찾음 · 지도에서 지정) 남겨 둡니다.
+    coordSource: toText(source.coordSource),
+    coordAccuracyM: numOrNull(source.coordAccuracyM, 0),
+    coordLabel: toText(source.coordLabel).slice(0, 160),
+    coordUpdatedAt: toText(source.coordUpdatedAt),
+    coordUpdatedBy: toText(source.coordUpdatedBy),
     addressNote: toText(source.addressNote),
     updatedAt: toText(source.updatedAt),
     updatedBy: toText(source.updatedBy),
@@ -1892,6 +1902,10 @@ export function normalizeVisit(input) {
     distanceM: distance === null ? null : Math.round(distance),
     inRange: typeof source.inRange === 'boolean' ? source.inRange : null,
     mode: source.mode === 'manual' ? 'manual' : 'gps',
+    // v2.25.0 — 어느 단계에서 잡은 위치인지(정밀 GPS · Wi-Fi·기지국 · 최근 위치).
+    positionMode: ['gps', 'network', 'cached'].includes(source.positionMode) ? source.positionMode : '',
+    // v2.25.0 (#5541) — 그때 잡힌 위치의 지명(예: 서울 양천구 목동동로 387 부근).
+    place: toText(source.place).slice(0, 120),
     reason: GPS_EXCEPTION_REASONS.some((row) => row.key === source.reason) ? toText(source.reason) : '',
     reasonLabel: toText(source.reasonLabel),
     note: toText(source.note).slice(0, 400),
@@ -8276,6 +8290,17 @@ export class Store {
       radiusM: source.radiusM !== undefined ? source.radiusM : stored.radiusM,
       lat: source.lat !== undefined ? source.lat : stored.lat,
       lng: source.lng !== undefined ? source.lng : stored.lng,
+      // v2.25.0 (#5517) — 좌표 출처·오차를 함께 저장합니다(저장할 좌표가 없으면 비어 있는 채로).
+      coordSource: source.lat === null ? '' : source.coordSource !== undefined ? source.coordSource : stored.coordSource,
+      coordAccuracyM: source.lat === null ? null : source.coordAccuracyM !== undefined ? source.coordAccuracyM : stored.coordAccuracyM,
+      coordLabel: source.lat === null ? '' : source.coordLabel !== undefined ? source.coordLabel : stored.coordLabel,
+      coordUpdatedAt:
+        source.lat !== null && source.lat !== undefined && source.coordUpdatedAt
+          ? source.coordUpdatedAt
+          : source.lat === null
+            ? ''
+            : stored.coordUpdatedAt,
+      coordUpdatedBy: source.lat === null ? '' : (actor && actor.name) || stored.coordUpdatedBy,
       addressNote: source.addressNote !== undefined ? source.addressNote : stored.addressNote,
       updatedAt: new Date().toISOString(),
       updatedBy: toText(source.actor) || (actor && actor.name) || '대표',
@@ -8373,6 +8398,45 @@ export class Store {
   }
 
   /**
+   * v2.25.0 (#5517) — 업장 기준 좌표를 저장합니다(대표 전용).
+   *  · 현재 위치(GPS) · 주소로 찾기 · 지도에서 지정으로 정한 좌표를 `site.schedule`에 넣고
+   *    언제 · 누가 · 어떻게 정했는지 함께 남깁니다(나중에 확인할 수 있게).
+   */
+  async saveSiteCoordinates(siteId, input = {}, { actor = null } = {}) {
+    this._requireCeo(actor, '업장 좌표 등록');
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const source = input && typeof input === 'object' ? input : {};
+    const lat = Number(source.lat);
+    const lng = Number(source.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      throw new StoreError('bad-coordinates', '좌표를 확인해 주세요. (위도 33~39 · 경도 124~132)');
+    }
+    const previous = normalizeScheduleConfig(site.schedule);
+    const merged = normalizeScheduleConfig({
+      ...previous,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      coordSource: toText(source.source) || 'manual',
+      coordAccuracyM: source.accuracy === undefined || source.accuracy === null ? null : Number(source.accuracy),
+      coordLabel: toText(source.label),
+      coordUpdatedAt: new Date().toISOString(),
+      coordUpdatedBy: (actor && actor.name) || '대표',
+      updatedAt: new Date().toISOString(),
+      updatedBy: (actor && actor.name) || '대표',
+    });
+    await this.adapter.put('sites', { ...site, schedule: merged, updatedAt: new Date().toISOString() });
+    const tone = typeof previous.lat === 'number' ? '업장 좌표 변경' : '업장 좌표 등록';
+    await this.recordHistory('sites', site.id, {
+      actor: (actor && actor.name) || '대표',
+      action: tone,
+      note: `${merged.lat}, ${merged.lng}${merged.coordSource ? ` · ${merged.coordSource}` : ''}${merged.coordAccuracyM ? ` · ±${Math.round(merged.coordAccuracyM)}m` : ''}`,
+    });
+    this._notify();
+    return normalizeSite(await this.adapter.get('sites', site.id));
+  }
+
+  /**
    * 현장 도착 · 청소 완료 기록 — 그 업장의 배정 직원(또는 대표)만.
    * 위치(GPS)를 못 받으면 사유를 골라 예외로 남깁니다 — 기록 자체를 막지 않습니다.
    */
@@ -8412,6 +8476,8 @@ export class Store {
       lat: mode === 'gps' ? lat : null,
       lng: mode === 'gps' ? lng : null,
       accuracy: mode === 'gps' ? source.accuracy : null,
+      positionMode: mode === 'gps' ? toText(source.positionMode) : '',
+      place: mode === 'gps' ? toText(source.place).slice(0, 120) : '',
       distanceM: mode === 'gps' ? check.distanceM : null,
       inRange: mode === 'gps' ? check.inRange : null,
       mode,
@@ -8450,11 +8516,13 @@ export class Store {
           workDurationText: entry.workDurationText,
         }
       : null;
+    const accuracyNote = visit.accuracy ? ` (±${Math.round(visit.accuracy)}m)` : '';
+    const placeNote = visit.place ? ` · ${visit.place}` : '';
     const position = visit.mode === 'manual'
       ? `위치 미인증 · ${reasonLabel}`
       : visit.distanceM === null
-        ? '위치 기록 · 거리 확인 불가'
-        : `위치 ${visit.inRange ? '인증' : '반경 밖'} · ${visit.distanceM}m`;
+        ? `위치 기록 · 업장 좌표가 없어 거리 확인 불가(대표가 [업장 좌표]를 등록하면 자동 확인됩니다)${accuracyNote}${placeNote}`
+        : `위치 ${visit.inRange ? '인증' : '반경 밖'} · ${visit.distanceM}m${accuracyNote}${placeNote}`;
     const clock = kind === 'done'
       ? `종료 ${clockLabel((work && work.actualEnd) || clockOfISO(visit.at))}${work && work.workDurationText ? ` · 소요 ${work.workDurationText}` : ''}`
       : `시작 시간 ${clockLabel((work && work.actualStart) || clockOfISO(visit.at))}`;

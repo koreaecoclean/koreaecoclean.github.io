@@ -386,6 +386,23 @@ async function boot() {
     console.warn('[app] 세션 준비 실패', error);
   }
 
+  // v2.25.0 (#5560) — 사용자가 [로그아웃]을 누를 때까지 자동 로그인 유지:
+  //  앱을 오래 켜 두어도 토큰을 미리 갱신하고, 화면으로 돌아올 때도 한 번 더 맞춥니다.
+  const keepSessionFresh = () => {
+    try {
+      const auth = store.auth;
+      if (!auth || typeof auth.ensureFresh !== 'function') return;
+      if (!auth.hasSession || !auth.hasSession()) return;
+      Promise.resolve(auth.ensureFresh()).catch(() => null);
+    } catch (error) {
+      /* 토큰 갱신 실패는 화면을 막지 않습니다. */
+    }
+  };
+  setInterval(keepSessionFresh, 20 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') keepSessionFresh();
+  });
+
   const fromHash = window.location.hash.replace('#', '');
   let initial = inviteCode ? inviteTab(inviteCode) : TAB_NAMES.includes(fromHash) ? fromHash : 'home';
   // v2.24.0 — 처음 열 때도 폴더 권한을 먼저 봅니다(#customer · #leader 직접 입력 포함).
