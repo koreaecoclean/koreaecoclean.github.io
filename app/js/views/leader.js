@@ -3233,10 +3233,19 @@ export function createLeaderView(container) {
         { duration: 8000 },
       );
       // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
-      autoBackupReport({ report, site, actor: session })
+      loadAutoBackupConfig()
+        .then((config) => {
+          if (!config || !config.enabled) {
+            const next = { state: 'off', text: '구글 드라이브 자동 백업이 꺼져 있습니다(대표 설정).' };
+            sentTicket.backup = next;
+            if (state.sent === sentTicket) paintSentBackup(next);
+            return null;
+          }
+          return autoBackupReport({ report, site, actor: session });
+        })
         .then((result) => {
           const next = !result
-            ? { state: 'off', text: '구글 드라이브 자동 백업이 꺼져 있습니다(대표 설정).' }
+            ? { state: 'off', text: '올릴 사진이 없어 자동 백업을 건너뛰었습니다.' }
             : result.failed
               ? { state: 'failed', text: `드라이브 자동 백업 실패 ${result.failed}장 · 다시 시도합니다.` }
               : result.duplicateOnly

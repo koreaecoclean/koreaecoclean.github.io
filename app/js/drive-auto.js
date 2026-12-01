@@ -15,7 +15,17 @@
  *   · 대표 계정 행의 driveBackup — 대표 설정 화면의 원본(대표만 읽습니다).
  */
 
-import { isAppsScriptUrl, uploadDailyPhotos, resultText } from './drive-backup.js';
+import {
+  DRIVE_PHOTO_GROUPS,
+  drivePathOf,
+  isAppsScriptUrl,
+  photoFileName,
+  photoSourceUrl,
+  resultText,
+  siteCodeOf,
+  siteFolderName,
+  uploadDailyPhotos,
+} from './drive-backup.js';
 import { store } from './store.js';
 
 export const AUTO_SETTING_KEY = 'driveAutoBackup';
@@ -402,11 +412,75 @@ async function collectQueuedItems(queue) {
   return items;
 }
 
+/**
+ * 사진 주소가 비어 있는 항목을 채웁니다 — Storage 주소가 없는(예전 · 기기 저장) 사진도
+ * 기기에 있는 원본/화면용 사진으로 올릴 수 있게 합니다.
+ */
+export async function hydrateItems(items = []) {
+  const list = Array.isArray(items) ? items : [];
+  const out = [];
+  for (const item of list) {
+    if (!item) continue;
+    if (item.url) {
+      out.push(item);
+      continue;
+    }
+    let url = '';
+    try {
+      url = await store.photoFullUrl(item.ref);
+    } catch (error) {
+      url = '';
+    }
+    if (!url) continue;
+    out.push({ ...item, url, isOriginal: !!((item.ref && item.ref.originalAsset) || ''), });
+  }
+  return out;
+}
+
+/**
+ * 보고 한 건의 사진을 업로드 항목으로 만듭니다.
+ *  (collectTodayPhotos 는 주소가 이미 있는 사진만 고르므로, Storage 주소가 없는
+ *   기기 저장 사진도 담으려고 여기서 직접 만든 뒤 hydrateItems 로 주소를 채웁니다.)
+ */
+export function reportPhotoItems(report, site, date = '') {
+  if (!report) return [];
+  const target = String(date || report.date || '').trim();
+  const source = site || { id: report.siteId, code: report.siteCode, name: report.siteName };
+  const items = [];
+  for (const group of DRIVE_PHOTO_GROUPS) {
+    if (group.key === 'visit') continue;
+    const list = (report.photos && report.photos[group.key]) || [];
+    list.forEach((ref, index) => {
+      if (!ref) return;
+      const fileName = photoFileName({ site: source, date: target, group: group.key, index: index + 1, ref });
+      items.push({
+        key: `${report.id || report.siteId}:${group.key}:${index + 1}`,
+        siteId: report.siteId || source.id,
+        siteName: source.name || report.siteName || '',
+        siteCode: siteCodeOf(source),
+        systemFolder: siteFolderName(source),
+        reportId: report.id || '',
+        reportNo: report.reportNo || '',
+        group: group.key,
+        groupLabel: group.label,
+        index: index + 1,
+        ref,
+        url: photoSourceUrl(ref),
+        date: target,
+        isOriginal: !!photoSourceUrl({ originalAsset: ref.originalAsset }),
+        fileName,
+        path: drivePathOf({ date: target, site: source, fileName }),
+      });
+    });
+  }
+  return items;
+}
+
 /** 보고 한 건이 저장된 직후 — 그 보고의 사진만 모아 자동 백업합니다. */
 export async function autoBackupReport({ report, site, actor = null, kind = 'report' } = {}) {
   if (!report || !site) return null;
   const { collectTodayPhotos } = await import('./drive-backup.js');
-  const items = collectTodayPhotos({ reports: [report], sites: [site], date: report.date });
+  const items = await hydrateItems(reportPhotoItems(report, site, report.date));
   if (!items.length) return null;
   return runAutoBackup({ items, kind, actor, reason: report.no || report.id || '' });
 }

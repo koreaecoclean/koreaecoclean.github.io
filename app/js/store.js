@@ -12679,7 +12679,16 @@ export class Store {
     if (ref.dataUrl) return ref.dataUrl;
     if (!ref.id) return '';
     const record = await this.adapter.get('photos', ref.id);
-    return record ? record.dataUrl : '';
+    if (record && record.dataUrl) return record.dataUrl;
+    // v2.22.0 — 열람 범위(담당팀) 안에서는 기기 사진 표를 거르므로, 그때는 기기 원본에서 찾습니다.
+    //  (사진 id 는 이 기기에 이미 있는 사진을 가리키므로 다른 업장 사진을 새로 여는 것이 아닙니다.)
+    try {
+      const raw = this._baseAdapter && this._baseAdapter !== this.adapter ? await this._baseAdapter.get('photos', ref.id) : null;
+      if (raw && raw.dataUrl) return raw.dataUrl;
+    } catch (error) {
+      /* 기기 원본을 못 읽으면 빈 값 */
+    }
+    return '';
   }
 
   /* ---------------- 사진 원본 내려받기 (v2.16.4 · 최고관리자 전용) ---------------- */
