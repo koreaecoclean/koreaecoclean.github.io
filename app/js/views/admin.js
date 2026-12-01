@@ -8,7 +8,7 @@
 
 import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtDateTimeLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
 import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor } from '../store.js';
-import { openReportSheet } from './report-sheet.js';
+import { openReportSheet, reportSheetHtml } from './report-sheet.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import { preparePhoto, downloadFiles } from '../photos.js';
 import { getSession, loginAdmin, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
@@ -98,7 +98,7 @@ async function ensureStaffSent(contract) {
     return contract;
   }
 }
-import { openQuoteSheet, openAgreementSheet, openStaffContractSheet, openBlankSubcontractSheet } from './quote-contract.js';
+import { openQuoteSheet, openAgreementSheet, openStaffContractSheet, openBlankSubcontractSheet, openDocumentSheet, closeSheet } from './quote-contract.js';
 import {
   supplyAdminPanel,
   openSupplyReceipt,
@@ -165,6 +165,8 @@ export function createAdminView(container) {  const state = {
     },
     // 5단계 — 일정 · GPS (대표: 전체 업장/팀장별 필터 · 업장별 설정)
     schedule: { entries: [], days: [], summary: {}, today: '', leaders: [] },
+    // v2.24.0 (#5425) — 담당팀 이름 → 직함(예: 이아름 → 팀장, 박희승 → 본부장)
+    teamTitles: {},
     scheduleLeader: '',
     scheduleMonth: '',
     scheduleBusy: '',
@@ -1796,116 +1798,41 @@ export function createAdminView(container) {  const state = {
     }
   }
 
-  function approvalThumbsTemplate(report, groupKey) {
-    const photos = (report.photos && report.photos[groupKey]) || [];
-    if (!photos.length) return '';
-    const shown = photos.slice(0, 4);
-    return `
-      <div class="approval-photos">
-        ${shown
-          .map(
-            (photo, index) => `
-              <button class="approval-thumb" type="button" data-approval-photo="${esc(report.id)}"
-                      data-photo-group="${esc(groupKey)}" data-photo-index="${index}"
-                      aria-label="${esc(photo.caption || '현장 사진')} 크게 보기">
-                <img src="${esc(store.photoThumbUrl(photo))}" alt="${esc(photo.caption || '현장 사진')}" loading="lazy" decoding="async">
-              </button>`,
-          )
-          .join('')}
-        ${photos.length > shown.length ? `<span class="approval-more">+${photos.length - shown.length}</span>` : ''}
-      </div>`;
-  }
-
   /**
-   * 보고서에 연결된 «실제 청소 시작 · 종료 시간». 현장 도착/완료 기록이 있을 때만 보입니다.
-   * (v2.11.0 이전 보고서는 빈 값 → 줄을 그리지 않습니다. 하위 호환)
+   * v2.24.0 (#5425) — 완료 보고는 **한 줄 요약 카드**로 작게 보여 줍니다.
+   *  업장명 · 담당팀 · 완료 시각 · 사진 수 만. 누르면 전체 보고서가 열립니다.
    */
-  function reportWorkLine(report) {
-    const start = report.workStartAt ? fmtTime(report.workStartAt) : '';
-    const end = report.workEndAt ? fmtTime(report.workEndAt) : '';
-    const duration = report.workDurationText || '';
-    if (!start && !end) return '';
-    return `<span class="sched-work-line" data-report-work="${esc(report.id)}">${start ? `시작 ${esc(start)}` : ''}${start && end ? ' → ' : ''}${end ? `종료 ${esc(end)}` : ''}${duration ? ` · 소요 ${esc(duration)}` : ''}</span>`;
-  }
-
   function approvalCardTemplate(report) {
     const status = reportStatus(report);
     const statusKey = reportStatusKey(report);
-    const done = (report.checklist || []).filter((item) => item.done).length;
-    const total = (report.checklist || []).length;
-    const pending = statusKey === 'pending';
-    const returned = statusKey === 'returned';
-    const groupRows = PHOTO_GROUPS.map((group) => {
-      const count = ((report.photos && report.photos[group.key]) || []).length;
-      return `
-        <div class="approval-group">
-          <div class="approval-group__head">
-            <strong>${esc(group.label)}</strong>
-            <span>${count}장${canDownloadOriginals() && count ? ` · <button class="link-btn" type="button" data-download-report-photos="${esc(report.id)}" data-photo-group="${esc(group.key)}">내려받기</button>` : ''}</span>
-          </div>
-          ${approvalThumbsTemplate(report, group.key)}
-        </div>`;
-    }).join('');
-
-    const detailButton = `<button class="btn btn--quiet btn--sm" type="button" data-report-detail="${esc(report.id)}">상세 · 인쇄</button>${
-      canDownloadOriginals() && countReportPhotos(report)
-        ? `<button class="btn btn--quiet btn--sm" type="button" data-download-report-photos="${esc(report.id)}">사진 ${countReportPhotos(report)}장 내려받기</button>`
-        : ''
-    }`;
-    let actions = '';
-    if (pending) {
-      actions = `
-        <div class="approval-actions">
-          <button class="btn btn--primary btn--sm" type="button" data-approve-report="${esc(report.id)}">확인 · 고객사 제출</button>
-          <button class="btn btn--quiet btn--sm" type="button" data-revise-open="${esc(report.id)}">수정 요청</button>
-          ${detailButton}
-        </div>
-        <p class="tiny muted">제출하면 고객 방에 바로 보입니다. 사진·메모를 보완해야 하면 [수정 요청]으로 사유를 남기세요. (대표 · 부관리자 모두 가능)</p>
-        ${
-          state.revisionOpen === report.id
-            ? `<div class="approval-revise" data-revise-form="${esc(report.id)}">
-                 <label class="tiny muted" for="rev-reason-${esc(report.id)}">수정 요청 사유 · 팀장 화면에 그대로 표시됩니다</label>
-                 <textarea class="textarea" id="rev-reason-${esc(report.id)}" data-revise-input="${esc(report.id)}" rows="3"
-                   placeholder="예: 시건장치 사진이 흔들렸습니다. 다시 촬영해 주세요.">${esc(state.revisionDraft)}</textarea>
-                 <div class="btn-row">
-                   <button class="btn btn--quiet btn--sm" type="button" data-revise-cancel="${esc(report.id)}">취소</button>
-                   <button class="btn btn--primary btn--sm" type="button" data-revise-send="${esc(report.id)}">사유 보내기</button>
-                 </div>
-               </div>`
-            : ''
-        }`;
-    } else if (returned) {
-      actions = `
-        ${report.revisionReason ? `<p class="approval-reason" data-revise-reason="${esc(report.id)}"><strong>수정 요청 사유</strong>${esc(report.revisionReason)}</p>` : ''}
-        <div class="approval-actions">
-          <span class="tiny muted">팀장이 보완해 다시 제출하면 여기에서 확인할 수 있습니다.${report.revisionRequestedBy ? ` · ${esc(report.revisionRequestedBy)}` : ''}</span>
-          ${detailButton}
-        </div>`;
-    } else {
-      actions = `
-        <div class="approval-actions">
-          <p class="tiny muted approval-done">${esc(report.approvedAt ? `${fmtDateLong(String(report.approvedAt).slice(0, 10))} 고객사 제출 완료` : '고객사 제출 완료')}${report.approvedBy ? ` · ${esc(report.approvedBy)}` : ''}</p>
-          ${detailButton}
-        </div>`;
-    }
-
+    const team = `${report.leader || '미지정'} ${report.leaderRole || '팀장'}`;
+    // 한 줄 카드라 상태 이름은 짧게 — 자세한 설명은 위 안내와 상세 시트에 있습니다.
+    const short =
+      statusKey === 'pending'
+        ? { label: '확인 대기', badge: status.badge }
+        : statusKey === 'returned'
+          ? { label: '수정 요청', badge: status.badge }
+          : { label: '보냄', badge: 'badge--done' };
+    const clock = report.workEndAt ? `완료 ${report.workEndAt}` : `보고 ${report.time || '—'}`;
+    const photos = countReportPhotos(report);
     return `
-      <article class="approval-card" data-approval-card="${esc(report.id)}" data-report-status="${esc(statusKey)}">
-        <header class="approval-card__head">
-          <div>
-            <strong>${esc(report.siteName || '')}</strong>
-            <span>${esc(fmtDateLong(report.date))} ${esc(fmtTime(report.time))} · ${esc(report.leader)} ${esc(report.leaderRole || '팀장')}${report.workDurationText ? '' : report.durationMin ? ` · ${report.durationMin}분` : ''}</span>
-            <div class="approval-card__no"><span class="report-no" data-report-no>${esc(reportNoOf(report))}</span>${report.revisionCount ? `<span class="tiny muted"> · 수정 요청 ${report.revisionCount}회</span>` : ''}</div>
-            ${reportWorkLine(report)}
-          </div>
-          <span class="badge ${status.badge}">${esc(status.label)}</span>
-        </header>
-        <p class="tiny muted approval-meta">사진 ${countReportPhotos(report)}장 · 점검 ${done}/${total}</p>
-        ${groupRows}
-        ${report.note ? `<div class="approval-block"><strong>전달 메모</strong><p class="report__note">${esc(report.note)}</p></div>` : ''}
-        ${report.issueNote ? `<div class="approval-block"><strong>특이사항 메모</strong><p class="issue-note">${esc(report.issueNote)}</p></div>` : ''}
-        ${actions}
-      </article>`;
+      <button class="approval-slim" type="button" data-approval-open="${esc(report.id)}"
+              data-report-status="${esc(statusKey)}" aria-label="${esc(`${report.siteName || ''} 보고서 상세 열기`)}">
+        <span class="approval-slim__main">
+          <strong data-slim-site>${esc(report.siteName || '')}</strong>
+          <span class="approval-slim__meta">
+            <span data-slim-team>${esc(team)}</span>
+            <span data-slim-clock>${esc(clock)}</span>
+            <span data-slim-photos>사진 ${photos}장</span>
+          </span>
+        </span>
+        <span class="badge ${short.badge}">${esc(short.label)}</span>
+        <span class="approval-slim__open" aria-hidden="true">›</span>
+      </button>`;
+  }
+
+  function approvalSlimList(rows) {
+    return `<div class="approval-slim-list">${rows.map(approvalCardTemplate).join('')}</div>`;
   }
 
   function reportApprovalPanelTemplate({ pending, returned = [], recent, viewer = null, canSubmit = true }) {
@@ -1913,36 +1840,167 @@ export function createAdminView(container) {  const state = {
     return `
       <section class="panel approval-panel" data-approval-panel>
         <div class="section-head">
-          <h2>보고 확인 · 고객사 제출</h2>
+          <h2>완료 보고 · 고객사 보내기</h2>
           <p>${pending.length ? `${pending.length}건 확인 요청` : '확인 요청 없음'}${returned.length ? ` · 수정 요청 ${returned.length}건` : ''}</p>
         </div>
-        <p class="tiny muted" style="margin:-4px 0 12px">
-          팀장이 <strong>[등록하기]</strong> 를 누른 보고는 <strong>최고관리자와 부관리자 모두의 확인 요청</strong>으로 올라갑니다.
-          ${isManagerView ? '부관리자(본부장)도 대표와 같이 ' : ''}사진 · 전달 메모 · 특이사항을 확인하고 <strong>확인 · 고객사 제출</strong>을 누르면 <strong>둘 중 한 명만 확인해도</strong> 바로 고객 방에 표시됩니다.
-          고칠 것이 있으면 <strong>수정 요청</strong>으로 사유를 남기면 팀장이 보완해 다시 제출합니다.
+        <p class="tiny muted approval-panel__lead">
+          요약 카드를 누르면 <strong>현장정보 · 청소공정 · 청소사진 · 특이사항 · GPS 판정</strong>이 열립니다.
+          확인한 뒤 <strong>[고객사 보내기]</strong>를 누르면 그 업장의 <strong>고객사 소통방(고객사 방)</strong>으로 바로 발송됩니다.${
+            isManagerView ? ' 부관리자(본부장)도 대표와 같이 확인하고 보냅니다.' : ''
+          }
+          고칠 것이 있으면 <strong>수정 요청</strong>으로 사유를 남깁니다.
         </p>
         ${
           canSubmit
             ? ''
             : '<p class="tiny muted" data-permission-off="submitReports">부관리자 「보고서 고객사 제출」 권한이 꺼져 있습니다 — 대표에게 켜 달라고 요청하세요.</p>'
         }
-        ${pending.length ? pending.map(approvalCardTemplate).join('') : '<p class="tiny muted">확인을 기다리는 보고가 없습니다.</p>'}
+        ${pending.length ? approvalSlimList(pending) : '<p class="tiny muted">확인을 기다리는 보고가 없습니다.</p>'}
         ${
           returned.length
             ? `<div class="section-head" style="margin-top:10px"><h2 style="font-size:15px">수정 요청 · 팀장 보완 대기</h2><p>${returned.length}건</p></div>
-               <div class="stack-10" data-returned-reports>${returned.map(approvalCardTemplate).join('')}</div>`
+               <div data-returned-reports>${approvalSlimList(returned)}</div>`
             : ''
         }
         ${
           recent.length
             ? `<details class="approval-recent">
-                 <summary>최근 고객사 제출 ${recent.length}건</summary>
-                 <div class="stack-10" style="margin-top:8px">${recent.map(approvalCardTemplate).join('')}</div>
+                 <summary>최근 고객사 보내기 ${recent.length}건</summary>
+                 <div style="margin-top:8px">${approvalSlimList(recent)}</div>
                </details>`
             : ''
         }
       </section>
     `;
+  }
+
+  /**
+   * 요약 카드를 눌렀을 때 — 전체 보고서(현장정보 · 청소공정 · 청소사진 · 특이사항 · GPS 판정)를
+   * 시트로 열고, 아래에 [고객사 보내기] · [수정 요청]을 답니다.
+   */
+  async function openApprovalDetail(reportId) {
+    let report = null;
+    try {
+      report = await store.getReport(reportId, { actor: state.session });
+    } catch (error) {
+      report = null;
+    }
+    if (!report) {
+      toast('보고를 찾지 못했습니다.', { tone: 'error' });
+      return;
+    }
+    const site = report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
+    const statusKey = reportStatusKey(report);
+    const pending = statusKey === 'pending';
+    const canSubmit =
+      !state.session || state.session.role === 'admin' || store.permFor('manager', 'submitReports');
+    const reviseBlock = pending
+      ? `
+        <details class="approval-detail__revise" data-revise-form="${esc(report.id)}">
+          <summary>수정 요청 · 보완할 점이 있나요?</summary>
+          <label class="tiny muted" for="rev-${esc(report.id)}">수정 요청 사유 · 팀장 화면에 그대로 표시됩니다</label>
+          <textarea class="textarea" id="rev-${esc(report.id)}" data-revise-input="${esc(report.id)}" rows="3"
+            placeholder="예: 시건장치 사진이 흔들렸습니다. 다시 촬영해 주세요."></textarea>
+          <button class="btn btn--quiet btn--sm" type="button" data-doc-action="send-revision" data-revise-send="${esc(report.id)}">사유 보내기</button>
+        </details>`
+      : '';
+    const sentLine =
+      statusKey === 'submitted'
+        ? `<p class="approval-detail__sent" data-approval-sent>${esc(
+            report.approvedAt ? `${fmtDateLong(String(report.approvedAt).slice(0, 10))} 고객사 보내기 완료` : '고객사 보내기 완료',
+          )}${report.approvedBy ? ` · ${esc(report.approvedBy)}` : ''}</p>`
+        : '';
+    const actions =
+      pending && canSubmit
+        ? `<button class="btn btn--primary" type="button" data-doc-action="send-customer" data-approve-report="${esc(report.id)}">고객사 보내기</button>
+           <p class="tiny muted">보내면 그 업장의 <strong>고객사 소통방(고객사 방)</strong>에 바로 표시됩니다. 대표 · 부관리자 중 한 명만 확인해도 됩니다.</p>`
+        : pending
+          ? '<p class="tiny muted">부관리자 「보고서 고객사 제출」 권한이 꺼져 있습니다 — 대표에게 켜 달라고 요청하세요.</p>'
+          : '';
+
+    openDocumentSheet({
+      title: `보고서 ${reportNoOf(report)} · ${report.siteName || ''}`,
+      html: `${reportSheetHtml(report, { site, internal: true, showGps: true })}${reviseBlock}${sentLine}`,
+      actions,
+      onAction: async (action, event) => {
+        if (action === 'send-customer') {
+          await approveReportToCustomer(reportId, event && event.target ? event.target.closest('[data-doc-action]') : null, {
+            fromSheet: true,
+          });
+          return;
+        }
+        if (action === 'send-revision') {
+          const body = event && event.target ? event.target.closest('.sheet-modal__body') : null;
+          const input = body ? body.querySelector('[data-revise-input]') : null;
+          state.revisionDraft = input ? input.value : '';
+          await sendRevisionRequest(reportId, event && event.target ? event.target.closest('[data-doc-action]') : null, {
+            fromSheet: true,
+          });
+        }
+      },
+    });
+  }
+
+  /* ---------------- 고객 소통방 (v2.24.0 · #5425) ---------------- */
+
+  /** 업장별 가장 최근 보고 한 건 — 소통방 목록에 마지막 발송일을 보여 줍니다. */
+  function latestBySiteOf(reports) {
+    const map = {};
+    (reports || []).forEach((report) => {
+      if (!report || !report.siteId) return;
+      const current = map[report.siteId];
+      const key = `${report.date || ''} ${report.time || ''}`;
+      const currentKey = current ? `${current.date || ''} ${current.time || ''}` : '';
+      if (!current || key > currentKey) map[report.siteId] = report;
+    });
+    return map;
+  }
+
+  /**
+   * 고객 소통방(고객사 방) — 최고관리자 · 부관리자가 함께 봅니다.
+   *  업장을 누르면 고객이 보는 방이 열립니다. 금액 · 계약서 · 고객 개인정보는 넣지 않습니다.
+   */
+  function customerRoomsPanelTemplate({ sites = [], accounts = null, complaints = [], lastBySite = {} }) {
+    // accounts 를 넘기지 않으면(부관리자) 고객 계정 수는 그리지 않습니다 — 개인정보는 최고관리자만.
+    const customers = Array.isArray(accounts) ? accounts.filter((row) => row.role === 'customer') : null;
+    const openBy = (siteId) =>
+      (complaints || []).filter((row) => (row.siteId || '') === siteId && isComplaintOpen(row)).length;
+    return `
+      <section class="panel customer-rooms" data-customer-rooms>
+        <div class="section-head">
+          <h2>고객 소통방</h2>
+          <p>${sites.length}곳 · 최고관리자 · 부관리자</p>
+        </div>
+        <p class="tiny muted customer-rooms__lead">
+          업장을 누르면 그 고객사가 보는 <strong>소통방(고객사 방)</strong>이 열립니다. 부관리자도 함께 확인합니다 —
+          금액 · 계약서 · 고객 개인정보는 최고관리자만 봅니다.
+        </p>
+        <div class="customer-rooms__list">
+          ${sites
+            .map((site) => {
+              const roomUsers = customers ? customers.filter((row) => row.siteId === site.id) : null;
+              const last = lastBySite[site.id] || null;
+              const open = openBy(site.id);
+              return `
+              <button class="customer-room" type="button" data-open-customer-room="${esc(site.code || site.id)}" data-room-site="${esc(site.id)}">
+                <span class="customer-room__main">
+                  <strong>${esc(site.name)}</strong>
+                  <span>${last ? `최근 보고 ${esc(String(last.date || '').slice(5).replace('-', '.'))} ${esc(last.time || '')}` : '아직 보낸 보고 없음'}</span>
+                </span>
+                <span class="customer-room__meta">
+                  ${open ? `<span class="badge badge--wait">민원 ${open}</span>` : ''}
+                  ${
+                    roomUsers
+                      ? `<span class="badge ${roomUsers.length ? 'badge--done' : 'badge--wait'}">${roomUsers.length ? `고객 계정 ${roomUsers.length}` : '고객 계정 없음'}</span>`
+                      : ''
+                  }
+                </span>
+                <span class="customer-room__open" aria-hidden="true">›</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+      </section>`;
   }
 
   /* ---------------- 7단계 — 특이사항 · 추가 영업 (기획서 21장) ---------------- */
@@ -2909,24 +2967,30 @@ export function createAdminView(container) {  const state = {
     openLightbox(items, Math.min(Number(startIndex) || 0, items.length - 1));
   }
 
-  async function approveReportToCustomer(reportId, button) {
+  /**
+   * v2.24.0 (#5425) — [고객사 보내기] — 확인한 보고를 그 업장의 고객사 소통방(고객사 방)으로 보냅니다.
+   *  `fromSheet` 는 상세 시트에서 누른 경우 — 보낸 뒤 시트를 닫습니다.
+   */
+  async function approveReportToCustomer(reportId, button, { fromSheet = false } = {}) {
     if (state.busy) return;
-    const report = await store.getReport(reportId);
+    const report = await store.getReport(reportId, { actor: state.session });
     if (!report) {
       toast('보고를 찾지 못했습니다.', { tone: 'error' });
       return;
     }
     const ok = await confirmDialog({
-      title: '고객사에 제출할까요?',
-      message: `${report.siteName || ''} · ${fmtDateLong(report.date)} ${fmtTime(report.time)} 보고를 고객 방에 제출합니다. 제출 후에는 고객이 바로 볼 수 있습니다.`,
-      confirmLabel: '고객사 제출',
+      title: '고객사에 보낼까요?',
+      message: `${report.siteName || ''} · ${fmtDateLong(report.date)} ${fmtTime(report.time)} 보고를 그 업장의 고객사 소통방(고객사 방)으로 보냅니다. 보낸 뒤에는 고객이 바로 볼 수 있습니다.`,
+      confirmLabel: '고객사 보내기',
+      cancelLabel: '취소',
     });
     if (!ok) return;
     state.busy = true;
-    setBusy(button, true, '제출 중…');
+    setBusy(button, true, '보내는 중…');
     try {
       const next = await store.approveReport(reportId, { by: state.session ? state.session.name : '', actor: state.session });
-      toast(`${next.siteName || ''} 보고를 고객사에 제출했습니다.`);
+      if (fromSheet) closeSheet();
+      toast(`${next.siteName || ''} 보고를 고객사 소통방으로 보냈습니다.`);
       // v2.22.0 — 고객사 제출 뒤 그 보고 사진을 구글 드라이브에 뒤에서 백업합니다.
       store
         .getSite(next.siteId, { raw: true })
@@ -2934,7 +2998,7 @@ export function createAdminView(container) {  const state = {
         .catch(() => null);
       await render();
     } catch (error) {
-      toast(error && error.message ? error.message : '보고를 제출하지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
+      toast(error && error.message ? error.message : '보고를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
     } finally {
       state.busy = false;
       setBusy(button, false);
@@ -2942,16 +3006,16 @@ export function createAdminView(container) {  const state = {
   }
 
   /** 6단계 — [수정 요청] 사유를 팀장에게 보냅니다(고객 방에는 계속 비노출). */
-  async function sendRevisionRequest(reportId, button) {
+  async function sendRevisionRequest(reportId, button, { fromSheet = false } = {}) {
     if (state.busy) return;
     const reason = String(state.revisionDraft || '').trim();
     if (!reason) {
       toast('수정 요청 사유를 입력해 주세요.', { tone: 'error' });
-      const input = $(`[data-revise-input="${reportId}"]`, container);
-      if (input) input.focus();
+      const input = $(`[data-revise-input="${reportId}"]`, fromSheet ? document : container);
+      if (input && input.focus) input.focus();
       return;
     }
-    const report = await store.getReport(reportId);
+    const report = await store.getReport(reportId, { actor: state.session });
     if (!report) {
       toast('보고를 찾지 못했습니다.', { tone: 'error' });
       return;
@@ -2970,6 +3034,7 @@ export function createAdminView(container) {  const state = {
         by: state.session ? state.session.name : '',
         actor: state.session,
       });
+      if (fromSheet) closeSheet();
       state.revisionOpen = '';
       state.revisionDraft = '';
       toast(`${report.siteName || ''} 보고에 수정 요청을 보냈습니다. 팀장이 보완하면 다시 확인 대기로 옵니다.`);
@@ -3027,99 +3092,148 @@ export function createAdminView(container) {  const state = {
     return `${year}년 ${month}월`;
   }
 
-  /** 6단계 — 월간 격자형 달력(일~토). 칸을 누르면 그 날짜 일정이 아래에 펼쳐집니다. */
-  function scheduleCalendarTemplate(monthSchedule, monthKey) {
-    const today = (monthSchedule && monthSchedule.today) || todayStamp();
-    const grid = monthGrid(monthKey, { today });
-    // 지난 날은 실제 기록이 있는 날만 — 기능 도입 전 날짜가 모두 ‘미방문’으로 보이지 않게.
-    const entries = ((monthSchedule && monthSchedule.entries) || []).filter(
-      (entry) => entry.date >= today || entry.arrive || entry.done || entry.reportId,
-    );
-    const byDate = entriesByDate(entries);
-    const selected = (state.calendarDate && state.calendarDate.startsWith(`${grid.key}-`))
-      ? state.calendarDate
-      : (today.startsWith(`${grid.key}-`) ? today : '');
-    const dayEntries = selected ? byDate[selected] || [] : [];
-    const marks = (rows) =>
-      rows
-        .slice(0, 4)
-        .map(
-          (entry) =>
-            `<i class="cal-mark cal-mark--${esc(entry.status)}" title="${esc(entry.siteName)} · ${esc(entry.statusLabel)}" aria-hidden="true">${esc(String(entry.siteName || '').slice(0, 2))}</i>`,
-        )
-        .join('');
+  /** 팀 이름 — 담당자 이름 + 직함(계정 직함 우선: 예 `박희승 본부장`). */
+  function teamNameOf(entry) {
+    const name = entry.assigneeName || entry.manager || '미지정';
+    const title = (state.teamTitles && state.teamTitles[name]) || entry.managerRole || '팀장';
+    return `${name} ${title}`;
+  }
+
+  /** 오늘 남은 업장 수 — 팀별 (도착 전 예정 + 도착했지만 등록 전). */
+  function remainingByTeam(rows) {
+    const map = {};
+    (rows || []).forEach((entry) => {
+      if (entry.status !== 'planned' && entry.status !== 'active') return;
+      const label = teamNameOf(entry);
+      map[label] = (map[label] || 0) + 1;
+    });
+    return map;
+  }
+
+  /**
+   * v2.24.0 (#5425) — 맨 위 「현장 도착 · 진행 중」.
+   *  직원이 [현장도착(GPS)]를 눌러 아직 등록 완료 전인 현장을 현장명 · 담당팀 · 시작시간으로 세웁니다.
+   */
+  function activeVisitSectionTemplate(rows, today) {
     return `
-      <div class="cal-grid" data-schedule-calendar="${esc(grid.key)}">
-        <div class="cal-weekdays" role="row">
-          ${CALENDAR_WEEKDAYS.map((day) => `<span role="columnheader">${esc(day.label)}</span>`).join('')}
-        </div>
-        ${grid.weeks
-          .map(
-            (week) => `<div class="cal-week" role="row">
-              ${week
-                .map((cell) => {
-                  if (!cell.inMonth) return '<span class="cal-cell is-empty" aria-hidden="true"></span>';
-                  const rows = byDate[cell.date] || [];
-                  const classes = ['cal-cell'];
-                  if (cell.isToday) classes.push('is-today');
-                  if (cell.date === selected) classes.push('is-selected');
-                  if (cell.weekday === 0) classes.push('is-sunday');
-                  if (cell.weekday === 6) classes.push('is-saturday');
-                  return `<button class="${classes.join(' ')}" type="button" data-cal-date="${esc(cell.date)}"
-                    aria-pressed="${cell.date === selected}" aria-label="${esc(`${grid.month}월 ${cell.day}일 · 일정 ${rows.length}건`)}"
-                    ${rows.length ? `data-cal-count="${rows.length}"` : ''} data-cal-statuses="${esc(rows.map((row) => row.status).join(','))}">
-                    <span class="cal-cell__day">${cell.day}${cell.isToday ? '<span class="cal-cell__today">오늘</span>' : ''}</span>
-                    <span class="cal-cell__marks">${marks(rows)}</span>
-                    ${rows.length ? `<span class="cal-cell__count">${rows.length}건</span>` : ''}
-                  </button>`;
-                })
-                .join('')}
-            </div>`,
-          )
-          .join('')}
-      </div>
-      <div class="cal-legend" aria-hidden="true">
-        ${['planned', 'active', 'done', 'missed', 'off']
-          .map((key) => `<span><i class="cal-mark cal-mark--${key}"></i>${esc((SCHEDULE_STATUS[key] || {}).short || key)}</span>`)
-          .join('')}
-      </div>
-      <div class="cal-detail" data-cal-detail="${esc(selected)}">
-        <div class="cal-detail__head">
-          <strong>${selected ? esc(fmtDateLong(selected)) : '날짜를 누르면 일정이 보입니다'}</strong>
-          <span class="tiny muted">${selected ? `${dayEntries.length}곳` : ''}</span>
+      <section class="sched-now-panel" data-active-visits="${rows.length}">
+        <div class="sched-now-panel__head">
+          <h3>현장 도착 · 진행 중</h3>
+          <span class="badge">${rows.length ? `${rows.length}곳` : '없음'}</span>
         </div>
         ${
-          selected && dayEntries.length
-            ? dayEntries
+          rows.length
+            ? `<div class="sched-now-list">${rows
                 .map(
-                  (entry) => `<div class="sched-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
-                    <span>${esc(entry.siteName)}</span>
-                    <span class="tiny muted">${esc(entry.time || '시간 미설정')} · ${esc(entry.assigneeName || entry.manager || '미지정')}</span>
-                    ${scheduleStatusBadge(entry)}
-                  </div>`,
+                  (entry) => `
+              <article class="sched-now" data-active-site="${esc(entry.siteId)}" data-schedule-site="${esc(entry.siteId)}">
+                <span class="sched-now__dot" aria-hidden="true"></span>
+                <div class="sched-now__main">
+                  <strong>${esc(entry.siteName)}</strong>
+                  <span>${esc(teamNameOf(entry))} · <strong>시작 ${esc(entry.actualStart || '—')}</strong>${
+                    entry.date !== today ? ` · ${esc(fmtDateLong(entry.date))}` : ''
+                  }</span>
+                </div>
+                <span class="badge badge--wait">진행 중</span>
+              </article>`,
                 )
-                .join('')
-            : selected
-              ? '<p class="tiny muted cal-empty">이 날은 일정이 없습니다.</p>'
-              : ''
+                .join('')}</div>`
+            : '<p class="tiny muted sched-now-empty">지금 현장에 도착한 팀이 없습니다. 직원이 [현장도착(GPS)]를 누르면 이 자리에 가장 먼저 표시됩니다.</p>'
         }
+      </section>`;
+  }
+
+  /**
+   * v2.24.0 (#5425) — 이번 달 · 다음 달 2개월 달력. 날짜를 누르면 그날 업장 목록이 바로 아래에 열립니다.
+   */
+  function scheduleMonthBlockTemplate(monthKey, { today, byDate, selected }) {
+    const grid = monthGrid(monthKey, { today });
+    const inMonth = (date) => String(date || '').startsWith(`${grid.key}-`);
+    const sel = selected && inMonth(selected) ? selected : '';
+    const dayRows = sel ? byDate[sel] || [] : [];
+    const marks = (rows) =>
+      rows
+        .slice(0, 3)
+        .map((entry) => `<i class="cal-mark cal-mark--${esc(entry.status)}" aria-hidden="true"></i>`)
+        .join('') + (rows.length > 3 ? `<i class="cal-mark-more">+${rows.length - 3}</i>` : '');
+    return `
+      <div class="cal-month" data-schedule-month-panel="${esc(grid.key)}">
+        <div class="cal-month__head">
+          <strong>${esc(monthLabelOf(grid.key))}</strong>
+          <span>${grid.key === monthKeyOf() ? '이번 달' : '다음 달'}</span>
+        </div>
+        <div class="cal-grid" data-schedule-calendar="${esc(grid.key)}">
+          <div class="cal-weekdays" role="row">
+            ${CALENDAR_WEEKDAYS.map((day) => `<span role="columnheader">${esc(day.label)}</span>`).join('')}
+          </div>
+          ${grid.weeks
+            .map(
+              (week) => `<div class="cal-week" role="row">
+                ${week
+                  .map((cell) => {
+                    if (!cell.inMonth) return '<span class="cal-cell is-empty" aria-hidden="true"></span>';
+                    const rows = byDate[cell.date] || [];
+                    const classes = ['cal-cell'];
+                    if (cell.isToday) classes.push('is-today');
+                    if (cell.date === sel) classes.push('is-selected');
+                    if (cell.weekday === 0) classes.push('is-sunday');
+                    if (cell.weekday === 6) classes.push('is-saturday');
+                    return `<button class="${classes.join(' ')}" type="button" data-cal-date="${esc(cell.date)}"
+                      aria-pressed="${cell.date === sel}" aria-label="${esc(`${grid.month}월 ${cell.day}일 · 일정 ${rows.length}건`)}"
+                      ${rows.length ? `data-cal-count="${rows.length}"` : ''} data-cal-statuses="${esc(rows.map((row) => row.status).join(','))}">
+                      <span class="cal-cell__day">${cell.day}${cell.isToday ? '<span class="cal-cell__today">오늘</span>' : ''}</span>
+                      <span class="cal-cell__marks">${marks(rows)}</span>
+                      ${rows.length ? `<span class="cal-cell__count">${rows.length}건</span>` : ''}
+                    </button>`;
+                  })
+                  .join('')}
+              </div>`,
+            )
+            .join('')}
+        </div>
+        <div class="cal-detail" data-cal-detail="${esc(sel)}">
+          <div class="cal-detail__head">
+            <strong>${sel ? esc(fmtDateLong(sel)) : '날짜를 누르면 그날 업장이 보입니다'}</strong>
+            <span class="tiny muted">${sel ? `${dayRows.length}곳` : ''}</span>
+          </div>
+          ${
+            sel && dayRows.length
+              ? dayRows
+                  .map(
+                    (entry) => `<div class="sched-row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
+                      <span>${esc(entry.siteName)}</span>
+                      <span class="tiny muted">${esc(entry.time || '시간 미설정')} · ${esc(teamNameOf(entry))}</span>
+                      ${scheduleStatusBadge(entry)}
+                    </div>`,
+                  )
+                  .join('')
+              : sel
+                ? '<p class="tiny muted cal-empty">이 날은 일정이 없습니다.</p>'
+                : ''
+          }
+        </div>
       </div>`;
   }
 
-  /** 오늘 일정 · 다음 일정 · 월간 목록 · 팀장별 필터 — 대표 화면 맨 위에 붙입니다. */
+  /**
+   * v2.24.0 (#5425) — 관리자 「일정 · 현장 도착」
+   *  ① 맨 위: 지금 현장에 도착한(진행 중) 현장 — 현장명 · 담당팀 · 시작시간
+   *  ② 오늘 일정: 담당팀명 옆 「남은 N곳」
+   *  ③ 이번 달 · 다음 달 2개월 달력 — 날짜를 누르면 그날 업장 목록
+   *  (예전의 짧은 일정 목록 · 한 달 달력 섹션은 없앴습니다.)
+   */
   function schedulePanelTemplate(schedule, monthSchedule) {
-    const monthKey = state.scheduleMonth || monthKeyOf();
-    // 지난 날은 실제 기록이 있는 날만 보여 줍니다(기능 도입 전 날짜가 모두 ‘미방문’으로 보이지 않게).
-    const monthEntries = ((monthSchedule && monthSchedule.entries) || []).filter(
-      (entry) => entry.date >= (monthSchedule.today || todayStamp()) || entry.arrive || entry.done || entry.reportId,
-    );
     const today = schedule.today || todayStamp();
     const entries = schedule.entries || [];
     const leaders = schedule.leaders || [];
     const active = state.scheduleLeader || '';
-    const filtered = active ? entries.filter((entry) => entry.manager === active || entry.assigneeName === active) : entries;
-    const todayRows = filtered.filter((entry) => entry.date === today);
-    const upcoming = filtered.filter((entry) => entry.date > today).slice(0, 12);
+    const matches = (entry) => !active || entry.manager === active || entry.assigneeName === active;
+    const todayAll = entries.filter((entry) => entry.date === today);
+    const todayRows = todayAll.filter(matches);
+    const remaining = remainingByTeam(todayAll);
+    const activeRows = entries
+      .filter((entry) => entry.status === 'active' && entry.arrive && matches(entry))
+      .sort((a, b) => String(b.actualStart || '').localeCompare(String(a.actualStart || '')));
     // 상태 합계는 오늘 일정 기준(팀장 필터가 있으면 그 팀장 것만).
     const summary = { planned: 0, active: 0, done: 0, missed: 0, off: 0 };
     todayRows.forEach((entry) => {
@@ -3135,6 +3249,12 @@ export function createAdminView(container) {  const state = {
         ([key, label]) => `<div data-sched-count="${key}"><strong>${Number(summary[key]) || 0}</strong><span>${label}</span></div>`,
       )
       .join('');
+    const twoMonthEntries = ((monthSchedule && monthSchedule.entries) || []).filter(
+      (entry) => entry.date >= today || entry.arrive || entry.done || entry.reportId,
+    );
+    const byDate = entriesByDate(twoMonthEntries);
+    const thisKey = String(today).slice(0, 7) || monthKeyOf();
+    const selected = state.calendarDate || (byDate[today] ? today : '');
     return `
       <section class="panel schedule-admin" data-schedule-panel>
         <div class="section-head">
@@ -3144,71 +3264,37 @@ export function createAdminView(container) {  const state = {
           </div>
           <span class="badge">GPS 위치 인증</span>
         </div>
+        ${activeVisitSectionTemplate(activeRows, today)}
         <div class="sched-stats">${cards}</div>
         <div class="chips sched-filter" role="group" aria-label="담당 팀장별 일정">
           <button class="chip" type="button" data-schedule-leader="" aria-pressed="${active === ''}">전체 업장</button>
           ${leaders
-            .map(
-              (name) => `<button class="chip" type="button" data-schedule-leader="${esc(name)}" aria-pressed="${active === name}">${esc(name)}</button>`,
-            )
+            .map((name) => {
+              const roleOf = (entries.find((entry) => (entry.assigneeName || entry.manager) === name) || {}).managerRole;
+              const label = `${name} ${(state.teamTitles && state.teamTitles[name]) || roleOf || '팀장'}`;
+              const left = remaining[label] || 0;
+              return `<button class="chip" type="button" data-schedule-leader="${esc(name)}" aria-pressed="${active === name}">${esc(
+                label,
+              )}${left ? ` · 남은 ${left}곳` : ''}</button>`;
+            })
             .join('')}
         </div>
+        <div class="section-head" style="margin-top:14px"><h2 style="font-size:15px">오늘 일정</h2><p>${todayRows.length}곳</p></div>
         <div class="sched-list" data-schedule-today>
-          ${todayRows.length ? todayRows.map(scheduleAdminRowTemplate).join('') : '<p class="tiny muted">오늘 예정된 업장이 없습니다.</p>'}
+          ${todayRows.length ? todayRows.map((entry) => scheduleAdminRowTemplate(entry, remaining)).join('') : '<p class="tiny muted">오늘 예정된 업장이 없습니다.</p>'}
         </div>
-        <div class="section-head" style="margin-top:14px"><h2 style="font-size:15px">다음 일정</h2><p>${upcoming.length}건</p></div>
-        <ul class="sched-upcoming">
-          ${upcoming.length
-            ? upcoming
-                .map(
-                  (entry) => `<li data-schedule-upcoming="${esc(entry.siteId)}">
-                    <span class="sched-upcoming__date">${esc(entry.date.slice(5).replace('-', '.'))} (${esc(entry.weekdayLabel)})</span>
-                    <span class="sched-upcoming__what"><strong>${esc(entry.siteName)}</strong><span class="tiny muted">${esc(entry.time || '시간 미설정')}</span></span>
-                    ${scheduleStatusBadge(entry)}
-                  </li>`,
-                )
-                .join('')
-            : '<li class="tiny muted">다음 일정이 없습니다.</li>'}
-        </ul>
-        <div class="section-head sched-month-head" style="margin-top:16px">
-          <h2 style="font-size:15px">월간 일정</h2>
-          <div class="sched-month-nav">
-            <button class="link-btn" type="button" data-schedule-month="prev" aria-label="지난달">‹ ${esc(monthLabelOf(shiftMonthKey(monthKey, -1)))}</button>
-            <strong>${esc(monthLabelOf(monthKey))}</strong>
-            <button class="link-btn" type="button" data-schedule-month="next" aria-label="다음달">${esc(monthLabelOf(shiftMonthKey(monthKey, 1)))} ›</button>
-          </div>
+        <div class="section-head" style="margin-top:16px"><h2 style="font-size:15px">이번 달 · 다음 달</h2><p>날짜를 누르면 그날 업장</p></div>
+        <div class="cal-months" data-two-month-calendar>
+          ${scheduleMonthBlockTemplate(thisKey, { today, byDate, selected })}
+          ${scheduleMonthBlockTemplate(shiftMonthKey(thisKey, 1), { today, byDate, selected })}
         </div>
-        <div class="cal-toolbar">
-          <span class="tiny muted">${monthEntries.length}건</span>
-          <div class="cal-view-toggle" role="group" aria-label="월간 일정 보기 방식">
-            <button type="button" data-schedule-view="list" aria-pressed="${state.scheduleView !== 'grid'}">목록</button>
-            <button type="button" data-schedule-view="grid" aria-pressed="${state.scheduleView === 'grid'}">달력</button>
-          </div>
-        </div>
-        <div class="sched-view" data-schedule-view-panel="grid"${state.scheduleView === 'grid' ? '' : ' hidden'}>
-          ${scheduleCalendarTemplate(monthSchedule, monthKey)}
-        </div>
-        <div class="sched-view" data-schedule-view-panel="list"${state.scheduleView === 'grid' ? ' hidden' : ''}>
-          <div class="sched-month" data-schedule-month-list>
-            ${monthEntries.length
-              ? monthEntries
-                  .map(
-                    (entry) => `<div class="sched-month__row" data-schedule-site="${esc(entry.siteId)}" data-schedule-status="${esc(entry.status)}">
-                      <span class="sched-month__date">${esc(entry.date.slice(5).replace('-', '.'))} (${esc(entry.weekdayLabel)})</span>
-                      <span class="sched-month__name">${esc(entry.siteName)}</span>
-                      <span class="tiny muted">${esc(entry.time || '시간 미설정')}</span>
-                      ${scheduleStatusBadge(entry)}
-                    </div>`,
-                  )
-                  .join('')
-              : '<p class="tiny muted">이 달에는 일정이 없습니다.</p>'}
-          </div>
-        </div>
-        <p class="hint">팀장이 현장에서 [현장 도착]을 누르면 그 시각이 <strong>청소 시작 시간</strong>으로, [청소 완료]를 누르면 <strong>종료 시간과 소요 시간</strong>이 기록됩니다. 위치를 못 받으면 사유를 남긴 예외 기록이 ‘위치 미인증’으로 표시됩니다.</p>
+        <p class="hint">팀장이 현장에서 [현장도착(GPS)]을 누르면 그 시각이 <strong>청소 시작 시간</strong>으로, [등록하기(GPS)]를 누르면 <strong>종료 시간과 소요 시간</strong>이 기록됩니다.</p>
       </section>`;
   }
 
-  function scheduleAdminRowTemplate(entry) {
+  function scheduleAdminRowTemplate(entry, remaining = {}) {
+    const team = teamNameOf(entry);
+    const left = remaining[team] || 0;
     const overrideLabel = entry.changed && entry.override
       ? (SCHEDULE_OVERRIDE_TYPES[entry.override.type] || {}).label || ''
       : '';
@@ -3221,7 +3307,7 @@ export function createAdminView(container) {  const state = {
           <strong>${esc(entry.siteName)}</strong>
           ${scheduleStatusBadge(entry)}
         </div>
-        <span class="tiny muted">예정 ${esc(entry.time || '시간 미설정')} · 담당 ${esc(entry.assigneeName || entry.manager || '미지정')}</span>
+        <span class="tiny muted" data-schedule-team>예정 ${esc(entry.time || '시간 미설정')} · ${esc(team)}${left ? ` · 남은 ${left}곳` : ''}</span>
         ${overrideLabel ? `<span class="tiny muted">일정 변경 · ${esc(overrideLabel)}${entry.override.note ? ` · ${esc(entry.override.note)}` : ''}</span>` : ''}
         <div class="sched-row__work" data-work-times="${esc(entry.siteId)}">
           ${startClock
@@ -4743,6 +4829,11 @@ export function createAdminView(container) {  const state = {
     const codes = await store.listRoomCodes({}, actor);
     const accounts = await store.listAccounts({}, actor);
     const leaders = accounts.filter((account) => account.role === 'leader');
+    // v2.24.0 (#5425) — 일정의 담당팀 이름 옆에 직함을 붙입니다(예: 박희승 본부장).
+    state.teamTitles = {};
+    accounts.forEach((row) => {
+      if (row.name) state.teamTitles[row.name] = row.title || (row.role === 'admin' ? '대표' : '팀장');
+    });
     const customers = accounts.filter((account) => account.role === 'customer');
     const grants = await store.listGrants({}, actor);
     const revenue = await store.revenueSummary(actor);
@@ -4761,6 +4852,9 @@ export function createAdminView(container) {  const state = {
     const pendingReports = await store.listReports({ status: 'pending' });
     const returnedReports = await store.listReports({ status: 'returned' });
     const recentSubmitted = await store.listReports({ status: 'submitted', limit: 3 });
+    // v2.24.0 (#5425) — 고객 소통방 목록에 업장별 마지막 발송 보고를 붙입니다.
+    const submittedAll = await store.listReports({ status: 'submitted' }, { actor: session });
+    const roomLastBySite = latestBySiteOf(submittedAll);
     // 7단계 — 특이사항 · 추가 영업 (미검토 발견 건이 먼저 오도록 정렬되어 옵니다)
     const issues = await store.listIssues({}, { actor: session });
     // 10단계 — 고객 컴플레인 · 직원 100점 평가 (둘 다 대표 전용)
@@ -4789,11 +4883,24 @@ export function createAdminView(container) {  const state = {
     // 5단계 — 일정 · 현장 도착/완료 (대표는 전체 업장 · 팀장별 필터)
     const schedule = await store.listSchedule({ leader: state.scheduleLeader }, { actor: session });
     state.schedule = schedule;
-    const monthRange = monthRangeOf(state.scheduleMonth || monthKeyOf());
-    const monthSchedule = await store.listSchedule(
-      { leader: state.scheduleLeader, from: monthRange.from, to: monthRange.to },
+    // v2.24.0 (#5425) — 달력은 이번 달 · 다음 달 딱 2개월. 달마다 따로 읽어 마지막 날까지 빠짐없이 받습니다.
+    const todayForCalendar = schedule.today || todayStamp();
+    const calendarMonthKey = String(todayForCalendar).slice(0, 7) || monthKeyOf();
+    const thisRange = monthRangeOf(calendarMonthKey);
+    const nextRange = monthRangeOf(shiftMonthKey(calendarMonthKey, 1));
+    const thisMonthSchedule = await store.listSchedule(
+      { leader: state.scheduleLeader, from: thisRange.from, to: thisRange.to },
       { actor: session },
     );
+    const nextMonthSchedule = await store.listSchedule(
+      { leader: state.scheduleLeader, from: nextRange.from, to: nextRange.to },
+      { actor: session },
+    );
+    const monthSchedule = {
+      today: thisMonthSchedule.today || todayForCalendar,
+      entries: [...thisMonthSchedule.entries, ...nextMonthSchedule.entries],
+      days: [...thisMonthSchedule.days, ...nextMonthSchedule.days],
+    };
     // 2단계 — 기준표 · 체크리스트 설정과 방문 폼 미리보기
     const quoteSettings = await store.getQuoteSettings();
     const quoteChecklist = await store.getQuoteChecklist();
@@ -4885,6 +4992,8 @@ export function createAdminView(container) {  const state = {
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
+
+      ${customerRoomsPanelTemplate({ sites, accounts, complaints, lastBySite: roomLastBySite })}
 
       ${schedulePanelTemplate(schedule, monthSchedule)}
 
@@ -5108,6 +5217,11 @@ export function createAdminView(container) {  const state = {
       const complaints = await store.listComplaints({}, { actor: session }).catch(() => []);
       // v2.18.0 — 직원 평가(100점 · 등급) 확인 · 작성. 계약 금액은 store 가 지우고 넘깁니다.
       const staffContracts = await store.listStaffContracts({}, { actor: session }).catch(() => []);
+      // v2.24.0 (#5425) — 부관리자 화면의 일정에도 담당팀 직함을 붙입니다.
+      state.teamTitles = {};
+      staffContracts.forEach((row) => {
+        if (row && row.name) state.teamTitles[row.name] = row.roleTitle || '팀장';
+      });
       const evalMonth = evaluationMonthKey(state.evaluation.month || billingMonthKey(''));
       state.evaluation.month = evalMonth;
       const monthEvaluations = await store
@@ -5127,6 +5241,33 @@ export function createAdminView(container) {  const state = {
       const managerPending = await store.listReports({ status: 'pending' }, { actor: session });
       const managerReturned = await store.listReports({ status: 'returned' }, { actor: session });
       const managerRecent = await store.listReports({ status: 'submitted', limit: 3 }, { actor: session });
+      // v2.24.0 (#5425) — 부관리자도 고객 소통방을 확인합니다(고객 계정 · 개인정보는 넘기지 않음).
+      const managerSubmitted = await store.listReports({ status: 'submitted' }, { actor: session }).catch(() => []);
+      const managerRoomLast = latestBySiteOf(managerSubmitted);
+      // v2.24.0 (#5425) — 부관리자도 「일정 · 현장 도착」을 봅니다(권한 manageSchedule).
+      let managerSchedule = { entries: [], days: [], summary: {}, today: todayStamp(), leaders: [] };
+      let managerMonthSchedule = { today: todayStamp(), entries: [], days: [] };
+      if (store.permFor('manager', 'manageSchedule')) {
+        managerSchedule = await store.listSchedule({ leader: state.scheduleLeader }, { actor: session });
+        state.schedule = managerSchedule;
+        const managerToday = managerSchedule.today || todayStamp();
+        const managerMonthKey = String(managerToday).slice(0, 7) || monthKeyOf();
+        const managerThis = monthRangeOf(managerMonthKey);
+        const managerNext = monthRangeOf(shiftMonthKey(managerMonthKey, 1));
+        const managerThisRows = await store.listSchedule(
+          { leader: state.scheduleLeader, from: managerThis.from, to: managerThis.to },
+          { actor: session },
+        );
+        const managerNextRows = await store.listSchedule(
+          { leader: state.scheduleLeader, from: managerNext.from, to: managerNext.to },
+          { actor: session },
+        );
+        managerMonthSchedule = {
+          today: managerThisRows.today || managerToday,
+          entries: [...managerThisRows.entries, ...managerNextRows.entries],
+          days: [...managerThisRows.days, ...managerNextRows.days],
+        };
+      }
       if (token !== renderToken) return;
       container.innerHTML =
         `
@@ -5156,6 +5297,13 @@ export function createAdminView(container) {  const state = {
               canSubmit: store.permFor('manager', 'submitReports'),
             })
           : '') +
+        customerRoomsPanelTemplate({
+          sites: allowed,
+          accounts: null,
+          complaints,
+          lastBySite: managerRoomLast,
+        }) +
+        (store.permFor('manager', 'manageSchedule') ? schedulePanelTemplate(managerSchedule, managerMonthSchedule) : '') +
         managerDashboardTemplate({
           session,
           sites: allowed,
@@ -6057,6 +6205,17 @@ export function createAdminView(container) {  const state = {
       );
       return;
     }
+
+    // v2.24.0 (#5425) — 고객 소통방 열기(최고관리자 · 부관리자). 그 업장의 고객사 방으로 갑니다.
+    const customerRoom = event.target.closest('[data-open-customer-room]');
+    if (customerRoom) {
+      document.dispatchEvent(
+        new CustomEvent('kec:navigate', {
+          detail: { tab: 'customer', siteCode: customerRoom.dataset.openCustomerRoom },
+        }),
+      );
+      return;
+    }
     /* ---------------- 5단계 — 일정 · GPS ---------------- */
     const scheduleLeader = event.target.closest('[data-schedule-leader]');
     if (scheduleLeader) {
@@ -6332,7 +6491,7 @@ export function createAdminView(container) {  const state = {
       return;
     }
 
-    /* ---------------- 보고 확인 · 고객사 제출 ---------------- */
+    /* ---------------- 보고 확인 · 고객사 보내기 ---------------- */
     const downloadReportPhotosButton = event.target.closest('[data-download-report-photos]');
     if (downloadReportPhotosButton) {
       await downloadReportPhotos(
@@ -6356,6 +6515,13 @@ export function createAdminView(container) {  const state = {
     const approveButton = event.target.closest('[data-approve-report]');
     if (approveButton) {
       await approveReportToCustomer(approveButton.dataset.approveReport, approveButton);
+      return;
+    }
+
+    // v2.24.0 (#5425) — 한 줄 요약 카드를 누르면 전체 보고서(현장정보 · 청소공정 · 청소사진 · 특이사항 · GPS 판정)가 열립니다.
+    const approvalOpen = event.target.closest('[data-approval-open]');
+    if (approvalOpen) {
+      await openApprovalDetail(approvalOpen.dataset.approvalOpen);
       return;
     }
 

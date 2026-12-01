@@ -14,6 +14,8 @@
 import { $, esc, icons, openLightbox, fmtDateLong, relDayLabel } from '../ui.js';
 import { store, countReportPhotos } from '../store.js';
 import { getSession } from '../auth.js';
+// v2.24.0 (#5425) — 역할에 열린 폴더만 홈 바로가기로 보여 줍니다.
+import { canSeeCustomerFolder, canSeeStaffFolder, canSeeAdminFolder } from '../access.js';
 
 export const BRAND = {
   name: '코리아 에코크린',
@@ -69,11 +71,21 @@ function galleryTemplate() {
   ).join('');
 }
 
-function roleGridTemplate() {
+function roleGridTemplate(session) {
+  // v2.24.0 — 일반 담당팀(팀장 · 직원)에게는 고객사 바로가기가, 고객사에게는 담당팀 바로가기가 없습니다.
+  const visible = !session
+    ? ROLES // 로그인 전에는 세 입구를 그대로 — 어느 쪽이든 로그인 화면만 열립니다.
+    : ROLES.filter((role) => {
+        if (role.key === 'customer') return canSeeCustomerFolder(session);
+        if (role.key === 'leader') return canSeeStaffFolder(session);
+        if (role.key === 'admin') return canSeeAdminFolder(session);
+        return true;
+      });
   return `
     <section class="role-grid" aria-label="앱 입구">
-      ${ROLES.map(
-        (role) => `
+      ${visible
+        .map(
+          (role) => `
         <button class="role-card role-card--${role.tone}" type="button" data-action="open-${role.key}">
           <span class="role-card__icon" aria-hidden="true">${icons[role.icon]}</span>
           <span class="role-card__text">
@@ -81,7 +93,8 @@ function roleGridTemplate() {
             <span>${esc(role.body)}</span>
           </span>
         </button>`,
-      ).join('')}
+        )
+        .join('')}
     </section>`;
 }
 
@@ -111,6 +124,8 @@ function guestPhotosTemplate() {
 
 /** 로그인한 고객사 · 관리팀장 — 본인 지정 업장의 기록만. */
 async function mySitesTemplate(session) {
+  // 고객사 폴더가 없는 계정(일반 담당팀)은 업장을 누를 때 담당팀 폴더의 현장으로 갑니다.
+  const siteTab = canSeeCustomerFolder(session) ? 'customer' : 'leader';
   let sites = [];
   try {
     sites = await store.listSitesFor(session);
@@ -155,7 +170,7 @@ async function mySitesTemplate(session) {
       }
     }
     cards.push(`
-      <button class="pick" type="button" data-home-site="${esc(site.id)}">
+      <button class="pick" type="button" data-home-site="${esc(site.id)}" data-home-site-tab="${esc(siteTab)}">
         <span>
           <strong>${esc(site.name)}</strong>
           <span>${esc(site.code)} · ${esc(site.frequency || '')}</span>
@@ -233,7 +248,12 @@ export function createHomeView(container) {
     }
     const siteButton = event.target.closest('[data-home-site]');
     if (siteButton) {
-      document.dispatchEvent(new CustomEvent('kec:navigate', { detail: { tab: 'customer' } }));
+      const tab = siteButton.dataset.homeSiteTab === 'leader' ? 'leader' : 'customer';
+      document.dispatchEvent(
+        new CustomEvent('kec:navigate', {
+          detail: tab === 'leader' ? { tab, siteId: siteButton.dataset.homeSite } : { tab },
+        }),
+      );
       return;
     }
     const action = event.target.closest('[data-action]')?.dataset.action;
@@ -298,7 +318,7 @@ export function createHomeView(container) {
         ${hello}
       </section>
 
-      ${roleGridTemplate()}
+      ${roleGridTemplate(session)}
 
       ${photosSection}
 

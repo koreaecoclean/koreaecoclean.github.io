@@ -1,0 +1,104 @@
+/**
+ * js/access.js — 폴더(방)별 접근 분리 (v2.24.0 · #5425)
+ *
+ *  · 고객사 폴더  — 고객사 계정 + 관리자(최고관리자 · 부관리자)
+ *  · 담당팀 폴더  — 담당팀(팀장 · 직원) + 관리자(최고관리자 · 부관리자)
+ *  · 관리자 폴더  — 최고관리자 · 부관리자
+ *
+ *  화면(하단 탭 · 홈 바로가기 · 주소 해시 · 뒤로가기 기록)이 모두 이 한 곳을 보고
+ *  판단합니다. 한 곳만 막으면 다른 길로 열리기 때문입니다.
+ *
+ *  로그인 전(세션 없음)에는 세 폴더의 **입구(로그인 화면)** 만 열립니다 —
+ *  자료는 로그인해야 열리므로 세션 없음은 허용으로 둡니다.
+ */
+
+export const FOLDER_LABELS = {
+  home: '홈',
+  customer: '고객사',
+  leader: '담당팀',
+  admin: '관리자',
+};
+
+/** 최고관리자(대표)입니까? */
+export function isCeoSession(session) {
+  return !!session && session.role === 'admin';
+}
+
+/** 관리자(최고관리자 · 부관리자)입니까? 부관리자는 leader 계정 + canManageStaff 입니다. */
+export function isOfficeSession(session) {
+  return !!session && (session.role === 'admin' || (session.role === 'leader' && !!session.canManageStaff));
+}
+
+/** 고객사 폴더 — 고객사 계정 · 최고관리자 · 부관리자만. 일반 팀장·직원은 어떤 경로로도 못 봅니다. */
+export function canSeeCustomerFolder(session) {
+  if (!session) return true;
+  return session.role === 'customer' || isOfficeSession(session);
+}
+
+/** 담당팀 폴더 — 팀장 · 직원 · 최고관리자 · 부관리자만. 고객사 계정은 못 봅니다. */
+export function canSeeStaffFolder(session) {
+  if (!session) return true;
+  return session.role === 'leader' || session.role === 'admin';
+}
+
+/** 관리자 폴더 — 최고관리자 · 부관리자만. 로그인 전에는 입구(로그인 화면)만 열립니다. */
+export function canSeeAdminFolder(session) {
+  if (!session) return true;
+  return isOfficeSession(session);
+}
+
+/** 지금 계정이 볼 수 있는 폴더 목록(하단 탭 순서). */
+export function visibleFolders(session) {
+  const folders = ['home'];
+  if (canSeeCustomerFolder(session)) folders.push('customer');
+  if (canSeeStaffFolder(session)) folders.push('leader');
+  // 관리자 하단 탭은 로그인한 관리자에게만 — 로그인 전에는 홈 카드 · 주소로 입구만 엽니다.
+  if (session && canSeeAdminFolder(session)) folders.push('admin');
+  return folders;
+}
+
+/** 그 폴더가 이 계정에 열려 있습니까? */
+export function folderAllowed(session, folder) {
+  if (folder === 'home') return true;
+  if (folder === 'customer') return canSeeCustomerFolder(session);
+  if (folder === 'leader') return canSeeStaffFolder(session);
+  if (folder === 'admin') return canSeeAdminFolder(session);
+  return false;
+}
+
+/** 막힌 폴더를 열려 할 때 보여 줄 한 줄. */
+export function denyText(folder, session) {
+  if (folder === 'customer') {
+    return '고객사 폴더는 고객사와 관리자(최고관리자 · 부관리자)만 볼 수 있습니다.';
+  }
+  if (folder === 'leader') {
+    return '담당팀 폴더는 담당팀(팀장 · 직원)과 관리자만 볼 수 있습니다.';
+  }
+  if (folder === 'admin') {
+    return '관리자 폴더는 최고관리자 · 부관리자만 볼 수 있습니다.';
+  }
+  return '이 화면을 볼 수 있는 권한이 없습니다.';
+}
+
+/** 막힌 폴더 화면 — 다른 폴더로 돌아가는 단추 하나만 남깁니다. */
+export function folderDeniedTemplate(folder, options = {}) {
+  const label = FOLDER_LABELS[folder] || '이';
+  const backTab = options.backTab || 'home';
+  const backLabel = options.backLabel || '홈으로';
+  return `
+    <section class="panel folder-denied" data-folder-denied="${folder}">
+      <span class="folder-denied__badge">접근 제한</span>
+      <h2>${escText(label)} 폴더는 열 수 없습니다</h2>
+      <p>${escText(denyText(folder, options.session || null))}</p>
+      <button class="btn btn--primary btn--sm" type="button" data-tab="${backTab}">${escText(backLabel)}</button>
+    </section>`;
+}
+
+function escText(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

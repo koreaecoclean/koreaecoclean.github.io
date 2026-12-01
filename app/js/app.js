@@ -11,6 +11,8 @@ import { createHomeView } from './views/home.js';
 import { createCustomerView } from './views/customer.js';
 import { createLeaderView } from './views/leader.js';
 import { createAdminView } from './views/admin.js';
+// v2.24.0 (#5425) — 폴더별 접근 분리: 하단 탭 · 주소 해시 · 홈 바로가기 · 뒤로가기가 모두 이 한 곳을 봅니다.
+import { visibleFolders, folderAllowed, denyText, FOLDER_LABELS } from './access.js';
 
 const TAB_NAMES = ['home', 'customer', 'leader', 'admin'];
 const TAB_TITLES = {
@@ -43,25 +45,42 @@ function paintTab(tab) {
   document.title = TAB_TITLES[tab] || TAB_TITLES.home;
 }
 
-/** The 관리 tab appears only for the CEO/admin account (or while it is open). */
-async function updateNav() {
-  const session = await getSession().catch(() => null);
-  const adminTab = $('.tab[data-tab="admin"]');
-  const canManage = !!session && (session.role === 'admin' || (session.account && session.account.canManageStaff));
-  if (adminTab) adminTab.hidden = !canManage && activeTab !== 'admin';
+/**
+ * v2.24.0 (#5425) — 역할에 열린 폴더만 탭에 남깁니다.
+ *  · 고객사 폴더: 고객사 · 최고관리자 · 부관리자
+ *  · 담당팀 폴더: 팀장 · 직원 · 최고관리자 · 부관리자
+ *  · 관리자 폴더: 최고관리자 · 부관리자
+ */
+async function updateNav(preset = undefined) {
+  const session = preset === undefined ? await getSession().catch(() => null) : preset;
+  const allowed = new Set(visibleFolders(session));
+  TAB_NAMES.forEach((name) => {
+    const button = $(`.tab[data-tab="${name}"]`);
+    if (!button) return;
+    // 지금 열려 있는 화면은 그대로 두고(그릴 수 있게), 나머지는 역할대로 감춥니다.
+    button.hidden = !allowed.has(name) && activeTab !== name;
+  });
   const leaderTab = $('.tab[data-tab="leader"]');
   if (leaderTab) leaderTab.dataset.role = session ? session.role : '';
 }
 
 export async function switchTab(tab, options = {}) {
-  const name = TAB_NAMES.includes(tab) ? tab : 'home';
+  let name = TAB_NAMES.includes(tab) ? tab : 'home';
+  const session = await getSession().catch(() => null);
+  // v2.24.0 — 주소 해시(#customer) · 홈 바로가기 · 알림 등 어떤 길로 와도 폴더 권한을 먼저 봅니다.
+  if (!folderAllowed(session, name)) {
+    if (options.push || options.warn) {
+      toast(denyText(name, session), { tone: 'error', duration: 5000 });
+    }
+    name = 'home';
+  }
   // v2.18.4 — 사용자가 직접 옮긴 화면은 기록에 한 칸 쌓아, 뒤로가기로 되돌아옵니다.
   //  (부팅 · 뒤로가기 복원은 push 없이 그립니다.)
   if (options.push) pushRoute({ tab: name, ...(options.route || {}) });
   activeTab = name;
   paintTab(name);
 
-  await updateNav();
+  await updateNav(session);
 
   // 화면을 옮길 때 서버에 한 번 물어봅니다(다른 기기의 최신 내용을 곧 반영).
   if (store.remote) {
@@ -71,7 +90,7 @@ export async function switchTab(tab, options = {}) {
   }
 
   try {
-    await views[name].render({ siteCode: options.siteCode || '' });
+    await views[name].render({ siteCode: options.siteCode || '', siteId: options.siteId || '' });
   } catch (error) {
     console.error('[app] render failed', error);
     toast('화면을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
@@ -102,10 +121,13 @@ function currentRoute() {
 /** 뒤로가기로 돌아온 화면을 다시 그립니다(기록을 새로 쌓지 않습니다). */
 async function restoreRoute(route) {
   const saved = route || {};
-  const name = TAB_NAMES.includes(saved.tab) ? saved.tab : 'home';
+  let name = TAB_NAMES.includes(saved.tab) ? saved.tab : 'home';
+  // v2.24.0 — 기록에 남은 옛 화면이라도 지금 계정에 없는 폴더면 홈으로 돌립니다.
+  const session = await getSession().catch(() => null);
+  if (!folderAllowed(session, name)) name = 'home';
   activeTab = name;
   paintTab(name);
-  updateNav().catch(() => {});
+  updateNav(session).catch(() => {});
 
   const view = views[name];
   try {
@@ -132,15 +154,29 @@ function bindNavigation() {
     const nextTab = detail.tab || 'home';
     switchTab(nextTab, {
       push: true,
-      route: nextTab === 'customer' && detail.siteCode ? { siteCode: detail.siteCode } : {},
+      route: {
+        ...(nextTab === 'customer' && detail.siteCode ? { siteCode: detail.siteCode } : {}),
+        ...(nextTab === 'leader' && detail.siteId ? { siteId: detail.siteId } : {}),
+      },
       siteCode: detail.siteCode,
+      siteId: detail.siteId,
     });
   });
 
   document.addEventListener('kec:session-changed', () => {
-    updateNav();
-    if (activeTab === 'admin') views.admin.render();
-    if (activeTab === 'leader') views.leader.render();
+    getSession()
+      .then((session) => {
+        updateNav(session);
+        // 로그아웃 · 역할 변경으로 지금 폴더가 닫혔으면 홈으로 나갑니다.
+        if (activeTab && activeTab !== 'home' && !folderAllowed(session, activeTab)) {
+          switchTab('home');
+          return;
+        }
+        if (activeTab === 'admin') views.admin.render();
+        if (activeTab === 'leader') views.leader.render();
+        if (activeTab === 'customer') views.customer.render();
+      })
+      .catch(() => null);
   });
 
   window.addEventListener('hashchange', () => {
@@ -153,7 +189,7 @@ function bindNavigation() {
     // v2.18.4 — 뒤로가기로 주소(#탭)가 바뀐 것은 이미 화면을 되돌렸으므로 다시 그리지 않습니다.
     if (isRestoring()) return;
     const name = window.location.hash.replace('#', '');
-    if (TAB_NAMES.includes(name) && name !== activeTab) switchTab(name, { push: true });
+    if (TAB_NAMES.includes(name) && name !== activeTab) switchTab(name, { push: true, warn: true });
   });
 
   // Arrow keys move between the visible tabs (role="tablist").
@@ -351,7 +387,13 @@ async function boot() {
   }
 
   const fromHash = window.location.hash.replace('#', '');
-  const initial = inviteCode ? inviteTab(inviteCode) : TAB_NAMES.includes(fromHash) ? fromHash : 'home';
+  let initial = inviteCode ? inviteTab(inviteCode) : TAB_NAMES.includes(fromHash) ? fromHash : 'home';
+  // v2.24.0 — 처음 열 때도 폴더 권한을 먼저 봅니다(#customer · #leader 직접 입력 포함).
+  const bootSession = await getSession().catch(() => null);
+  if (!folderAllowed(bootSession, initial)) {
+    if (TAB_NAMES.includes(fromHash) && fromHash !== 'home') toast(denyText(fromHash, bootSession), { tone: 'error', duration: 5000 });
+    initial = 'home';
+  }
   await switchTab(initial);
 
   // v2.18.4 — 첫 화면을 기록에 적고, 뒤로가기 감시를 시작합니다.

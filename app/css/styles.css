@@ -5423,3 +5423,184 @@ body.site-editor-open { overflow: hidden; }
 /* 주간 판의 이번 주 일정 한 줄 */
 .week-board__week { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); }
 .week-board__week strong { color: var(--body); font-weight: 900; }
+
+/* ============================================================
+   v2.24.0 (#5425) — 폴더 접근 분리 · 완료 보고 요약/발송 · 일정 2개월 달력
+   ① 폴더 접근 제한 화면
+   ② 완료 보고 한 줄 요약 카드 → 상세 시트 · [고객사 보내기]
+   ③ 고객 소통방 목록
+   ④ 일정 · 현장 도착 — 진행 중 맨 위 · 남은 업장 수 · 이번 달/다음 달 달력
+   ============================================================ */
+
+/* ① 폴더 접근 제한 */
+.folder-denied {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.folder-denied__badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fdeceb;
+  color: #a8332b;
+  font-size: 11px;
+  font-weight: 900;
+}
+.folder-denied h2 { margin: 0; font-size: 16px; font-weight: 900; color: var(--ink); }
+.folder-denied p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+
+/* ② 완료 보고 — 한 줄 요약 카드 */
+.approval-panel__lead { margin: -4px 0 12px; line-height: 1.5; }
+.approval-slim-list { display: grid; gap: 7px; }
+.approval-slim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.approval-slim:hover, .approval-slim:focus-visible { border-color: var(--brand-300, #9ec5ae); background: #fafdfa; }
+.approval-slim__main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.approval-slim__main strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.approval-slim__meta {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.approval-slim__meta > span { overflow: hidden; text-overflow: ellipsis; }
+.approval-slim__meta > span + span::before { content: '·'; margin-right: 6px; color: var(--line-strong); }
+.approval-slim .badge { flex: none; font-size: 10px; padding: 2px 7px; white-space: nowrap; }
+.approval-slim__open { font-size: 15px; font-weight: 900; line-height: 1; color: var(--brand-700, #14532d); }
+.approval-slim[data-report-status="pending"] { border-left: 3px solid #d8a13a; }
+.approval-slim[data-report-status="returned"] { border-left: 3px solid #c0564a; }
+
+.approval-detail__revise { margin: 12px 0 4px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; background: #fbfbf9; }
+.approval-detail__revise summary { font-size: 12.5px; font-weight: 800; color: var(--ink); cursor: pointer; }
+.approval-detail__revise label { display: block; margin: 10px 0 5px; }
+.approval-detail__revise .textarea { margin-bottom: 8px; }
+.approval-detail__sent { margin: 12px 0 0; font-size: 12px; font-weight: 800; color: var(--brand-700, #14532d); }
+
+/* ③ 고객 소통방 */
+.customer-rooms__lead { margin: -4px 0 10px; line-height: 1.5; }
+.customer-rooms__list { display: grid; gap: 7px; }
+.customer-room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.customer-room:hover, .customer-room:focus-visible { border-color: var(--brand-300, #9ec5ae); background: #fafdfa; }
+.customer-room__main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.customer-room__main strong { font-size: 13px; font-weight: 900; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-room__main span { font-size: 11px; color: var(--muted); }
+.customer-room__meta { display: flex; flex-wrap: nowrap; gap: 4px; justify-content: flex-end; flex: none; }
+.customer-room__meta .badge { font-size: 10px; padding: 2px 7px; white-space: nowrap; }
+.customer-room__open { flex: none; font-size: 15px; font-weight: 900; line-height: 1; color: var(--brand-700, #14532d); }
+
+/* ④ 일정 · 현장 도착 */
+.sched-now-panel {
+  margin: 2px 0 12px;
+  padding: 10px 11px;
+  border: 1px solid #e6d7ad;
+  border-radius: 14px;
+  background: #fdf8e8;
+}
+.sched-now-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.sched-now-panel__head h3 { margin: 0; font-size: 13px; font-weight: 900; color: #7a5b12; }
+.sched-now-panel__head .badge { font-size: 10px; padding: 2px 7px; }
+.sched-now-list { display: grid; gap: 6px; }
+.sched-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #ecdca8;
+  border-radius: 12px;
+  background: #fffdf4;
+}
+.sched-now__dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d8a13a;
+  box-shadow: 0 0 0 3px rgba(216, 161, 58, .22);
+}
+.sched-now__main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.sched-now__main strong { font-size: 13.5px; font-weight: 900; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-now__main span { font-size: 11.5px; color: #6d5a25; }
+.sched-now__main span strong { display: inline; font-size: 11.5px; color: #7a5b12; }
+.sched-now .badge { flex: none; font-size: 10px; padding: 2px 7px; white-space: nowrap; }
+.sched-now-empty { margin: 0; line-height: 1.5; }
+.sched-filter .chip { font-variant-numeric: tabular-nums; }
+
+.cal-months { display: grid; gap: 16px; }
+.cal-month { display: grid; gap: 6px; }
+.cal-month__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.cal-month__head strong { font-size: 14px; font-weight: 900; color: var(--ink); }
+.cal-month__head span { font-size: 11px; font-weight: 800; color: var(--muted); }
+.cal-mark-more { font-style: normal; width: 100%; text-align: center; font-size: 8px; font-weight: 900; color: var(--muted); line-height: 9px; }
+
+/* 2개월 달력 — 칸을 낮추고 표시는 점으로 (관리자 일정) */
+.cal-month .cal-cell { min-height: 54px; padding: 4px 3px; }
+.cal-month .cal-cell__marks { max-height: none; gap: 3px; margin-top: 2px; }
+.cal-month .cal-mark { width: 7px; height: 7px; border-radius: 50%; }
+.cal-month .cal-mark-more { width: auto; font-size: 8px; line-height: 7px; }
+.cal-month .cal-cell__count { margin-top: auto; }
+
+/* 2개월 달력 — 고른 날짜의 업장 목록은 두 줄로(이름 / 시간 · 담당팀 + 상태) */
+.cal-month .cal-detail .sched-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 8px 9px;
+}
+.cal-month .cal-detail .sched-row > span:first-child {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+}
+.cal-month .cal-detail .sched-row .tiny {
+  grid-column: 1;
+  font-size: 11px;
+}
+.cal-month .cal-detail .sched-row .badge {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  white-space: nowrap;
+}

@@ -33,6 +33,8 @@ import { preparePhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
 import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
+// v2.24.0 (#5425) — 담당팀 폴더는 담당팀(팀장 · 직원)과 관리자만. 고객사 계정은 열 수 없습니다.
+import { canSeeStaffFolder, folderDeniedTemplate } from '../access.js';
 import { peekPendingInvite, clearPendingInvite, inviteKind, inviteLabel } from '../invite.js';
 import { supplyStaffPanel, openSupplyReceipt, submitSupplyRequest, refreshSupplyTotal } from './supply.js';
 import { supplyNeedsPanelTemplate, handleSupplyNeedsClick, handleSupplyNeedsSubmit } from './supply-requests.js';
@@ -2781,6 +2783,11 @@ export function createLeaderView(container) {
     // 업장 바로 열기(초대·알림·테스트에서 씁니다) — 권한은 아래 배정 업장 목록으로 다시 검사합니다.
     if (options && options.siteId) state.siteId = options.siteId;
     const session = await getSession();
+    // v2.24.0 (#5425) — 고객사 계정은 주소 해시로 들어와도 담당팀 폴더를 보지 못합니다.
+    if (session && !canSeeStaffFolder(session)) {
+      container.innerHTML = folderDeniedTemplate('leader', { session, backTab: 'customer', backLabel: '고객사 폴더로' });
+      return;
+    }
     state.session = session && (session.role === 'leader' || session.role === 'admin') ? session : null;
     // v2.23.0 — 없어진 탭(예: 옛 「일정」)으로 되돌아와도 관리 업장으로 맞춥니다.
     if (!['sites', 'contracts', 'supply', 'assign'].includes(state.leaderTab || '')) state.leaderTab = 'sites';

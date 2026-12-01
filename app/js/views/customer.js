@@ -38,6 +38,8 @@ import { openQuoteSheet, openAgreementSheet } from './quote-contract.js';
 import { quoteFormTemplate, emptyQuoteDraft, quoteDraftPricing, quoteCalcHtml, frequencyTextOf, bizLicenseCardTemplate } from './quote-form.js';
 import { ocrBizLicense } from '../biz-license.js';
 import { openReportSheet } from './report-sheet.js';
+// v2.24.0 (#5425) — 고객사 폴더는 고객사 · 관리자만. 일반 담당팀은 이 화면을 열 수 없습니다.
+import { canSeeCustomerFolder, folderDeniedTemplate } from '../access.js';
 import {
   supplyNeedsPanelTemplate,
   handleSupplyNeedsClick,
@@ -1198,7 +1200,11 @@ export function createCustomerView(container) {
           <dt>최근 방문</dt><dd>${last ? `${esc(fmtDateLong(last.date))} ${esc(fmtTime(last.time))}` : '기록 없음'}</dd>
         </dl>
         <p class="hint" style="margin-top:10px">
-          이 방에는 ${esc(site.clientName)} 현장 기록만 표시됩니다. 계약서 · 견적서 · 첫 견적 사진은 ② 계약 · ① 견적 탭에서 보고, 다음 방문일은 정기 주기를 기준으로 계산한 예상일입니다.
+          이 방에는 ${esc(site.clientName)} 현장 기록만 표시됩니다. ${
+            viewer && viewer.preview && viewer.role !== 'admin'
+              ? '계약서 · 견적서 · 고객 개인정보는 최고관리자만 봅니다.'
+              : '계약서 · 견적서 · 첫 견적 사진은 ② 계약 · ① 견적 탭에서 보고,'
+          } 다음 방문일은 정기 주기를 기준으로 계산한 예상일입니다.
         </p>
       </section>
 
@@ -1318,6 +1324,11 @@ export function createCustomerView(container) {
 
     const session = await getSession();
     if (token !== renderToken) return;
+    // v2.24.0 (#5425) — 일반 담당팀(팀장 · 직원)은 주소 해시로 들어와도 고객사 폴더를 보지 못합니다.
+    if (session && !canSeeCustomerFolder(session)) {
+      container.innerHTML = folderDeniedTemplate('customer', { session, backTab: 'leader', backLabel: '담당팀 폴더로' });
+      return;
+    }
     // v2.18.1 — 정해진 청소공정 · 비품 버튼 목록(다른 기기에서 바뀌었을 수 있음).
     await store.loadPresets().catch(() => null);
 
@@ -1408,13 +1419,17 @@ export function createCustomerView(container) {
 
   function previewBanner(session, site, sites) {
     const canEdit = session.role === 'admin';
+    // v2.24.0 (#5425) — 부관리자(본부장)도 고객 소통방을 확인합니다(금액 · 계약서 · 개인정보는 비노출 그대로).
+    const isManagerPreview = session.role === 'leader' && !!session.canManageStaff;
     const tree = regionTree(sites);
     const path = state.regionPath || { siDo: '', district: '', dong: '' };
     return `
-      <section class="preview-banner">
+      <section class="preview-banner" data-customer-room-viewer="${esc(canEdit ? 'ceo' : isManagerPreview ? 'manager' : 'leader')}">
         <div>
-          <strong>${icons.camera} ${canEdit ? '대표 미리보기' : '팀장 미리보기'}</strong>
-          <span>${esc(session.name)} ${esc(session.title || '')}님이 보는 화면입니다. 고객에게는 이 기록만 보입니다.</span>
+          <strong>${icons.camera} ${canEdit ? '대표 미리보기' : isManagerPreview ? '고객 소통방 · 부관리자 확인' : '팀장 미리보기'}</strong>
+          <span>${esc(session.name)} ${esc(session.title || '')}님이 보는 화면입니다. 고객에게는 이 기록만 보입니다.${
+            isManagerPreview ? ' 금액 · 계약서 · 개인정보는 보이지 않습니다.' : ''
+          }</span>
         </div>
         ${
           canEdit

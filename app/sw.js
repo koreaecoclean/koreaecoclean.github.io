@@ -7,7 +7,7 @@
    Bump CACHE_VERSION whenever shell files change.
    ============================================================ */
 
-const CACHE_VERSION = 'v2.23.0';
+const CACHE_VERSION = 'v2.24.0';
 const CACHE_NAME = `kec-shell-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -16,6 +16,7 @@ const PRECACHE = [
   './manifest.json',
   './css/styles.css',
   './js/app.js',
+  './js/access.js',
   './js/ui.js',
   './js/history.js',
   './js/region.js',
