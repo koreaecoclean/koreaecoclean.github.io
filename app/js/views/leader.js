@@ -26,7 +26,7 @@ import {
   openLightbox,
   modeSwitchTemplate,
 } from '../ui.js';
-import { store, StoreError, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, GPS_EXCEPTION_REASONS, durationText, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel, STAFF_LICENSE_MAX_BYTES } from '../store.js';
+import { store, StoreError, siteSchedule, isManagerActor, countReportPhotos, STAFF_STATUS, reportStatus, reportStatusKey, reportNoOf, canUseSupply, MAX_BASELINE_PHOTOS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, HANDOVER_ACCESS_TYPES, SCHEDULE_STATUS, GPS_EXCEPTION_REASONS, durationText, ISSUE_STATUS, issueTitleOf, issueStatusKey, PAYOUT_STATUS, billingMonthLabel, STAFF_LICENSE_MAX_BYTES } from '../store.js';
 import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../seed.js';
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, dataUrlBytes } from '../photos.js';
@@ -1212,9 +1212,12 @@ export function createLeaderView(container) {
             : '<span class="tiny muted">[현장도착(GPS)] 을 누르면 위치를 확인하고 시작 시간을 등록합니다.</span>'}
         </p>
         ${
-          (site.schedule && typeof site.schedule.lat === 'number' && typeof site.schedule.lng === 'number')
-            ? `<p class="tiny muted site-head-card__coords" data-site-coords="${esc(site.id)}">기준 좌표 등록됨 · 허용 반경 ${esc(String((site.schedule && site.schedule.radiusM) || 200))}m</p>`
-            : `<p class="tiny muted site-head-card__coords is-missing" data-site-coords-missing="${esc(site.id)}">기준 좌표 미등록 — 위치는 그대로 기록되지만 거리 확인은 대표가 이 업장 좌표를 등록한 뒤부터 됩니다.</p>`
+          (() => {
+            const sched = siteSchedule(site);
+            return typeof sched.lat === 'number' && typeof sched.lng === 'number'
+              ? `<p class="tiny muted site-head-card__coords" data-site-coords="${esc(site.id)}">기준 좌표 등록됨 · 허용 반경 ${esc(String(sched.radiusM || 1000))}m · [현장도착(GPS)]를 누르면 거리 확인까지 됩니다</p>`
+              : `<p class="tiny muted site-head-card__coords is-missing" data-site-coords-missing="${esc(site.id)}">기준 좌표 미등록 — 위치는 그대로 기록되지만 거리 확인은 대표가 이 업장 좌표를 등록한 뒤부터 됩니다.</p>`;
+          })()
         }
         ${photoStageTemplate(site, started)}
         ${visitFormTemplate(site.id)}

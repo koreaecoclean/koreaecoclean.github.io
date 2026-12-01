@@ -2055,6 +2055,12 @@ export function gpsCheck(site, position = {}) {
 export function siteSchedule(site) {
   const stored = normalizeScheduleConfig(site && site.schedule);
   const source = site && typeof site === 'object' ? site : {};
+  // v2.25.0 (#5517) — 서버가 담당팀에게 일정 설정(schedule)을 가려 보내는 경우가 있어,
+  //  업장 좌표는 `geo` 에도 함께 두고 없다면 그 값을 씁니다(담당팀 거리 확인용).
+  const geo = source.geo && typeof source.geo === 'object' ? source.geo : null;
+  const geoLat = geo && Number.isFinite(Number(geo.lat)) ? Number(geo.lat) : null;
+  const geoLng = geo && Number.isFinite(Number(geo.lng)) ? Number(geo.lng) : null;
+  const geoRadius = geo && Number.isFinite(Number(geo.radiusM)) ? Math.round(Number(geo.radiusM)) : null;
   const manual = source.manual && typeof source.manual === 'object' ? source.manual : null;
   const manualDays = manual && Array.isArray(manual.days) ? manual.days.map((row) => row && row.key) : [];
   const handover = source.handover && typeof source.handover === 'object' ? source.handover : {};
@@ -2064,6 +2070,11 @@ export function siteSchedule(site) {
   );
   return {
     ...stored,
+    // 담당팀 기기에는 schedule 이 가려져 올 수 있습니다 — geo 로 채워 거리 확인이 되게 합니다.
+    lat: typeof stored.lat === 'number' ? stored.lat : geoLat,
+    lng: typeof stored.lng === 'number' ? stored.lng : geoLng,
+    radiusM: geoRadius !== null ? geoRadius : stored.radiusM,
+    coordSource: stored.coordSource || (geo && geo.source) || '',
     days: stored.paused ? [] : stored.days.length ? stored.days : derivedDays,
     startTime: stored.startTime || derivedTime.start,
     endTime: stored.endTime || derivedTime.end,
@@ -8327,7 +8338,14 @@ export class Store {
       { days: '청소 요일', time: '청소 시간', radiusM: '허용 반경', coordinates: '업장 좌표' },
     );
     const now = new Date().toISOString();
-    await this.adapter.put('sites', { ...site, schedule: merged, updatedAt: now });
+    // v2.25.0 (#5517) — 좌표 · 반경을 담당팀도 볼 수 있는 `geo` 에 함께 맞춥니다(없으면 지움).
+    const nextSite = { ...site, schedule: merged, updatedAt: now };
+    if (typeof merged.lat === 'number' && typeof merged.lng === 'number') {
+      nextSite.geo = { lat: merged.lat, lng: merged.lng, radiusM: merged.radiusM, source: merged.coordSource || 'manual', accuracy: merged.coordAccuracyM };
+    } else if ('geo' in nextSite) {
+      delete nextSite.geo;
+    }
+    await this.adapter.put('sites', nextSite);
     if (changes.length) {
       await this.recordHistory('sites', site.id, {
         actor: merged.updatedBy,
@@ -8425,7 +8443,13 @@ export class Store {
       updatedAt: new Date().toISOString(),
       updatedBy: (actor && actor.name) || '대표',
     });
-    await this.adapter.put('sites', { ...site, schedule: merged, updatedAt: new Date().toISOString() });
+    await this.adapter.put('sites', {
+      ...site,
+      schedule: merged,
+      // 담당팀도 볼 수 있게 좌표를 한 번 더 남깁니다(서버가 일정 설정을 가려 보낼 때 대비).
+      geo: { lat: merged.lat, lng: merged.lng, radiusM: merged.radiusM, source: merged.coordSource || 'manual', accuracy: merged.coordAccuracyM },
+      updatedAt: new Date().toISOString(),
+    });
     const tone = typeof previous.lat === 'number' ? '업장 좌표 변경' : '업장 좌표 등록';
     await this.recordHistory('sites', site.id, {
       actor: (actor && actor.name) || '대표',
