@@ -1459,6 +1459,46 @@ export function normalizeHandoverHistory(list) {
     }));
 }
 
+/**
+ * v2.21.0 — 고객사 ② 계약에 등록하는 계약서 파일(PDF · JPG · PNG).
+ *  외부에서 받았거나 종이로 사인한 계약서를 그대로 올려 두는 자리입니다.
+ *  Storage(ecoclean-files)의 공개 주소만 참조로 남깁니다.
+ */
+export const CONTRACT_FILE_MAX_BYTES = 20 * 1024 * 1024;
+export const CONTRACT_FILE_TYPES = Object.freeze({
+  pdf: { label: 'PDF', accept: 'application/pdf' },
+  image: { label: '이미지', accept: 'image/*' },
+});
+
+export function contractFileKind(type = '', name = '') {
+  const value = `${type} ${name}`.toLowerCase();
+  if (value.includes('pdf')) return 'pdf';
+  if (/(image\/|jpe?g|png|gif|webp|heic)/.test(value)) return 'image';
+  return '';
+}
+
+export function normalizeContractFile(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const kind = contractFileKind(source.type, source.name);
+  return {
+    id: toText(source.id),
+    name: toText(source.name) || (kind === 'pdf' ? '계약서.pdf' : '계약서.jpg'),
+    kind,
+    type: toText(source.type),
+    url: toText(source.url),
+    size: Math.max(0, Math.round(Number(source.size) || 0)),
+    at: toText(source.at),
+    by: toText(source.by),
+  };
+}
+
+export function normalizeContractFiles(list) {
+  return (Array.isArray(list) ? list : [])
+    .map(normalizeContractFile)
+    .filter((file) => file.id && file.url && file.kind)
+    .slice(0, 30);
+}
+
 /** 출입 비밀번호 · 보안 메모 — 일반 업장 정보와 분리해 두고 열람 기록을 남깁니다. */
 export function normalizeSiteSecret(input) {
   const source = input && typeof input === 'object' ? input : {};
@@ -3786,6 +3826,8 @@ function normalizeSite(site) {
     bizLicense: site.bizLicense && typeof site.bizLicense === 'object' ? site.bizLicense : null,
     bizInfo: normalizeSiteBizInfo(site.bizInfo),
     contractMemo: toText(site.contractMemo),
+    // v2.21.0 — ② 계약에 등록한 계약서 파일(PDF · JPG).
+    contractFiles: normalizeContractFiles(site.contractFiles),
     // 2단계 — 현장 방문 기록 · 구역별 사진 이력(덮어쓰지 않고 쌓입니다).
     survey: normalizeSurvey(site.survey),
     surveyPhotos: normalizeSitePhotos(site.surveyPhotos),
@@ -4148,6 +4190,8 @@ export function siteForCustomer(site) {
     supplyRequests: normalizeSupplyRequests(site.supplyRequests),
     quoteId: site.quoteId,
     contractId: site.contractId,
+    // v2.21.0 — ② 계약에 등록된 계약서 파일(자기 업장 것만).
+    contractFiles: normalizeContractFiles(site.contractFiles),
     // 5단계 — 고객은 자기 업장의 방문 요일·시간·휴무만 봅니다(직원 위치·좌표·거리는 넘기지 않음).
     // v2.16.2 — 계약 기간(종료일) · 관리 시작일도 함께 넘깁니다.
     contractEnd: normalizeContract(site.contract).endDate,
@@ -7309,6 +7353,111 @@ export class Store {
     }
     this._notify();
     return normalizeSite(await this.adapter.get('sites', site.id));
+  }
+
+  /* ---------------- v2.21.0 — ② 계약서 파일(PDF · JPG) ---------------- */
+
+  /**
+   * 고객사 ② 계약에 계약서 파일을 등록합니다 — 최고관리자(대표) 전용.
+   *  · PDF · JPG · PNG 파일을 Storage(ecoclean-files/contracts)에 올리고 주소만 업장에 남깁니다.
+   *  · 업장 `contractFiles[]` 에 쌓이며, 고객사 ② 계약에서 미리보기 · 새 탭 열기로 봅니다.
+   */
+  async addContractFile(siteId, file = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 파일 등록은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const kind = contractFileKind(file.type, file.name);
+    if (!kind) throw new StoreError('bad-file', 'PDF 또는 JPG · PNG 이미지 파일만 올릴 수 있습니다.');
+    const blob = file.blob || null;
+    const size = Math.round(Number(file.size || (blob && blob.size) || 0));
+    if (blob && size > CONTRACT_FILE_MAX_BYTES) {
+      throw new StoreError('too-large', '계약서 파일은 한 개 20MB까지 올릴 수 있습니다.');
+    }
+    let url = toText(file.url);
+    if (!url && blob) {
+      url = await this.uploadDocument(blob, {
+        folder: 'contracts',
+        name: toText(file.name) || (kind === 'pdf' ? 'contract.pdf' : 'contract.jpg'),
+      });
+    }
+    if (!url) {
+      throw new StoreError('upload-failed', '계약서 파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    }
+    const record = normalizeContractFile({
+      id: uid('cf'),
+      name: file.name,
+      type: file.type,
+      url,
+      size,
+      at: new Date().toISOString(),
+      by: toText(actor && actor.name) || '대표',
+    });
+    const list = normalizeContractFiles([record, ...(site.contractFiles || [])]);
+    await this.adapter.put('sites', { ...site, contractFiles: list, updatedAt: new Date().toISOString() });
+    await this.recordHistory('sites', site.id, {
+      actor: record.by,
+      action: '계약서 파일 등록',
+      note: `${record.name} · ${CONTRACT_FILE_TYPES[record.kind].label}`,
+    });
+    this._notify();
+    return normalizeSite(await this.getSite(site.id, { raw: true }));
+  }
+
+  /** 등록한 계약서 파일을 목록에서 지웁니다(대표 전용 · Storage 파일은 그대로 둡니다). */
+  async removeContractFile(siteId, fileId, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 파일 삭제는 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '현장을 찾을 수 없습니다.');
+    const before = normalizeContractFiles(site.contractFiles);
+    const target = before.find((file) => file.id === toText(fileId));
+    if (!target) return normalizeSite(site);
+    const list = before.filter((file) => file.id !== target.id);
+    await this.adapter.put('sites', { ...site, contractFiles: list, updatedAt: new Date().toISOString() });
+    await this.recordHistory('sites', site.id, {
+      actor: toText(actor && actor.name) || '대표',
+      action: '계약서 파일 삭제',
+      note: target.name,
+    });
+    this._notify();
+    return normalizeSite(await this.getSite(site.id, { raw: true }));
+  }
+
+  /** PDF · 이미지 문서를 Storage 에 올립니다 — 사진 원본(15MB)과 달리 계약서는 20MB까지. */
+  async uploadDocument(blob, { folder = 'contracts', name = 'document.pdf' } = {}) {
+    if (!this.remote || !blob || typeof blob.size !== 'number' || !blob.size) return '';
+    if (typeof this.remote.uploadBlob !== 'function') return '';
+    try {
+      return await this.remote.uploadBlob(blob, {
+        folder,
+        name,
+        limit: CONTRACT_FILE_MAX_BYTES,
+        timeout: 180000,
+      });
+    } catch (error) {
+      return '';
+    }
+  }
+
+  /**
+   * v2.21.0 — 담당팀 화면 「현장정보」 통합 수정 (대표 전용).
+   *  · 인수인계(handover)와 현장 운영 정보(ops)를 한 번에 저장합니다.
+   *  · 인수인계를 저장하면 ops 의 출입 · 쓰레기 · 주차 요약도 같은 값으로 맞춥니다.
+   */
+  async updateSiteFieldInfo(siteId, { handover = null, ops = null } = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '현장정보 수정은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    if (handover && typeof handover === 'object' && Object.keys(handover).length) {
+      await this.saveSiteHandover(siteId, handover, { actor });
+    }
+    if (ops && typeof ops === 'object' && Object.keys(ops).length) {
+      await this.updateSiteDetails(siteId, { ops }, { actor });
+    }
+    return normalizeSite(await this.getSite(siteId));
   }
 
   /** 출입 비밀번호 · 보안 메모 — 일반 업장 정보와 분리해 저장합니다(대표 전용). */
@@ -11668,9 +11817,12 @@ export class Store {
     return normalizeReport(report);
   }
 
-  /** 최고관리자(대표)가 내용을 확인하고 고객사에 제출합니다 — 이때 고객 방에 보입니다. */
+  /**
+   * 최고관리자(대표)가 내용을 확인하고 고객사에 제출합니다 — 이때 고객 방에 보입니다.
+   * v2.21.0 — 부관리자(본부장)에게도 같은 권한을 엽니다(일반 팀장은 그대로 거절).
+   */
   async approveReport(id, { by = '', actor = null } = {}) {
-    denyStaff(actor, '보고서 고객사 제출');
+    denyStaffExceptManager(actor, '보고서 고객사 제출');
     if (isCustomerActor(actor)) throw new StoreError('permission-denied', '고객은 보고서를 제출할 수 없습니다.');
     const report = await this.getReport(id);
     if (!report) throw new StoreError('no-report', '보고를 찾지 못했습니다.');
@@ -11716,7 +11868,8 @@ export class Store {
    * (고객 방에는 계속 보이지 않습니다.)
    */
   async requestReportRevision(id, { reason = '', by = '', actor = null } = {}) {
-    denyStaff(actor, '보고서 수정 요청');
+    // v2.21.0 — 부관리자(본부장)도 보고서를 확인하고 수정 요청할 수 있습니다.
+    denyStaffExceptManager(actor, '보고서 수정 요청');
     if (isCustomerActor(actor)) throw new StoreError('permission-denied', '고객은 보고서 수정을 요청할 수 없습니다.');
     const report = await this.getReport(id);
     if (!report) throw new StoreError('no-report', '보고를 찾지 못했습니다.');

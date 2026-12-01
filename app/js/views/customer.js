@@ -705,6 +705,72 @@ export function createCustomerView(container) {
     });
   }
 
+  /**
+   * v2.21.0 — ② 계약「계약서 파일」(PDF · JPG) — 대표가 외부 · 종이 계약서를 그대로 올려 둡니다.
+   *  · 대표: [계약서 파일 등록 (PDF · JPG)] · 삭제
+   *  · 고객: 이미지는 눌러서 크게 보기, PDF는 새 탭에서 열기 · 내려받기
+   */
+  function contractFilesTemplate({ site = null, viewer = null } = {}) {
+    const siteId = site && site.id ? site.id : '';
+    const files = (site && Array.isArray(site.contractFiles) ? site.contractFiles : []).filter((file) => file && file.url);
+    const isAdmin = !!(viewer && viewer.role === 'admin');
+    return `
+      <div class="contract-files" data-contract-files="${esc(siteId)}">
+        <div class="section-head">
+          <h3>계약서 파일</h3>
+          <p>${files.length ? `${files.length}개 · PDF · JPG` : '등록 전'}</p>
+        </div>
+        <p class="tiny muted" style="margin:-4px 0 10px">
+          외부에서 받았거나 종이로 사인한 계약서를 PDF · JPG 사진으로 올려 두면, 이 방에서 바로 확인할 수 있습니다.
+          ${isAdmin ? '' : '대표가 등록한 파일을 열람할 수 있습니다.'}
+        </p>
+        ${
+          isAdmin && siteId
+            ? `<label class="btn btn--primary btn--sm contract-files__upload">
+                 📎 계약서 파일 등록 (PDF · JPG)
+                 <input type="file" accept="application/pdf,image/jpeg,image/png,image/jpg,image/webp" multiple hidden
+                        data-contract-file-input="${esc(siteId)}">
+               </label>`
+            : ''
+        }
+        ${
+          files.length
+            ? `<div class="contract-files__list">${files
+                .map(
+                  (file) => `
+              <div class="contract-file" data-contract-file="${esc(file.id)}" data-file-kind="${esc(file.kind)}">
+                ${
+                  file.kind === 'image'
+                    ? `<button class="contract-file__thumb" type="button" data-contract-file-open="${esc(file.id)}" aria-label="${esc(file.name)} 크게 보기">
+                         <img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy" decoding="async">
+                       </button>`
+                    : `<span class="contract-file__icon" aria-hidden="true">PDF</span>`
+                }
+                <div class="contract-file__body">
+                  <strong>${esc(file.name)}</strong>
+                  <span>${esc(file.at ? fmtDateLong(localDateOf(file.at)) : '')}${file.by ? ` · ${esc(file.by)}` : ''}</span>
+                </div>
+                <div class="contract-file__actions">
+                  ${
+                    file.kind === 'pdf'
+                      ? `<a class="btn btn--quiet btn--sm" href="${esc(file.url)}" target="_blank" rel="noopener" data-contract-file-pdf="${esc(file.id)}">새 탭에서 열기</a>`
+                      : `<button class="btn btn--quiet btn--sm" type="button" data-contract-file-open="${esc(file.id)}">크게 보기</button>`
+                  }
+                  <a class="btn btn--ghost btn--sm" href="${esc(file.url)}" download="${esc(file.name)}" target="_blank" rel="noopener">내려받기</a>
+                  ${
+                    isAdmin
+                      ? `<button class="link-btn contract-file__remove" type="button" data-contract-file-remove="${esc(file.id)}" data-contract-file-site="${esc(siteId)}">삭제</button>`
+                      : ''
+                  }
+                </div>
+              </div>`,
+                )
+                .join('')}</div>`
+            : `<p class="tiny muted contract-files__empty">아직 등록된 계약서 파일이 없습니다.${isAdmin ? ' 위 버튼으로 PDF · JPG 파일을 올려 주세요.' : ''}</p>`
+        }
+      </div>`;
+  }
+
   function contractMemoTemplate(agreement) {
     if (!agreement) return '';
     return `
@@ -723,6 +789,7 @@ export function createCustomerView(container) {
         <section class="panel">
           <div class="section-head"><h2>계약서</h2><p>준비 중</p></div>
           ${emptyDoc('아직 계약서가 없습니다', '견적서를 확인하고 계약을 진행하시면 표준 계약서가 만들어집니다.')}
+          ${contractFilesTemplate({ site, viewer })}
           ${bizLicenseTemplate({ site, agreement: null, viewer })}
         </section>`;
     }
@@ -784,6 +851,7 @@ export function createCustomerView(container) {
                  </ul></div></details>`
             : ''
         }
+        ${contractFilesTemplate({ site, viewer })}
         ${bizLicenseTemplate({ site, agreement, viewer })}
         ${contractMemoTemplate(agreement)}
       </section>`;
@@ -1824,7 +1892,52 @@ export function createCustomerView(container) {
     }
   }
 
+  /** v2.21.0 — ② 계약「계약서 파일 등록」: 고른 PDF · JPG 를 Storage 에 올리고 업장에 붙입니다. */
+  async function uploadContractFiles(siteId, files) {
+    const list = Array.from(files || []).filter(Boolean);
+    if (!siteId || !list.length) return;
+    if (state.contractUpload) return;
+    state.contractUpload = true;
+    toast(list.length > 1 ? `계약서 파일 ${list.length}개 올리는 중…` : '계약서 파일 올리는 중…', { duration: 2000 });
+    let done = 0;
+    try {
+      for (const file of list) {
+        const name = String(file.name || '').slice(0, 120);
+        const type = String(file.type || '').toLowerCase();
+        const isPdf = type === 'application/pdf' || /\.pdf$/i.test(name);
+        const isImage = !isPdf && (type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(name));
+        if (!isPdf && !isImage) {
+          toast(`${name} · PDF 또는 JPG · PNG 파일만 올릴 수 있습니다.`, { tone: 'error' });
+          continue;
+        }
+        if (Number(file.size || 0) > 20 * 1024 * 1024) {
+          toast(`${name} · 한 개 20MB까지 올릴 수 있습니다.`, { tone: 'error' });
+          continue;
+        }
+        await store.addContractFile(
+          siteId,
+          { blob: file, name, type, size: file.size },
+          { actor: state.actor || state.viewer || null },
+        );
+        done += 1;
+      }
+      await render();
+      if (done) toast(done > 1 ? `계약서 파일 ${done}개를 등록했습니다.` : '계약서 파일을 등록했습니다.');
+    } catch (error) {
+      toast(error && error.message ? error.message : '계약서 파일을 등록하지 못했습니다.', { tone: 'error' });
+    } finally {
+      state.contractUpload = false;
+    }
+  }
+
   async function onChange(event) {
+    const contractFileInput = event.target.closest('[data-contract-file-input]');
+    if (contractFileInput) {
+      const files = Array.from(contractFileInput.files || []);
+      contractFileInput.value = '';
+      await uploadContractFiles(contractFileInput.dataset.contractFileInput, files);
+      return;
+    }
     const complaintPhoto = event.target.closest('[data-customer-complaint-photo]');
     if (complaintPhoto) {
       const files = Array.from(complaintPhoto.files || []);
@@ -1970,6 +2083,38 @@ export function createCustomerView(container) {
   }
 
   async function onClick(event) {
+    // v2.21.0 — ② 계약「계약서 파일」 보기 · 삭제
+    const contractFileOpen = event.target.closest('[data-contract-file-open]');
+    if (contractFileOpen) {
+      const fileId = contractFileOpen.dataset.contractFileOpen;
+      const files = (state.site && state.site.contractFiles) || [];
+      const items = files
+        .filter((file) => file && file.kind === 'image' && file.url)
+        .map((file) => ({ url: file.url, caption: file.name }));
+      const index = Math.max(0, files.filter((file) => file.kind === 'image').findIndex((file) => file.id === fileId));
+      if (items.length) openLightbox(items, index);
+      return;
+    }
+    const contractFileRemove = event.target.closest('[data-contract-file-remove]');
+    if (contractFileRemove) {
+      const siteId = contractFileRemove.dataset.contractFileSite || (state.site && state.site.id) || '';
+      const fileId = contractFileRemove.dataset.contractFileRemove;
+      const ok = await confirmDialog({
+        title: '계약서 파일을 삭제할까요?',
+        message: '목록에서만 지워집니다. 올린 파일 자체는 Storage 에 그대로 남습니다.',
+        confirmLabel: '삭제',
+        tone: 'danger',
+      });
+      if (!ok) return;
+      try {
+        await store.removeContractFile(siteId, fileId, { actor: state.actor || state.viewer || null });
+        await render();
+        toast('계약서 파일을 목록에서 지웠습니다.');
+      } catch (error) {
+        toast(error && error.message ? error.message : '계약서 파일을 지우지 못했습니다.', { tone: 'error' });
+      }
+      return;
+    }
     if (await handlePresetClick(event, { actor: state.actor })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.actor, after: render })) return;
     const extraAccept = event.target.closest('[data-extra-quote-accept]');

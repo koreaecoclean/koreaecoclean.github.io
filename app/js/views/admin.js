@@ -1762,7 +1762,7 @@ export function createAdminView(container) {  const state = {
           <button class="btn btn--quiet btn--sm" type="button" data-revise-open="${esc(report.id)}">수정 요청</button>
           ${detailButton}
         </div>
-        <p class="tiny muted">제출하면 고객 방에 바로 보입니다. 사진·메모를 보완해야 하면 [수정 요청]으로 사유를 남기세요.</p>
+        <p class="tiny muted">제출하면 고객 방에 바로 보입니다. 사진·메모를 보완해야 하면 [수정 요청]으로 사유를 남기세요. (대표 · 부관리자 모두 가능)</p>
         ${
           state.revisionOpen === report.id
             ? `<div class="approval-revise" data-revise-form="${esc(report.id)}">
@@ -1810,7 +1810,8 @@ export function createAdminView(container) {  const state = {
       </article>`;
   }
 
-  function reportApprovalPanelTemplate({ pending, returned = [], recent }) {
+  function reportApprovalPanelTemplate({ pending, returned = [], recent, viewer = null }) {
+    const isManagerView = !!(viewer && viewer.role === 'leader');
     return `
       <section class="panel approval-panel" data-approval-panel>
         <div class="section-head">
@@ -1818,8 +1819,8 @@ export function createAdminView(container) {  const state = {
           <p>${pending.length ? `${pending.length}건 확인 대기` : '확인 대기 없음'}${returned.length ? ` · 수정 요청 ${returned.length}건` : ''}</p>
         </div>
         <p class="tiny muted" style="margin:-4px 0 12px">
-          팀장이 등록한 보고는 <strong>대표 확인 전까지 고객에게 보이지 않습니다.</strong>
-          사진 · 전달 메모 · 특이사항을 확인하고 <strong>확인 · 고객사 제출</strong>을 누르면 그때 고객 방에 표시됩니다.
+          팀장이 등록한 보고는 <strong>관리자 확인 전까지 고객에게 보이지 않습니다.</strong>
+          ${isManagerView ? '부관리자(본부장)도 대표와 같이 ' : ''}사진 · 전달 메모 · 특이사항을 확인하고 <strong>확인 · 고객사 제출</strong>을 누르면 그때 고객 방에 표시됩니다.
           고칠 것이 있으면 <strong>수정 요청</strong>으로 사유를 남기면 팀장이 보완해 다시 제출합니다.
         </p>
         ${pending.length ? pending.map(approvalCardTemplate).join('') : '<p class="tiny muted">확인을 기다리는 보고가 없습니다.</p>'}
@@ -4911,8 +4912,18 @@ export function createAdminView(container) {  const state = {
           .staffEvaluationMetrics({ staffContractId: openEvalContract.id, month: evalMonth }, { actor: session })
           .catch(() => null);
       }
+      // v2.21.0 — 부관리자(본부장)도 팀장 보고를 확인해 고객사에 제출 · 수정 요청합니다.
+      const managerPending = await store.listReports({ status: 'pending' }, { actor: session });
+      const managerReturned = await store.listReports({ status: 'returned' }, { actor: session });
+      const managerRecent = await store.listReports({ status: 'submitted', limit: 3 }, { actor: session });
       if (token !== renderToken) return;
       container.innerHTML =
+        reportApprovalPanelTemplate({
+          pending: managerPending,
+          returned: managerReturned,
+          recent: managerRecent,
+          viewer: session,
+        }) +
         managerDashboardTemplate({
           session,
           sites: allowed,

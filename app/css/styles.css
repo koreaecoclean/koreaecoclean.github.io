@@ -5148,3 +5148,81 @@ body.site-editor-open { overflow: hidden; }
 .doc-table--price .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .doc-table--price tr.is-total th,
 .doc-table--price tr.is-total td { background: #f3f8f3; font-weight: 800; }
+
+/* ============================================================
+   v2.21.0 — 담당팀 현장 보고 개편 · ② 계약서 파일 · 부관리자 보고
+   ============================================================ */
+
+/* 사진 2×2 + 전달메모 — 위 줄: 시건 | 업종별, 아래 줄: 특이사항 | 전달메모 */
+.report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.report-grid > .panel { margin: 0; padding: 12px 10px; min-width: 0; }
+.report-grid .section-head { align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+.photo-panel--cell .section-head h2,
+.note-panel--cell .section-head h2 { font-size: 12.5px; line-height: 1.3; font-weight: 800; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.photo-panel--cell .section-head > p,
+.note-panel--cell .section-head > p { font-size: 10.5px; flex: none; }
+.photo-panel--cell .step-badge,
+.note-panel--cell .step-badge { width: 17px; height: 17px; font-size: 10px; border-radius: 6px; margin-right: 2px; }
+.photo-cell__hint { font-size: 10.5px; line-height: 1.35; }
+.photo-panel--cell .upload-pick { grid-template-columns: 1fr; gap: 6px; }
+.photo-panel--cell .upload-pick__btn { padding: 10px 6px; gap: 3px; border-radius: 12px; }
+.photo-panel--cell .upload-pick__btn svg { width: 20px; height: 20px; }
+.photo-panel--cell .upload-pick__btn strong { font-size: 12px; }
+.photo-panel--cell .upload-pick__btn span { display: none; }
+.photo-panel--cell .thumbs { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.photo-panel--cell .btn-row .btn { font-size: 10.5px; padding: 6px 6px; min-height: 0; }
+.photo-panel--cell .field label { font-size: 11px; }
+.note-panel--cell .textarea { min-height: 168px; font-size: 12.5px; line-height: 1.5; }
+.note-panel--cell .memo-chips { gap: 4px; }
+.note-panel--cell .memo-chip { font-size: 10.5px; padding: 3px 6px; }
+.note-panel--cell .memo-hint { font-size: 10px; }
+@media (max-width: 360px) {
+  .report-grid { gap: 7px; }
+  .report-grid > .panel { padding: 10px 7px; }
+  .photo-panel--cell .section-head h2, .note-panel--cell .section-head h2 { font-size: 11.5px; }
+}
+
+/* 청소매뉴얼 한 번에 선택 */
+.manual-head__right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.manual-head__right > p { margin: 0; font-size: 11.5px; color: var(--muted); }
+.manual-head__right .btn { white-space: nowrap; padding: 5px 9px; font-size: 11.5px; }
+
+/* 최상단 고객 민원 · 요청사항 — 빨간 글씨 + 노란 배경 */
+.complaint-site--alert { background: #fff8d6; border: 2px solid #f2d24b; box-shadow: 0 6px 16px rgba(180, 140, 0, .12); }
+.complaint-site--alert .section-head h2 { color: #c0261c; font-size: 17px; letter-spacing: -.02em; }
+.complaint-site--alert .section-head > p { color: #a8201a; font-weight: 800; }
+.complaint-site__alert-note { margin: -2px 0 10px; padding: 8px 10px; border-radius: 10px; background: #ffe9a8; color: #b31d14; font-size: 13px; font-weight: 800; line-height: 1.4; }
+.complaint-site--alert .complaint-site-row { background: #fffdf2; border-color: #f0d98a; }
+.complaint-site--alert .complaint-site-row__head strong { color: #c0261c; font-size: 15px; }
+.complaint-site--alert .complaint-site-row__content { color: #c0261c; font-size: 15px; font-weight: 700; line-height: 1.55; }
+.complaint-site--alert .complaint-site-row .tiny.muted { color: #8a5a12; }
+
+/* 현장정보(인수인계 + 현장운영정보 통합) */
+.field-info-card .field-info__head-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.field-info__ver { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.field-info__list { display: grid; gap: 0; margin-top: 4px; border-top: 1px solid var(--line); }
+.field-info__row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.field-info__label { font-size: 11.5px; font-weight: 800; color: var(--brand-700); line-height: 1.45; }
+.field-info__body { min-width: 0; }
+.field-info__value { display: block; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); white-space: pre-line; overflow-wrap: anywhere; }
+.field-info__value.is-clamped { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.field-info__more { margin-top: 2px; font-size: 11px; font-weight: 800; color: var(--brand-600); }
+.field-info__pay { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; padding: 9px 10px; border-radius: 10px; background: var(--surface-3); font-size: 12px; }
+.field-info-sheet .baseline-sheet__panel { max-height: 92vh; }
+
+/* ② 계약 — 계약서 파일(PDF · JPG) */
+.contract-files { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+.contract-files .section-head h3 { font-size: 14px; }
+.contract-files__upload { display: inline-flex; margin: 2px 0 10px; }
+.contract-files__list { display: grid; gap: 8px; }
+.contract-file { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); align-items: center; }
+.contract-file__thumb { width: 52px; height: 52px; padding: 0; border: 0; border-radius: 9px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.contract-file__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.contract-file__icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 9px; background: #fde8e6; color: #b3261e; font-size: 12px; font-weight: 900; letter-spacing: .04em; }
+.contract-file__body { min-width: 0; }
+.contract-file__body strong { display: block; font-size: 12.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contract-file__body span { font-size: 11px; color: var(--muted); }
+.contract-file__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.contract-file__actions .btn { font-size: 11px; padding: 6px 9px; }
+.contract-file__remove { margin-left: auto; color: #b3261e; font-size: 11.5px; font-weight: 800; }
+.contract-files__empty { margin: 4px 0 0; }

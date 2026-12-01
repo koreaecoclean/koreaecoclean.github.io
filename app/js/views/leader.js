@@ -258,14 +258,9 @@ async function paintBaselineSheet() {
           ${
             full
               ? `<span class="bs-add bs-add--full"><span class="bs-add__label">${MAX_BASELINE_PHOTOS}장 모두 등록</span></span>`
-              : `<label class="bs-add">
-                   ${icons.camera}
-                   <span class="bs-add__label">카메라</span>
-                   <input type="file" accept="image/*" capture="environment" hidden data-bs-input="${meta.key}">
-                 </label>
-                 <label class="bs-add bs-add--album">
+              : `<label class="bs-add bs-add--album">
                    ${icons.image}
-                   <span class="bs-add__label">앨범</span>
+                   <span class="bs-add__label">앨범에서 선택</span>
                    <input type="file" accept="image/*" multiple hidden data-bs-input="${meta.key}">
                  </label>`
           }
@@ -1375,24 +1370,98 @@ export function createLeaderView(container) {
       ${settingsTemplate(session)}`;
   }
 
-  /** 배정이 확정된 업장의 인수인계 — 현장에서 바로 보는 정보(+출입 비밀번호 열람). */
-  function handoverCardTemplate(site) {
-    const handover = site.handover || {};
-    if (!handover.version) return '';
+  /**
+   * v2.21.0 — 「현장정보」 = 인수인계 + 현장운영정보 통합.
+   *  · 같은 내용은 한 번만 보여 주고(중복 제거), 서로 다른 항목만 남깁니다.
+   *  · 긴 값(1줄 초과)은 말줌임 + [더보기]로 펼칩니다.
+   *  · [수정]은 최고관리자(대표)만 저장합니다.
+   */
+  function fieldInfoRowsOf(site) {
+    const h = site.handover || {};
+    const ops = site.ops || {};
+    const join = (...parts) => parts.filter(Boolean).join(' · ');
+    const rows = [
+      ['manageStart', '관리 시작일', site.manageStartDate ? fmtDateLong(site.manageStartDate) : ''],
+      ['period', '업장 계약 기간', site.startDate ? `${site.startDate}${site.contractEnd ? ` ~ ${site.contractEnd}` : ''}` : ''],
+      ['address', '현장 주소', h.address || site.address || ''],
+      ['access', '출입 방식', join(accessTypeLabel(h.accessType), h.accessMethod)],
+      ['accessHours', '출입 가능 시간', h.accessHours],
+      ['accessContact', '출입 담당', join(h.accessContact, h.accessNote)],
+      ['guardDesk', '경비실 · 관리실', join(h.guardDesk, h.guardContact)],
+      ['parking', '주차', join(h.parking, h.parkingNote)],
+      ['trash', '쓰레기', join(h.trashLocation, h.trashTime, h.trashSeparate ? '분리수거' : '분리수거 안 함', h.trashFood, h.trashNote)],
+      ['tools', '도구 · 비품', join(h.storageTools, h.storageSupplies)],
+      ['facility', '시설 · 연락처', join(h.facilityWater, h.facilityPower, h.facilityContact)],
+      ['workTime', '청소 요일 · 시간', join(h.workDays, h.workHours, h.workTarget)],
+      ['scope', '청소 범위', h.workScope],
+      ['cautions', '주의사항', h.cautions],
+    ]
+      .map(([key, label, value]) => ({ key, label, value: String(value || '').trim() }))
+      .filter((row) => row.value);
+
+    // 현장운영정보에서만 있는 항목 — 이미 보이는 내용과 같으면(중복) 넣지 않습니다.
+    const normalize = (value) => String(value || '').replace(/[\s·,\-\/]/g, '').toLowerCase();
+    const seen = rows.map((row) => normalize(row.value)).filter(Boolean);
+    const push = (key, label, value) => {
+      const text = String(value || '').trim();
+      if (!text) return;
+      const target = normalize(text);
+      // 짧은 말(예: '분리수거')이 들어 있다고 같은 내용으로 보지 않습니다 — 6자 이상일 때만 중복으로 봅니다.
+      if (seen.some((row) => row === target || (row.length >= 6 && target.includes(row)) || (target.length >= 6 && row.includes(target)))) return;
+      rows.push({ key, label, value: text });
+      seen.push(target);
+    };
+    push('process', '청소 공정', ops.process);
+    push('opsAccess', '출입방법', ops.accessMethod);
+    push('opsTrash', '쓰레기 배출위치', ops.trashLocation);
+    push('opsParking', '주차방법', ops.parkingMethod);
+    return rows;
+  }
+
+  /** 값이 1줄을 넘어가면 [더보기]를 붙입니다. */
+  function fieldInfoRowTemplate(row) {
+    const value = String(row.value || '');
+    const long = value.length > 26 || value.includes('\n');
     return `
-      <section class="panel handover-card" data-handover-card="${esc(site.id)}" data-handover-version="${esc(String(handover.version))}">
+      <div class="field-info__row" data-field-info-row="${esc(row.key)}">
+        <span class="field-info__label">${esc(row.label)}</span>
+        <div class="field-info__body">
+          <span class="field-info__value${long ? ' is-clamped' : ''}" data-field-info-value="${esc(row.key)}">${esc(value)}</span>
+          ${
+            long
+              ? `<button class="link-btn field-info__more" type="button" data-field-info-more="${esc(row.key)}" aria-expanded="false">더보기</button>`
+              : ''
+          }
+        </div>
+      </div>`;
+  }
+
+  function fieldInfoCardTemplate(site, session) {
+    const handover = site.handover || {};
+    const rows = fieldInfoRowsOf(site);
+    if (!rows.length && !handover.version) return '';
+    const isCeo = !!(session && session.role === 'admin');
+    return `
+      <section class="panel field-info-card" data-field-info-card="${esc(site.id)}" data-field-info-version="${esc(String(handover.version || 0))}">
         <div class="section-head">
-          <h2>인수인계</h2>
-          <p>v${esc(String(handover.version))} · ${esc(String(handover.updatedAt || '').slice(0, 10))} 저장</p>
+          <h2>현장정보</h2>
+          <div class="field-info__head-right">
+            ${handover.version ? `<span class="field-info__ver">v${esc(String(handover.version))} · ${esc(String(handover.updatedAt || '').slice(0, 10))}</span>` : ''}
+            <button class="btn btn--quiet btn--sm" type="button" data-field-info-edit="${esc(site.id)}"
+              ${isCeo ? '' : 'disabled title="수정은 최고관리자(대표)만 할 수 있습니다"'}>수정</button>
+          </div>
         </div>
         ${site.assignee && site.assignee.name ? `<p class="tiny muted">담당 확정 ${esc(site.assignee.name)} · ${esc(String(site.assignee.since || '').slice(0, 10))}</p>` : ''}
-        ${handoverRowsHtml(handover)}
+        <div class="field-info__list">${rows.map(fieldInfoRowTemplate).join('')}</div>
         ${handoverPhotosHtml(handover.photos)}
-        <dl class="kv kv--left handover-pay">
-          <dt>도급금액</dt><dd data-handover-pay>${esc(wonText(handover.pay && handover.pay.amount))}</dd>
-          <dt>지급일</dt><dd>${esc((handover.pay && handover.pay.payDay) || '15')}일</dd>
-          ${handover.pay && handover.pay.terms ? `<dt>지급 조건</dt><dd>${esc(handover.pay.terms)}</dd>` : ''}
-        </dl>
+        ${
+          handover.pay && Number(handover.pay.amount)
+            ? `<div class="field-info__pay">
+                 <span>도급금액 <strong data-handover-pay>${esc(wonText(handover.pay.amount))}</strong></span>
+                 <span>지급일 <strong>${esc(handover.pay.payDay || '15')}일</strong></span>
+               </div>`
+            : ''
+        }
         <div class="secret-row" data-site-secret="${esc(site.id)}">
           <span>출입 비밀번호</span>
           ${
@@ -1403,7 +1472,7 @@ export function createLeaderView(container) {
               : '<span class="ops-empty">미등록 · 대표에게 확인</span>'
           }
         </div>
-        <p class="hint">현장에서 확인한 출입 · 쓰레기 · 주차 정보입니다. 바뀐 내용은 대표에게 알려 주세요.</p>
+        <p class="hint">현장에서 바로 보는 출입 · 주차 · 쓰레기 · 청소공정 정보입니다. 바뀐 내용은 대표에게 알려 주세요.</p>
       </section>`;
   }
 
@@ -1666,19 +1735,24 @@ export function createLeaderView(container) {
 
   /* ---------------- report form ---------------- */
 
-  function photoSectionTemplate(group, site, draft, index) {
+  /** 사진 칸 제목 — v2.21.0: 1) 시건 장치 확인사진 2) 업종별 맞춤사진 3) 특이사항 사진 */
+  const PHOTO_CELL_LABELS = {
+    security: '시건 장치 확인사진',
+    cleaning: '업종별 맞춤사진',
+    issue: '특이사항 사진',
+  };
+
+  function photoSectionTemplate(group, site, draft, index, options = {}) {
     const photos = draft.photos[group.key] || [];
     // 수정 요청 보완 — 기존 보고서 사진은 지우지 않고 그대로 둔 채 새 사진만 더합니다.
     const kept = (state.existingPhotos && state.existingPhotos[group.key]) || [];
-    const label = group.key === 'cleaning'
-      ? `${categoryMetaOf(site).cleaningLabel || group.label} 사진`
-      : `${group.label} 사진`;
+    const label = PHOTO_CELL_LABELS[group.key] || `${group.label} 사진`;
     const required = group.required;
     const max = Number(group.max) || 0;
     const full = max > 0 && photos.length + kept.length >= max;
     const keptBlock = kept.length
       ? `<div class="kept-photos" data-kept-group="${esc(group.key)}">
-           <p class="tiny muted">기존 사진 ${kept.length}장 · 유지됩니다 (새 사진은 뒤에 더해집니다)</p>
+           <p class="tiny muted">기존 사진 ${kept.length}장 유지 · 새 사진은 뒤에 더해집니다</p>
            <div class="thumbs">
              ${kept
                .map(
@@ -1690,12 +1764,12 @@ export function createLeaderView(container) {
       : '';
 
     return `
-      <section class="panel photo-panel photo-panel--${group.key}">
+      <section class="panel photo-panel photo-panel--${group.key}${options.compact ? ' photo-panel--cell' : ''}">
         <div class="section-head">
           <h2><span class="step-badge">${index + 1}</span>${esc(label)} ${required ? '<span class="req">*</span>' : '<span class="opt">선택</span>'}</h2>
           <p><span data-photo-count="${group.key}">${photos.length + kept.length}</span>${max ? `/${max}` : ''}장</p>
         </div>
-        <p class="tiny muted" style="margin:-6px 0 10px">${esc(group.hint)}${max ? ` · 최대 ${max}장` : ''}</p>
+        <p class="tiny muted photo-cell__hint" style="margin:-6px 0 8px">${esc(group.hint)}${max ? ` · 최대 ${max}장` : ''}</p>
         ${keptBlock}
         ${
           full
@@ -1703,19 +1777,12 @@ export function createLeaderView(container) {
             : ''
         }
         <div class="upload-pick${full ? ' is-full' : ''}">
-          <label class="upload-pick__btn upload-pick__btn--camera" for="photo-${group.key}-camera">
-            ${icons.camera}
-            <strong>카메라 촬영</strong>
-            <span>바로 찍기</span>
-          </label>
-          <label class="upload-pick__btn" for="photo-${group.key}-album">
+          <label class="upload-pick__btn upload-pick__btn--album" for="photo-${group.key}-album">
             ${icons.image}
             <strong>앨범에서 선택</strong>
             <span>여러 장 한 번에</span>
           </label>
         </div>
-        <input id="photo-${group.key}-camera" data-photo-input="${group.key}" type="file"
-               accept="image/*" capture="environment" hidden${full ? ' disabled' : ''}>
         <input id="photo-${group.key}-album" data-photo-input="${group.key}" type="file"
                accept="image/*" multiple hidden${full ? ' disabled' : ''}>
         <div class="thumbs" id="thumbs-${group.key}" style="margin-top:10px">
@@ -1723,12 +1790,12 @@ export function createLeaderView(container) {
         </div>
         <div class="btn-row btn-row--stack" style="margin-top:10px">
           <button class="btn btn--quiet btn--sm" type="button" data-sample-group="${group.key}">
-            샘플 사진 넣기 (카메라 없이 테스트)
+            샘플 사진 넣기
           </button>
         </div>
         ${
           group.key === 'issue'
-            ? `<div class="field" style="margin-top:12px">
+            ? `<div class="field" style="margin-top:10px">
                  <label for="r-issue-note">특이사항 메모</label>
                  <textarea class="textarea" id="r-issue-note" rows="3"
                    placeholder="예: 회의실 천장에 물얼룩 발견 · 관리사무소 전달 필요">${esc(draft.issueNote)}</textarea>
@@ -1739,33 +1806,184 @@ export function createLeaderView(container) {
     `;
   }
 
-  function opsCardTemplate(site, { withProcess = true } = {}) {
-    const ops = site.ops || {};
-    const value = (text) => (text ? esc(text) : '<span class="ops-empty">미등록 · 관리자에게 확인</span>');
+  /* ---------------- v2.21.0 — 현장정보 수정 시트 (대표 전용) ---------------- */
 
-    return `
-      <section class="panel ops-card" data-ops-card="${esc(site.id)}">
-        <div class="section-head">
-          <h2>현장 운영 정보</h2>
-          <p>현장 필수 정보</p>
+  let fieldInfoSheetEl = null;
+  let fieldInfoSiteId = '';
+
+  function ensureFieldInfoSheet() {
+    if (fieldInfoSheetEl) return fieldInfoSheetEl;
+    fieldInfoSheetEl = document.createElement('div');
+    fieldInfoSheetEl.className = 'baseline-sheet field-info-sheet';
+    fieldInfoSheetEl.hidden = true;
+    fieldInfoSheetEl.setAttribute('role', 'dialog');
+    fieldInfoSheetEl.setAttribute('aria-modal', 'true');
+    fieldInfoSheetEl.setAttribute('aria-label', '현장정보 수정');
+    fieldInfoSheetEl.innerHTML = `
+      <div class="baseline-sheet__backdrop" data-fi-close></div>
+      <div class="baseline-sheet__panel">
+        <span class="baseline-sheet__grab" aria-hidden="true"></span>
+        <div class="baseline-sheet__bar">
+          <div class="baseline-sheet__title">
+            <strong>현장정보 수정</strong>
+            <span>최고관리자(대표) 전용 · 저장하면 담당팀 화면에 바로 반영됩니다</span>
+          </div>
+          <button class="baseline-sheet__close" type="button" data-fi-close aria-label="시트 닫기">×</button>
         </div>
-        <p class="tiny muted" style="margin:-6px 0 10px">
-          이 현장에서 바로 확인하는 정보입니다. ${withProcess ? '청소 공정·출입·쓰레기·주차를 확인하세요.' : '출입·쓰레기·주차를 확인하세요.'}
-        </p>
-        <dl class="kv kv--left ops-list">
-          <dt>관리 시작일</dt>
-          <dd data-manage-start="${esc(site.id)}">${site.manageStartDate ? esc(fmtDateLong(site.manageStartDate)) : '<span class="ops-empty">미등록 · 관리자에게 확인</span>'}</dd>
-          <dt>업장 계약 기간</dt>
-          <dd data-site-period="${esc(site.id)}">${esc(site.startDate || '미등록')}${site.contractEnd ? ` ~ ${esc(site.contractEnd)}` : ''}</dd>
-          ${withProcess ? `<dt>청소 공정</dt>
-          <dd data-ops-field="process">${value(ops.process)}</dd>` : ''}
-          <dt>출입방법</dt>
-          <dd data-ops-field="accessMethod">${value(ops.accessMethod)}</dd>
-          <dt>쓰레기 배출위치</dt>
-          <dd data-ops-field="trashLocation">${value(ops.trashLocation)}</dd>
-          <dt>주차방법</dt>
-          <dd data-ops-field="parkingMethod">${value(ops.parkingMethod)}</dd>
-        </dl>
+        <div class="baseline-sheet__body">
+          <form class="form" data-fi-form novalidate>
+            <div class="field"><label for="fi-address">현장 주소</label>
+              <input class="input" id="fi-address" type="text" data-fi-field="address" maxlength="200"></div>
+            <div class="field-row">
+              <div class="field"><label for="fi-accessType">출입 방식</label>
+                <select class="select" id="fi-accessType" data-fi-field="accessType">
+                  <option value="">선택</option>
+                  ${HANDOVER_ACCESS_TYPES.map((row) => `<option value="${esc(row.key)}">${esc(row.label)}</option>`).join('')}
+                </select></div>
+              <div class="field"><label for="fi-accessHours">출입 가능 시간</label>
+                <input class="input" id="fi-accessHours" type="text" data-fi-field="accessHours" maxlength="120"></div>
+            </div>
+            <div class="field"><label for="fi-accessMethod">출입방법</label>
+              <textarea class="textarea" id="fi-accessMethod" rows="2" data-fi-field="accessMethod" maxlength="400"></textarea></div>
+            <div class="field-row">
+              <div class="field"><label for="fi-guardDesk">경비실 · 관리실</label>
+                <input class="input" id="fi-guardDesk" type="text" data-fi-field="guardDesk" maxlength="120"></div>
+              <div class="field"><label for="fi-parking">주차</label>
+                <input class="input" id="fi-parking" type="text" data-fi-field="parking" maxlength="200"></div>
+            </div>
+            <div class="field"><label for="fi-trashLocation">쓰레기 배출위치</label>
+              <input class="input" id="fi-trashLocation" type="text" data-fi-field="trashLocation" maxlength="200"></div>
+            <div class="field-row">
+              <div class="field"><label for="fi-workDays">청소 요일</label>
+                <input class="input" id="fi-workDays" type="text" data-fi-field="workDays" maxlength="120" placeholder="예: 월 · 수 · 금"></div>
+              <div class="field"><label for="fi-workHours">청소 시간</label>
+                <input class="input" id="fi-workHours" type="text" data-fi-field="workHours" maxlength="120" placeholder="예: 19:00 ~ 20:00"></div>
+            </div>
+            <div class="field"><label for="fi-process">청소 공정</label>
+              <textarea class="textarea" id="fi-process" rows="4" data-fi-field="process" maxlength="1200"></textarea></div>
+            <div class="field"><label for="fi-cautions">주의사항</label>
+              <textarea class="textarea" id="fi-cautions" rows="3" data-fi-field="cautions" maxlength="600"></textarea></div>
+            <div class="btn-row btn-row--stack">
+              <button class="btn btn--quiet btn--sm" type="button" data-fi-close>닫기</button>
+              <button class="btn btn--primary btn--sm" type="submit">현장정보 저장</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+    fieldInfoSheetEl.addEventListener('click', (event) => {
+      if (event.target.closest('[data-fi-close]')) closeFieldInfoSheet();
+    });
+    fieldInfoSheetEl.addEventListener('submit', async (event) => {
+      const form = event.target.closest('[data-fi-form]');
+      if (!form) return;
+      event.preventDefault();
+      await saveFieldInfoSheet(form);
+    });
+    document.body.appendChild(fieldInfoSheetEl);
+    return fieldInfoSheetEl;
+  }
+
+  function closeFieldInfoSheet() {
+    if (!fieldInfoSheetEl || fieldInfoSheetEl.hidden) return;
+    fieldInfoSheetEl.hidden = true;
+    document.body.classList.remove('baseline-sheet-open');
+    overlayClosed('fieldinfo');
+  }
+
+  async function openFieldInfoSheet(siteId) {
+    if (!siteId) return;
+    if (!state.session || state.session.role !== 'admin') {
+      toast('현장정보 수정은 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const site = await store.getSite(siteId);
+    if (!site) {
+      toast('현장 정보를 찾을 수 없습니다.', { tone: 'error' });
+      return;
+    }
+    fieldInfoSiteId = siteId;
+    const box = ensureFieldInfoSheet();
+    const h = site.handover || {};
+    const ops = site.ops || {};
+    const values = {
+      address: h.address || site.address || '',
+      accessType: h.accessType || '',
+      accessMethod: h.accessMethod || ops.accessMethod || '',
+      accessHours: h.accessHours || '',
+      guardDesk: h.guardDesk || '',
+      parking: h.parking || ops.parkingMethod || '',
+      trashLocation: h.trashLocation || ops.trashLocation || '',
+      workDays: h.workDays || '',
+      workHours: h.workHours || '',
+      process: ops.process || '',
+      cautions: h.cautions || '',
+    };
+    Object.entries(values).forEach(([key, value]) => {
+      const input = $(`[data-fi-field="${key}"]`, box);
+      if (input) input.value = value;
+    });
+    const wasOpen = !box.hidden;
+    box.hidden = false;
+    document.body.classList.add('baseline-sheet-open');
+    if (!wasOpen) pushOverlay('fieldinfo', closeFieldInfoSheet);
+  }
+
+  async function saveFieldInfoSheet(form) {
+    if (!fieldInfoSiteId) return;
+    const read = (key) => {
+      const input = form.querySelector(`[data-fi-field="${key}"]`);
+      return input ? String(input.value || '').trim() : '';
+    };
+    const button = form.querySelector('button[type=submit]');
+    if (button) button.disabled = true;
+    try {
+      await store.updateSiteFieldInfo(
+        fieldInfoSiteId,
+        {
+          handover: {
+            address: read('address'),
+            accessType: read('accessType'),
+            accessMethod: read('accessMethod'),
+            accessHours: read('accessHours'),
+            guardDesk: read('guardDesk'),
+            parking: read('parking'),
+            trashLocation: read('trashLocation'),
+            workDays: read('workDays'),
+            workHours: read('workHours'),
+            cautions: read('cautions'),
+            actor: state.session ? state.session.name : '대표',
+          },
+          ops: { process: read('process') },
+        },
+        { actor: state.session },
+      );
+      closeFieldInfoSheet();
+      await render();
+      toast('현장정보를 저장했습니다. 담당팀 화면에 바로 반영됩니다.');
+    } catch (error) {
+      toast(error && error.message ? error.message : '현장정보를 저장하지 못했습니다.', { tone: 'error' });
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  /** 4) 전달메모 — 사진 2×2 배치의 마지막 칸 */
+  function noteSectionTemplate(draft) {
+    return `
+      <section class="panel note-panel note-panel--cell" data-note-cell>
+        <div class="section-head">
+          <h2><span class="step-badge">4</span>전달메모</h2>
+          <p>고객에게 전달</p>
+        </div>
+        <p class="tiny muted photo-cell__hint" style="margin:-6px 0 8px">고객에게 그대로 보입니다</p>
+        <textarea class="textarea" id="r-note" rows="5" placeholder="예: 회의실 카펫 얼룩 제거 완료, 핸드타월 2박스 보충했습니다.">${esc(draft.note)}</textarea>
+        <div class="memo-chips">
+          ${MEMO_CHIPS.map((chip) => {
+            const on = memoHasChip(draft.note, chip);
+            return `<button class="memo-chip${on ? ' is-on' : ''}" type="button" data-memo="${esc(chip)}" aria-pressed="${on}">+ ${esc(chip)}</button>`;
+          }).join('')}
+        </div>
+        <p class="tiny muted memo-hint">칩을 누르면 한 줄에 하나씩 <strong>- 항목</strong> 으로 들어갑니다.</p>
       </section>
     `;
   }
@@ -1912,19 +2130,13 @@ export function createLeaderView(container) {
       ${state.sent ? sentTemplate(state.sent) : ''}
       ${revisionBannerTemplate()}
 
+      ${siteComplaintsTemplate(site)}
+
       ${staffPayTemplate(site, session)}
 
       ${payoutPanelTemplate(site, session)}
 
-      ${handoverCardTemplate(site)}
-
-      ${
-        hasManual
-          ? [site.ops && site.ops.accessMethod, site.ops && site.ops.trashLocation, site.ops && site.ops.parkingMethod].some(Boolean)
-            ? opsCardTemplate(site, { withProcess: false })
-            : ''
-          : opsCardTemplate(site)
-      }
+      ${fieldInfoCardTemplate(site, session)}
 
       ${supplyNeedsPanelTemplate(site, { viewer: { role: 'leader', name: session.name } })}
 
@@ -1964,7 +2176,10 @@ export function createLeaderView(container) {
 
       ${hasManual ? manualCardTemplate(site, draft) : ''}
 
-      ${PHOTO_GROUPS.map((group, index) => photoSectionTemplate(group, site, draft, index)).join('')}
+      <div class="report-grid" data-report-grid>
+        ${PHOTO_GROUPS.map((group, index) => photoSectionTemplate(group, site, draft, index, { compact: true })).join('')}
+        ${noteSectionTemplate(draft)}
+      </div>
 
       ${
         hasManual
@@ -1992,24 +2207,6 @@ export function createLeaderView(container) {
             </section>`
       }
 
-      <section class="panel">
-        <div class="section-head">
-          <h2>전달 메모</h2>
-          <p>고객에게 전달</p>
-        </div>
-        <textarea class="textarea" id="r-note" rows="4" placeholder="예: 회의실 카펫 얼룩 제거 완료, 핸드타월 2박스 보충했습니다.">${esc(draft.note)}</textarea>
-        <div class="memo-chips">
-          ${MEMO_CHIPS.map((chip) => {
-            const on = memoHasChip(draft.note, chip);
-            return `<button class="memo-chip${on ? ' is-on' : ''}" type="button" data-memo="${esc(chip)}" aria-pressed="${on}">+ ${esc(chip)}</button>`;
-          }).join('')}
-        </div>
-        <p class="tiny muted memo-hint">칩을 누르면 한 줄에 하나씩 <strong>- 항목</strong> 으로 들어갑니다. 직접 쓰셔도 됩니다.</p>
-      </section>
-
-      ${issuePanelTemplate(site)}
-
-      ${siteComplaintsTemplate(site)}
 
       <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
         ${state.editingReportId
@@ -2035,63 +2232,6 @@ export function createLeaderView(container) {
 
   /* ---------------- 7단계 — 특이사항 (본인 업장) ---------------- */
 
-  /**
-   * 본인 업장의 특이사항 — 진행 상태만 보입니다(금액 · 다른 업장 · 다른 직원 정보 없음).
-   * 보고서 없이 발견한 특이사항도 여기서 바로 등록합니다.
-   */
-  function issuePanelTemplate(site) {
-    const rows = state.siteIssues || [];
-    const draft = state.issueDraft || { note: '', photos: [] };
-    const open = rows.filter((row) => issueStatusKey(row) !== 'done' && issueStatusKey(row) !== 'closed');
-    const rowsHtml = rows.length
-      ? `<div class="issue-site-list">${rows
-          .slice(0, 6)
-          .map((row) => {
-            const status = ISSUE_STATUS[issueStatusKey(row)] || ISSUE_STATUS.discovered;
-            const meta = [
-              row.date ? fmtDateLong(row.date) : '',
-              row.reportNo ? `보고 ${row.reportNo}` : '직접 등록',
-              row.quoteStatus ? '추가 견적 진행' : '',
-            ]
-              .filter(Boolean)
-              .join(' · ');
-            return `
-              <div class="issue-site-row" data-site-issue="${esc(row.id)}" data-issue-status="${esc(issueStatusKey(row))}">
-                <div class="issue-site-row__body">
-                  <strong>${esc(issueTitleOf(row))}</strong>
-                  <span>${esc(meta)}</span>
-                </div>
-                <span class="badge ${status.badge}">${esc(status.label)}</span>
-              </div>`;
-          })
-          .join('')}</div>`
-      : '<p class="tiny muted">등록된 특이사항이 없습니다.</p>';
-    return `
-      <section class="panel issue-site" data-site-issues="${esc(site.id)}">
-        <div class="section-head">
-          <h2>특이사항</h2>
-          <p>${open.length ? `진행 ${open.length}건` : '진행 중 없음'}</p>
-        </div>
-        <p class="tiny muted" style="margin:-6px 0 10px">
-          보고서에 적은 특이사항은 자동으로 대표에게 전달됩니다. 보고서에 없던 내용도 여기서 바로 등록할 수 있고,
-          진행 상태는 대표가 바꾸면 이 화면에도 보입니다.
-        </p>
-        ${rowsHtml}
-        <div class="issue-form" data-issue-form="${esc(site.id)}">
-          <textarea class="textarea" id="issue-note" rows="2" maxlength="1000"
-            placeholder="예: 계단 난간 페인트 벗겨짐 · 보수 필요">${esc(draft.note)}</textarea>
-          ${draft.photos.length ? `<div class="issue-form__photos">${draft.photos.map((photo) => `<img src="${esc(photo.thumb)}" alt="특이사항 사진">`).join('')}</div>` : ''}
-          <div class="btn-row btn-row--stack">
-            <label class="btn btn--quiet btn--sm">사진 추가
-              <input type="file" accept="image/*" capture="environment" hidden data-issue-photo-input>
-            </label>
-            ${draft.note || draft.photos.length ? '<button class="btn btn--quiet btn--sm" type="button" data-issue-clear>입력 지우기</button>' : ''}
-            <button class="btn btn--primary btn--sm" type="button" data-issue-submit="${esc(site.id)}">특이사항 등록</button>
-          </div>
-        </div>
-      </section>`;
-  }
-
   /* ---------------- 10단계 — 고객 컴플레인 조치 요청 (본인 업장) ---------------- */
 
   const COMPLAINT_BADGE = { open: 'badge--wait', handling: 'badge--revise', resolved: 'badge--done' };
@@ -2106,11 +2246,12 @@ export function createLeaderView(container) {
     const rows = state.siteComplaints || [];
     const open = rows.filter((row) => row.status !== 'resolved');
     return `
-      <section class="panel complaint-site" data-site-complaints="${esc(site.id)}">
+      <section class="panel complaint-site${rows.length ? ' complaint-site--alert' : ''}" data-site-complaints="${esc(site.id)}" data-complaint-alert="${rows.length ? 'on' : 'off'}">
         <div class="section-head">
-          <h2>💬 고객 민원 · 문의</h2>
+          <h2>💬 고객 민원 및 문의 · 요청사항</h2>
           <p>${rows.length ? `답변 전 ${open.length}건 · 전체 ${rows.length}건` : '접수된 민원 없음'}</p>
         </div>
+        ${rows.length ? '<p class="complaint-site__alert-note">고객사에서 요청한 내용입니다. 현장에서 꼭 확인하고 보고해 주세요.</p>' : ''}
         <p class="tiny muted" style="margin:-6px 0 10px">
           내가 담당하는 이 업장의 고객 민원 · 문의입니다. 답변을 보내면 고객 화면에 <strong>담당팀 · 답변 시각</strong>과 함께 바로 보입니다.
         </p>
@@ -2208,69 +2349,6 @@ export function createLeaderView(container) {
     } finally {
       state.busy = false;
     }
-  }
-
-  async function submitIssue(siteId, button) {
-    const draft = state.issueDraft || { note: '', photos: [] };
-    const note = String(draft.note || '').trim();
-    if (!note && !draft.photos.length) {
-      toast('특이사항 내용이나 사진을 1개 이상 넣어 주세요.', { tone: 'error' });
-      return;
-    }
-    if (state.busy) return;
-    state.busy = true;
-    setBusy(button, true, '등록 중…');
-    try {
-      const photos = [];
-      for (const photo of draft.photos) {
-        photos.push(
-          await store.savePhoto({
-            dataUrl: photo.dataUrl,
-            thumb: photo.thumb,
-            width: photo.width,
-            height: photo.height,
-            caption: photo.caption || '특이사항',
-          }),
-        );
-      }
-      await store.addIssue(
-        { siteId, note, photos, actor: state.session ? state.session.name : '팀장' },
-        { actor: state.session },
-      );
-      state.issueDraft = { note: '', photos: [] };
-      await render();
-      toast('특이사항을 등록했습니다. 대표 확인 후 추가 견적으로 이어집니다.', { duration: 7000 });
-    } catch (error) {
-      toast(error.message || '특이사항을 등록하지 못했습니다.', { tone: 'error' });
-    } finally {
-      state.busy = false;
-      setBusy(button, false);
-    }
-  }
-
-  async function addIssuePhoto(files) {
-    const list = Array.from(files || []);
-    if (!list.length) return;
-    const draft = state.issueDraft || { note: '', photos: [] };
-    const remaining = Math.max(0, 3 - draft.photos.length);
-    if (!remaining) {
-      toast('특이사항 사진은 3장까지 넣을 수 있습니다.', { tone: 'error' });
-      return;
-    }
-    const accepted = list.slice(0, remaining);
-    if (accepted.length < list.length) toast(`사진은 3장까지라 ${accepted.length}장만 넣었습니다.`, { tone: 'error' });
-    for (const file of accepted) {
-      try {
-        toast('사진 처리 중…', { duration: 1200 });
-        const prepared = await preparePhoto(file);
-        draft.photos.push({ ...prepared, caption: '특이사항' });
-      } catch (error) {
-        console.warn('[leader] issue photo failed', error);
-      }
-    }
-    state.issueDraft = draft;
-    await render();
-    toast(`사진 ${accepted.length}장을 넣었습니다. [특이사항 등록]을 눌러 저장하세요.`);
   }
 
   function sentTemplate(sent) {
@@ -2389,7 +2467,10 @@ export function createLeaderView(container) {
       <section class="panel manual-card" id="manual-card" data-manual-card="${esc(site.id)}">
         <div class="section-head">
           <h2>${icons.check} 청소공정 매뉴얼</h2>
-          <p data-manual-subtitle>${esc(subtitle)}</p>
+          <div class="manual-head__right">
+            <p data-manual-subtitle>${esc(subtitle)}</p>
+            <button class="btn btn--quiet btn--sm" type="button" data-action="manual-all">전체 선택 · 완료</button>
+          </div>
         </div>
         ${
           manual.time || manual.timeNote
@@ -3061,14 +3142,6 @@ export function createLeaderView(container) {
 
     const draft = state.draft;
 
-    const issuePhoto = target.closest('[data-issue-photo-input]');
-    if (issuePhoto) {
-      const files = Array.from(issuePhoto.files || []);
-      issuePhoto.value = '';
-      await addIssuePhoto(files);
-      return;
-    }
-
     const photoInput = target.closest('[data-photo-input]');
     if (photoInput) {
       const files = Array.from(photoInput.files || []);
@@ -3126,23 +3199,29 @@ export function createLeaderView(container) {
   async function onClick(event) {
     if (await handlePresetClick(event, { actor: state.session })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
+    /* -------- v2.21.0 — 현장정보 더보기 · 수정 -------- */
+    const fieldMore = event.target.closest('[data-field-info-more]');
+    if (fieldMore) {
+      const key = fieldMore.dataset.fieldInfoMore;
+      const value = $(`[data-field-info-value="${key}"]`, container);
+      if (value) {
+        const collapsed = value.classList.toggle('is-clamped');
+        fieldMore.textContent = collapsed ? '더보기' : '접기';
+        fieldMore.setAttribute('aria-expanded', String(!collapsed));
+        const row = fieldMore.closest('[data-field-info-row]');
+        if (row) row.classList.toggle('is-open', !collapsed);
+      }
+      return;
+    }
+    const fieldEdit = event.target.closest('[data-field-info-edit]');
+    if (fieldEdit) {
+      await openFieldInfoSheet(fieldEdit.dataset.fieldInfoEdit);
+      return;
+    }
     /* -------- v2.17.0 — 고객 민원 · 문의 답변 -------- */
     const complaintCheck = event.target.closest('[data-site-complaint-check]');
     if (complaintCheck) {
       await setSiteComplaintChecking(complaintCheck);
-      return;
-    }
-
-    /* -------- 7단계 — 특이사항 등록 -------- */
-    const issueSubmit = event.target.closest('[data-issue-submit]');
-    if (issueSubmit) {
-      await submitIssue(issueSubmit.dataset.issueSubmit, issueSubmit);
-      return;
-    }
-    const issueClear = event.target.closest('[data-issue-clear]');
-    if (issueClear) {
-      state.issueDraft = { note: '', photos: [] };
-      await render();
       return;
     }
 
@@ -3525,6 +3604,22 @@ export function createLeaderView(container) {
     }
     if (action === 'add-sample') {
       await addSamplePhoto('cleaning');
+      return;
+    }
+    if (action === 'manual-all') {
+      // v2.21.0 — 청소매뉴얼을 한 번에 모두 체크(또는 모두 해제)합니다.
+      const draft = state.draft;
+      if (!draft) return;
+      const boxes = $$('[data-manual-check]', container);
+      if (!boxes.length) return;
+      const allOn = boxes.every((box) => box.checked);
+      boxes.forEach((box) => {
+        box.checked = !allOn;
+        draft.manual[box.dataset.manualCheck] = !allOn;
+      });
+      refreshManualProgress();
+      const button = $('[data-action="manual-all"]', container);
+      if (button) button.textContent = allOn ? '전체 선택 · 완료' : '전체 해제';
       return;
     }
     if (action === 'check-all') {

@@ -485,6 +485,8 @@ begin
 
   -- 계약 금액 · 청구 · 정산은 대표만 고칩니다 (마스킹된 값을 되돌려도 원본이 살아남습니다).
   if old.data ? 'invoices' then d := jsonb_set(d, '{invoices}', old.data->'invoices', true); else d := d - 'invoices'; end if;
+  -- v2.21.0 — 계약서 파일(contractFiles)도 대표만 고칩니다. 담당팀 · 부관리자가 업장을 저장해도 그대로 남습니다.
+  if old.data ? 'contractFiles' then d := jsonb_set(d, '{contractFiles}', old.data->'contractFiles', true); else d := d - 'contractFiles'; end if;
   if old.data ? 'payouts'  then d := jsonb_set(d, '{payouts}',  old.data->'payouts',  true); else d := d - 'payouts';  end if;
   if old.data ? 'contract' then d := jsonb_set(d, '{contract}', old.data->'contract', true); else d := d - 'contract'; end if;
 
@@ -572,7 +574,9 @@ declare
 begin
   d := d - 'password' - 'clientName' - 'contactName' - 'contactPhone'
          - 'bizNumber' - 'ceoName' - 'taxEmail' - 'survey' - 'history'
-         - 'invoices' - 'payouts';
+         - 'invoices' - 'payouts'
+         -- v2.21.0 — ② 계약에 등록한 계약서 파일(PDF · JPG)은 대표 · 고객만 봅니다.
+         - 'contractFiles';
 
   if p_manager then
     d := d - 'contract';
