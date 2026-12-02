@@ -4935,7 +4935,10 @@ export class Store {
     await this._restoreSessionScope();
     const local = this._localAdapter || this._baseAdapter;
     // ① 서버를 기준으로 기기 캐시를 맞춥니다(서버가 비었으면 이 기기 데이터를 올립니다).
+    let seedBefore = null;
     if (this.remote) {
+      // v2.26.0 — 전체 동기화로 사라지는 시드 행을 알아보려고 동기화 전 목록을 봐 둡니다.
+      seedBefore = await this._seedSnapshotOf(local).catch(() => null);
       try {
         this.rawAdapter = this._baseAdapter;
         await this.remote.hydrate(local);
@@ -4949,6 +4952,9 @@ export class Store {
     }
     await this._seedIfEmpty();
     await this._migrate();
+    // v2.26.0 — 예전에 토큰이 끊긴 폰에 잘못 들어간 시드 업체·팀장을 서버 기준 · 삭제 장부로 정리합니다.
+    //  (데모 · 로컬 전용 모드는 서버 기준이 없으므로 그대로 둡니다.)
+    if (this.remote) await this._reconcileSeedData(seedBefore);
     // v2.18.1 — 정해진 청소공정 · 비품 프리셋을 미리 읽어 둡니다(화면이 바로 그립니다).
     await this.loadPresets().catch(() => null);
     // 기기에 남아 있던 다른 업체 자료를 지웁니다(고객 · 관리팀장 계정).
@@ -5090,6 +5096,124 @@ export class Store {
     return !this.sessionScope || this.sessionScope.role === 'admin';
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v2.26.0 (#5736) — 시드 잔재 정리 (토큰이 끊긴 폰 포함)              */
+  /* ------------------------------------------------------------------ */
+
+  /** 동기화 전 기기에 들었던 시드 업체 · 계정 id (전체 동기화로 사라진 것을 알아보기 위함). */
+  async _seedSnapshotOf(reader) {
+    const sites = new Set((await reader.getAll('sites')).map((row) => row.id));
+    const accounts = new Set((await reader.getAll('accounts')).map((row) => row.id));
+    return { sites, accounts };
+  }
+
+  /** 시드 계정에 실제 활동(보고 · 계약 · 근무태도)이 있는가 — 정리 전 확인. */
+  async _seedAccountHasActivity(accountId, reader) {
+    const key = String(accountId);
+    const reports = (await reader.getAll('reports')).some(
+      (row) => String(row.accountId || '') === key || (row.leaderId && String(row.leaderId) === key),
+    );
+    if (reports) return true;
+    const contracts = (await reader.getAll('staffContracts')).some((row) => String(row.accountId || '') === key);
+    if (contracts) return true;
+    const checks = (await reader.getAll('staffChecks')).some((row) => String(row.accountId || '') === key);
+    if (checks) return true;
+    const grants = (await reader.getAll('grants')).some((row) => String(row.accountId || '') === key);
+    return grants;
+  }
+
+  /**
+   * v2.26.0 (#5736) — 기기에 남은 시드(예시) 업체 · 팀장을 정리합니다.
+   *  · 대표(최고관리자) 기기에서만 동작합니다(시드를 받는 기기와 같은 범위).
+   *  · 서버가 마지막으로 확정한 목록(meta 'serverSnapshot')에 있으면 절대 건드리지 않습니다.
+   *  · 지운 장부(meta deletedSites · deletedAccounts · deletedSiteCodes)에 있거나,
+   *    전체 동기화로 방금 사라진 시드 행만 지웁니다.
+   *  · 지운 행은 장부에 남겨, 다른 기기 · 다음 실행에서도 다시 들어오지 않게 합니다.
+   */
+  async _reconcileSeedData(before = null) {
+    if (!this._seedAllowed()) return 0;
+    const reader = this._localAdapter || this._baseAdapter || this.adapter;
+    if (!reader) return 0;
+    let sites = await reader.getAll('sites');
+    let accounts = await reader.getAll('accounts');
+    const siteIds = new Set(sites.map((row) => row.id));
+    const accountIds = new Set(accounts.map((row) => row.id));
+    let removed = 0;
+
+    // ⓪ 지운 기록 모으기 — 장부 + 지운 업장에 묶여 중지된 고객 계정의 removedSiteId
+    const deletedSiteIds = new Set(await this.listDeletedSites());
+    const deletedCodes = new Set(await this.listDeletedSiteCodes());
+    const deletedAccountIds = new Set(await this.listDeletedAccounts());
+    for (const account of accounts) {
+      if (account && account.removedSiteId) deletedSiteIds.add(String(account.removedSiteId));
+    }
+
+    // ① 마지막 서버 기준 (대표 토큰으로 받은 목록만 저장됩니다)
+    const snapshot = await this.getSetting('serverSnapshot', null).catch(() => null);
+    const serverSites = snapshot && Array.isArray(snapshot.sites) ? new Set(snapshot.sites.map(String)) : null;
+    const serverAccounts = snapshot && Array.isArray(snapshot.accounts) ? new Set(snapshot.accounts.map(String)) : null;
+
+    // ② 전체 동기화로 방금 사라진 시드 행은 장부에 남깁니다(다른 기기도 같은 기준을 갖도록).
+    if (before && before.sites && before.accounts) {
+      for (const site of buildSites()) {
+        if (before.sites.has(site.id) && !siteIds.has(site.id)) await this._rememberDeletedSite(site.id, site.code);
+      }
+      for (const account of buildSeedData().accounts) {
+        if (before.accounts.has(account.id) && !accountIds.has(account.id)) await this._rememberDeletedAccount(account.id);
+      }
+    }
+
+    // ③ 시드 업체 — 서버에 있으면 그대로, 지운 기록이 있거나 서버 기준에 없으면 정리합니다.
+    for (const site of buildSites()) {
+      if (!siteIds.has(site.id)) continue;
+      if (serverSites && serverSites.has(site.id)) continue; // 서버에 실제로 있는 업장
+      let drop = deletedSiteIds.has(site.id) || deletedCodes.has(normalizeCode(site.code));
+      // 대표 토큰으로 받은 서버 목록에 없는 시드 업장 = 예전에 잘못 들어간 잔재
+      if (!drop && serverSites) drop = true;
+      if (!drop) continue;
+      // 아직 서버에 못 올린 보고가 이 업장에 남아 있으면 지우지 않습니다(자료 보호).
+      const reports = (await reader.getAll('reports')).some((row) => String(row.siteId || '') === String(site.id));
+      if (reports) continue;
+      await reader.remove('sites', site.id);
+      siteIds.delete(site.id);
+      removed += 1;
+      await this._rememberDeletedSite(site.id, site.code);
+    }
+
+    // ④ 시드 계정 — 지운 장부에 있거나, 서버 기준에 없는 시드 계정은 기기에서 지웁니다.
+    const me = this.sessionScope && this.sessionScope.accountId ? String(this.sessionScope.accountId) : '';
+    for (const account of buildSeedData().accounts) {
+      if (!accountIds.has(account.id)) continue;
+      if (me && me === String(account.id)) continue; // 지금 로그인한 본인은 그대로
+      if (serverAccounts && serverAccounts.has(account.id)) continue;
+      let drop = deletedAccountIds.has(account.id);
+      if (!drop && serverAccounts) {
+        // 대표 토큰으로 받은 서버 목록에 없는 시드 계정 = 예전에 잘못 들어간 잔재
+        drop = true;
+      }
+      if (!drop && !serverAccounts) {
+        // 서버 기준이 없을 때(토큰 끊김) — 지운 업장에만 묶여 있고 활동이 없는 시드 **팀장**만 정리합니다.
+        //  (고객 계정은 서버에 그대로 있는 경우가 많아 건드리지 않고, 화면에서만 접어 둡니다.)
+        if (account.role !== 'leader') continue;
+        const links = (account.assignedSiteIds || []).map(String).concat(account.siteId ? [String(account.siteId)] : []);
+        drop = links.length > 0 && links.every((id) => deletedSiteIds.has(id));
+        if (drop) drop = !(await this._seedAccountHasActivity(account.id, reader));
+      }
+      if (!drop) continue;
+      await reader.remove('accounts', account.id);
+      accountIds.delete(account.id);
+      removed += 1;
+      await this._rememberDeletedAccount(account.id);
+    }
+
+    if (removed) {
+      accounts = await reader.getAll('accounts');
+      sites = await reader.getAll('sites');
+      this._notify();
+    }
+    return removed;
+  }
+
   /**
    * 1회용 코드 입장은 아직 그 사람의 범위 밖입니다 — 코드가 업장을 정하므로
    * 기기 저장소 원본에서 코드를 확인합니다(화면에는 확인된 1건만 넘어감).
@@ -5104,9 +5228,13 @@ export class Store {
    */
   async syncAfterLogin() {
     if (!this.remote) return { mode: 'local', rows: 0 };
+    // v2.26.0 — 로그인 전 이 기기에만 적힌 삭제 장부를 지키고, 서버 장부와 합칩니다.
+    const ledger = await this._readDeletionLedgers().catch(() => null);
     try {
       const result = await this.remote.resume(this._localAdapter || this.rawAdapter || this.adapter);
       this.syncStatus = this.remote.status;
+      await this._mergeDeletionLedgers(ledger);
+      await this._reconcileSeedData();
       // v2.18.1 — 로그인 직후 서버가 준 프리셋 목록을 캐시에 올립니다.
       await this.loadPresets().catch(() => null);
       return result;
@@ -5165,6 +5293,37 @@ export class Store {
     }
   }
 
+  /**
+   * v2.26.0 — 방금 한 일이 서버에도 반영됐는지 확인합니다.
+   *  화면은 이 결과를 보고 ‘서버에 바로 저장되었습니다’를 말할지, ‘다시 로그인하면 반영됩니다’를
+   *  말할지 정합니다. (예전에는 무조건 저장됐다고 알려, 서버에 남은 업장이 나중에 다시 나타났습니다.)
+   *  → { mode: 'local'|'synced'|'login'|'offline'|'error'|'denied', ok, pending, message }
+   */
+  async _settleServerWrite() {
+    const remote = this.remote;
+    if (!remote) {
+      return { mode: 'local', ok: true, pending: 0, denied: 0, message: '기기에 저장했습니다(이 기기 전용).' };
+    }
+    let result = null;
+    try {
+      result = typeof remote.flushNow === 'function' ? await remote.flushNow() : null;
+    } catch (error) {
+      result = null;
+    }
+    if (result && result.mode) return result;
+    // flushNow 가 없는 구형 동기화 계층 — 결과를 확인할 수 없음을 정직하게 알립니다.
+    const pending = Array.isArray(remote.queue) ? remote.queue.length : 0;
+    return {
+      mode: remote.authorized ? 'error' : 'login',
+      ok: false,
+      pending,
+      denied: 0,
+      message: remote.authorized
+        ? '서버 저장 결과를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.'
+        : '로그인이 끊겨 있어 기기에만 저장했습니다. 다시 로그인하면 서버에 반영됩니다.',
+    };
+  }
+
   /** Keep data written by older versions readable (photo groups, accounts). */
   async _migrate() {
     // 고객 · 관리팀장 기기에는 예시 업체 · 다른 직원 자료를 다시 넣지 않습니다 (v2.16.2).
@@ -5172,7 +5331,10 @@ export class Store {
     // v2.17.1 — 서버에 연결된 기기(로그인 세션 있음)는 **서버가 기준**입니다.
     //  여기서 시드(예시 업장 · 계정 · 코드)를 다시 채우면 대표가 지운 업장이 되살아나고
     //  그 값이 서버로 다시 올라갑니다. 그래서 서버에 붙은 기기에서는 시드 보충을 하지 않습니다.
-    if (this.remote && this.remote.authorized) return;
+    // v2.26.0 (#5736) — 서버 동기화가 붙은 앱은 **토큰이 끊긴(‘로그인 필요’) 상태에서도** 시드를 넣지 않습니다.
+    //  예전에는 authorized 일 때만 막아서, 토큰만 만료된 대표 폰에 예시 업체 4곳 · 팀장 2명이
+    //  다시 채워져 지운 업체가 화면에 되살아났습니다. (데모 · 로컬 전용 모드는 그대로 동작합니다.)
+    if (this.remote) return;
     const reports = await this.adapter.getAll('reports');
     for (const report of reports) {
       if (Array.isArray(report.photos)) {
@@ -5273,7 +5435,11 @@ export class Store {
     if (!sites.length) return; // an empty store is filled by _seedIfEmpty()
     const ids = new Set(sites.map((site) => site.id));
     const codes = new Set(sites.map((site) => normalizeCode(site.code)));
+    // v2.26.0 — 대표가 지운 업장(삭제 장부)은 시드로도 다시 넣지 않습니다.
+    const deletedIds = new Set(await this.listDeletedSites());
+    const deletedCodes = new Set(await this.listDeletedSiteCodes());
     for (const site of buildSites()) {
+      if (deletedIds.has(site.id) || deletedCodes.has(normalizeCode(site.code))) continue;
       if (ids.has(site.id) || codes.has(normalizeCode(site.code))) continue;
       await this.adapter.put('sites', JSON.parse(JSON.stringify(site)));
       ids.add(site.id);
@@ -5713,8 +5879,11 @@ export class Store {
     if (!rows.length) return; // no accounts yet: _seedIfEmpty() writes the full seed
     const ids = new Set(rows.map((row) => row.id));
     const phones = new Set(rows.map((row) => normalizePhone(row.phone)));
+    // v2.26.0 — 대표가 지운 팀장 계정(삭제 장부)은 시드로도 다시 넣지 않습니다.
+    const deletedIds = new Set(await this.listDeletedAccounts());
     const { accounts: seedAccounts } = buildSeedData();
     for (const account of seedAccounts) {
+      if (deletedIds.has(account.id)) continue;
       if (ids.has(account.id) || phones.has(normalizePhone(account.phone))) continue;
       await this.adapter.put('accounts', account);
       ids.add(account.id);
@@ -5762,13 +5931,38 @@ export class Store {
     const { sites, reports, accounts, roomCodes, grants, quotes, contracts, staffContracts, staffChecks, supplyCatalog, supplyOrders } = buildSeedData();
     // v2.19.0 — 대표가 지운 계약서는 시드로도 넣지 않습니다.
     const deletedStaff = new Set(await this.listDeletedStaffContracts());
-    for (const site of sites) await this.adapter.put('sites', site);
-    for (const report of reports) await this.adapter.put('reports', report);
-    for (const account of accounts) await this.adapter.put('accounts', account);
-    for (const code of roomCodes) await this.adapter.put('roomCodes', code);
-    for (const grant of grants) await this.adapter.put('grants', grant);
-    for (const quote of quotes) await this.adapter.put('quotes', quote);
-    for (const contract of contracts) await this.adapter.put('contracts', contract);
+    // v2.26.0 — 대표가 지운 업장 · 팀장 계정도 시드로 넣지 않습니다.
+    const deletedSiteIds = new Set(await this.listDeletedSites());
+    const deletedSiteCodes = new Set((await this.listDeletedSiteCodes()).map(normalizeCode));
+    const deletedAccountIds = new Set(await this.listDeletedAccounts());
+    for (const site of sites) {
+      if (deletedSiteIds.has(site.id) || deletedSiteCodes.has(normalizeCode(site.code))) continue;
+      await this.adapter.put('sites', site);
+    }
+    for (const report of reports) {
+      if (report.siteId && deletedSiteIds.has(report.siteId)) continue;
+      await this.adapter.put('reports', report);
+    }
+    for (const account of accounts) {
+      if (deletedAccountIds.has(account.id)) continue;
+      await this.adapter.put('accounts', account);
+    }
+    for (const code of roomCodes) {
+      if (code.siteId && deletedSiteIds.has(code.siteId)) continue;
+      await this.adapter.put('roomCodes', code);
+    }
+    for (const grant of grants) {
+      if (grant.siteId && deletedSiteIds.has(grant.siteId)) continue;
+      await this.adapter.put('grants', grant);
+    }
+    for (const quote of quotes) {
+      if (quote.siteId && deletedSiteIds.has(quote.siteId)) continue;
+      await this.adapter.put('quotes', quote);
+    }
+    for (const contract of contracts) {
+      if (contract.siteId && deletedSiteIds.has(contract.siteId)) continue;
+      await this.adapter.put('contracts', contract);
+    }
     for (const staff of staffContracts) {
       if (deletedStaff.has(staff.id)) continue;
       await this.adapter.put('staffContracts', staff);
@@ -6169,6 +6363,11 @@ export class Store {
     const summary = await this.siteRemovalSummary(siteId, { actor });
     const site = summary.site;
     const now = new Date().toISOString();
+    // v2.26.0 — 삭제 중의 기기 쓰기(행 삭제 · 연결 정리)는 로그인이 끊겨 있어도 남겨 두었다가
+    //  다시 로그인하면 서버로 보냅니다. 그래야 ‘화면에서만 지워지고 서버에는 남는’ 일이 없습니다.
+    const sync = this.remote;
+    const previousDurable = sync && typeof sync.beginDurable === 'function' ? sync.beginDurable() : null;
+    try {
 
     const reports = (await this.adapter.getAll('reports')).filter((row) => row.siteId === siteId);
     for (const report of reports) {
@@ -6224,7 +6423,10 @@ export class Store {
     }
 
     await this.adapter.remove('sites', siteId);
+    // v2.26.0 — 지운 업장은 장부에 남겨 시드 · 복구 경로에서 영구 제외합니다.
+    await this._rememberDeletedSite(site.id, site.code);
     this._notify();
+    const remote = await this._settleServerWrite();
     return {
       site: { id: site.id, name: site.name, code: site.code },
       reports: reports.length,
@@ -6234,7 +6436,11 @@ export class Store {
       staffContracts: summary.staffContracts,
       quotes: summary.quotes,
       agreements: summary.agreements,
+      remote,
     };
+    } finally {
+      if (sync && typeof sync.endDurable === 'function') sync.endDurable(previousDurable);
+    }
   }
 
   /** 객체 안에 들어 있는 사진 참조(ph…) id 를 모두 모음니다 — 사진 행 정리용. */
@@ -6300,6 +6506,10 @@ export class Store {
       throw new StoreError('self-protected', '본인 계정은 제거할 수 없습니다.');
     }
     const now = new Date().toISOString();
+    // v2.26.0 — 삭제 중의 기기 쓰기는 로그인이 끊겨 있어도 남겨 두었다가 다시 로그인하면 서버로 보냅니다.
+    const sync = this.remote;
+    const previousDurable = sync && typeof sync.beginDurable === 'function' ? sync.beginDurable() : null;
+    try {
 
     // 1) 즉시 로그인 차단 (기기 + 서버)
     await this.adapter.put('accounts', { ...account, active: false, removedAt: now, updatedAt: now });
@@ -6320,14 +6530,22 @@ export class Store {
     // 4) 계정 행 삭제 — 서버에서도 DELETE(대표만), Auth 멤버는 트리거가 비활성 처리
     await this.adapter.remove('accounts', accountId);
 
+    // v2.26.0 — 지운 계정은 장부에 남겨 시드로 다시 들어오지 않게 합니다.
+    await this._rememberDeletedAccount(account.id);
+
     this._notify();
+    const remote = await this._settleServerWrite();
     return {
       account: { id: account.id, name: account.name, title: account.title || '팀장' },
       sites: summary.sites,
       contracts: summary.contracts,
       checks: summary.checks,
       grants: summary.grants,
+      remote,
     };
+    } finally {
+      if (sync && typeof sync.endDurable === 'function') sync.endDurable(previousDurable);
+    }
   }
 
   async updateSite(id, patch = {}, { actor = null } = {}) {
@@ -10465,6 +10683,87 @@ export class Store {
   async listDeletedStaffContracts() {
     const list = await this.getSetting('deletedStaffContracts', []);
     return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
+  }
+
+  /* ---------------- v2.26.0 — 업장 · 계정 삭제 장부 (대표 전용) ---------------- */
+
+  /** 대표가 지운 업장 id — 시드 · 복구 경로가 같은 업장을 다시 넣지 않도록 남겨 둡니다. */
+  async listDeletedSites() {
+    const list = await this.getSetting('deletedSites', []);
+    return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
+  }
+
+  /** 대표가 지운 업장의 고유코드 — id 가 달라도 같은 코드로는 다시 들어오지 않게. */
+  async listDeletedSiteCodes() {
+    const list = await this.getSetting('deletedSiteCodes', []);
+    return Array.isArray(list) ? list.filter(Boolean).map((code) => normalizeCode(code)) : [];
+  }
+
+  /** 대표가 지운 팀장 · 직원 계정 id — 시드가 같은 계정을 다시 넣지 않도록. */
+  async listDeletedAccounts() {
+    const list = await this.getSetting('deletedAccounts', []);
+    return Array.isArray(list) ? list.filter(Boolean).map(String) : [];
+  }
+
+  async _rememberDeletedSite(id, code = '') {
+    const key = toText(id);
+    if (!key) return;
+    const list = await this.listDeletedSites();
+    if (!list.includes(key)) {
+      list.push(key);
+      await this.setSetting('deletedSites', list);
+    }
+    const normalized = normalizeCode(code);
+    if (!normalized) return;
+    const codes = await this.listDeletedSiteCodes();
+    if (!codes.includes(normalized)) {
+      codes.push(normalized);
+      await this.setSetting('deletedSiteCodes', codes);
+    }
+  }
+
+  async _rememberDeletedAccount(id) {
+    const key = toText(id);
+    if (!key) return;
+    const list = await this.listDeletedAccounts();
+    if (list.includes(key)) return;
+    list.push(key);
+    await this.setSetting('deletedAccounts', list);
+  }
+
+  /** 삭제 장부 네 가지(업장 · 코드 · 계정 · 계약서)를 한 번에 읽습니다. */
+  async _readDeletionLedgers() {
+    return {
+      deletedSites: await this.listDeletedSites(),
+      deletedSiteCodes: await this.listDeletedSiteCodes(),
+      deletedAccounts: await this.listDeletedAccounts(),
+      deletedStaffContracts: await this.listDeletedStaffContracts(),
+    };
+  }
+
+  /**
+   * 로그인 전 기기에만 적힌 삭제 장부를 서버가 준 장부와 합칩니다.
+   *  (전체 동기화는 기기 전용 값만 남기므로, 합쳐서 다시 올려야 다른 기기도 같은 기준을 갖습니다.)
+   */
+  async _mergeDeletionLedgers(before) {
+    if (!before) return false;
+    let changed = false;
+    for (const key of ['deletedSites', 'deletedSiteCodes', 'deletedAccounts', 'deletedStaffContracts']) {
+      const previous = Array.isArray(before[key]) ? before[key] : [];
+      if (!previous.length) continue;
+      const current = await this.getSetting(key, []);
+      const list = Array.isArray(current) ? current.map(String) : [];
+      const merged = list.slice();
+      for (const value of previous) {
+        const text = String(value || '');
+        if (!text || merged.includes(text)) continue;
+        merged.push(text);
+      }
+      if (merged.length === list.length) continue;
+      await this.setSetting(key, merged);
+      changed = true;
+    }
+    return changed;
   }
 
   async _rememberDeletedStaffContract(id) {

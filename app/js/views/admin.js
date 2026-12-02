@@ -1183,6 +1183,41 @@ export function createAdminView(container) {  const state = {
 
   /* ---------------- 업장 제거 · 팀장 제거 (v2.16.4 · 최고관리자 전용) ---------------- */
 
+  /**
+   * v2.26.0 (#5736) — 제거 뒤 서버에 실제로 저장됐는지에 맞는 문구를 돌려줍니다.
+   *  예전에는 무조건 “서버에 바로 저장되었습니다”라고 해서, 토큰이 끊긴 폰에서 지운 업장이
+   *  서버에 남은 채로 나중에 다시 내려오는 일을 사용자가 알아챌 수 없었습니다.
+   */
+  function removalSaveNotice(remote, what = '제거') {
+    const state = (remote && remote.mode) || 'local';
+    const pending = (remote && remote.pending) || 0;
+    const denied = (remote && remote.denied) || 0;
+    if (state === 'synced') return { tone: 'default', text: '서버에 바로 저장되었습니다 — 저장 버튼을 따로 누를 필요 없습니다.' };
+    if (state === 'local') return { tone: 'default', text: '이 기기 전용 모드라 기기에만 저장했습니다.' };
+    if (state === 'login') {
+      return {
+        tone: 'error',
+        text: `다만 로그인이 끊겨 서버에는 아직 반영되지 않았습니다${pending ? `(대기 ${pending}건)` : ''} — [로그아웃] 후 다시 로그인하면 서버에도 그대로 반영됩니다.`,
+      };
+    }
+    if (state === 'offline') {
+      return {
+        tone: 'error',
+        text: `다만 지금은 오프라인이라 서버 저장이 미리지지 않았습니다${pending ? `(대기 ${pending}건)` : ''} — 연결되면 자동으로 다시 보냅니다.`,
+      };
+    }
+    if (state === 'denied') {
+      return {
+        tone: 'error',
+        text: `다만 서버가 권한 때문에 거절했습니다${denied ? `(${denied}건)` : ''}. 대표 계정으로 다시 로그인해 확인해 주세요.`,
+      };
+    }
+    return {
+      tone: 'error',
+      text: `다만 서버 저장이 지연되고 있습니다${pending ? `(대기 ${pending}건)` : ''} — 연결되면 자동으로 다시 보냅니다.`,
+    };
+  }
+
   async function removeSiteCard(siteId, button) {
     if (!isCeoNow()) {
       toast('업장 제거는 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
@@ -1212,10 +1247,11 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteSite(siteId, { actor: state.session });
       await render();
+      const saved = removalSaveNotice(result.remote, '제거');
       toast(
-        `${result.site.name} 업장을 제거했습니다. 서버에 바로 저장되었습니다 — 저장 버튼을 따로 누를 필요 없습니다. ` +
+        `${result.site.name} 업장을 제거했습니다. ${saved.text} ` +
           `(보고 ${result.reports}건 · 코드 ${result.codes}개 정리)`,
-        { duration: 8000 },
+        { duration: 9000, tone: saved.tone },
       );
     } catch (error) {
       toast(error.message || '업장을 제거하지 못했습니다.', { tone: 'error' });
@@ -1256,10 +1292,11 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteAccount(accountId, { actor: state.session });
       await render();
+      const saved = removalSaveNotice(result.remote, '제거');
       toast(
-        `${result.account.name} ${result.account.title} 계정을 제거했습니다. 서버에 바로 저장되었습니다 — 저장 버튼을 따로 누를 필요 없습니다. ` +
+        `${result.account.name} ${result.account.title} 계정을 제거했습니다. ${saved.text} ` +
           `담당 ${result.sites}곳은 미배정이 되었습니다.`,
-        { duration: 8000 },
+        { duration: 9000, tone: saved.tone },
       );
     } catch (error) {
       toast(error.message || '팀장을 제거하지 못했습니다.', { tone: 'error' });
@@ -1274,6 +1311,74 @@ export function createAdminView(container) {  const state = {
    */
   function isCeoNow() {
     return isCeoActor(state.session);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v2.26.0 (#5736) — 관리자 상단 동기화 안내 배너                       */
+  /*  토큰이 끊기면(‘로그인 필요’) 이 기기 자료만 보인다는 사실과         */
+  /*  다시 로그인하면 서버와 맞춘다는 안내를 화면에 계속 남깁니다.         */
+  /* ------------------------------------------------------------------ */
+
+  function syncNoticeContent(remote) {
+    if (!remote) return null;
+    const denied = Array.isArray(remote.denied) ? remote.denied.length : 0;
+    const pending = Array.isArray(remote.queue) ? remote.queue.length : 0;
+    if (remote.status === 'login') {
+      return {
+        tone: 'warn',
+        title: '로그인 필요 — 다시 로그인하면 서버와 맞춰집니다',
+        text:
+          '지금은 이 기기에 저장된 자료만 보입니다. 업장·팀장을 추가하거나 지우기 전에 [로그아웃] → 다시 로그인해 주세요. ' +
+          '그래야 서버와 같은 내용이 됩니다.' +
+          (pending ? ` (아직 서버에 못 보낸 변경 ${pending}건)` : ''),
+      };
+    }
+    if (remote.status === 'offline') {
+      return {
+        tone: 'warn',
+        title: '오프라인 — 기기 자료로 동작 중입니다',
+        text:
+          '연결되면 바뀐 내용을 서버에 자동으로 저장합니다.' +
+          (pending ? ` 지금 서버에 못 보낸 변경이 ${pending}건 있습니다.` : ''),
+      };
+    }
+    if (remote.status === 'error') {
+      return {
+        tone: 'error',
+        title: denied ? '서버가 일부 변경을 거절했습니다' : '서버 저장이 지연되고 있습니다',
+        text: denied
+          ? `권한이 없는 변경 ${denied}건을 서버가 받지 않았습니다. 대표 계정으로 다시 로그인해 확인해 주세요.`
+          : '연결되면 자동으로 다시 보냅니다. 지금 화면은 기기에 저장된 내용입니다.',
+      };
+    }
+    return null;
+  }
+
+  function syncNoticeTemplate() {
+    if (!store.remote) return '';
+    const current = syncNoticeContent(store.remote);
+    return `
+      <div class="sync-notice" data-sync-notice data-tone="${esc(current ? current.tone : 'info')}" ${current ? '' : 'hidden'}>
+        <strong data-sync-notice-title>${esc(current ? current.title : '')}</strong>
+        <p data-sync-notice-text>${esc(current ? current.text : '')}</p>
+      </div>`;
+  }
+
+  /** 배너를 다시 그리지 않고 상태만 바꿉니다(토스트 대신 화면에 남는 안내). */
+  function paintSyncNotice() {
+    const box = container.querySelector('[data-sync-notice]');
+    if (!box) return;
+    const current = syncNoticeContent(store.remote);
+    const title = box.querySelector('[data-sync-notice-title]');
+    const text = box.querySelector('[data-sync-notice-text]');
+    if (!current) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.dataset.tone = current.tone;
+    if (title) title.textContent = current.title;
+    if (text) text.textContent = current.text;
   }
 
   function canDownloadOriginals() {
@@ -5154,7 +5259,16 @@ export function createAdminView(container) {  const state = {
     accounts.forEach((row) => {
       if (row.name) state.teamTitles[row.name] = row.title || (row.role === 'admin' ? '대표' : '팀장');
     });
-    const customers = accounts.filter((account) => account.role === 'customer');
+    // v2.26.0 (#5736) — 지운 업장에 묶여 중지된 고객 계정은 목록과 섞이지 않게 따로 모읍니다.
+    const siteIdSet = new Set(sites.map((site) => site.id));
+    const isOrphanCustomer = (account) =>
+      account.role === 'customer' &&
+      account.active === false &&
+      !!account.removedSiteId &&
+      (!account.siteId || !siteIdSet.has(account.siteId));
+    const customerRows = accounts.filter((account) => account.role === 'customer');
+    const orphanCustomers = customerRows.filter(isOrphanCustomer);
+    const customers = customerRows.filter((account) => !isOrphanCustomer(account));
     const grants = await store.listGrants({}, actor);
     const revenue = await store.revenueSummary(actor);
     // 9단계 — 이 달 청구 · 입금 · 미수금 · 도급 정산 (업장 안 invoices[] · payouts[])
@@ -5274,6 +5388,8 @@ export function createAdminView(container) {  const state = {
         <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
       </div>
       ${modeSwitchTemplate(getWorkMode())}
+
+      ${syncNoticeTemplate()}
 
       ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal })}
 
@@ -5404,8 +5520,34 @@ export function createAdminView(container) {  const state = {
                   <span class="badge ${granted ? 'badge--done' : account.contactConfirmedAt ? 'badge--done' : 'badge--wait'}">${granted ? '방 입장 완료' : account.contactConfirmedAt ? '담당자 확인' : '코드 대기'}</span>
                 </div>`;
             })
-            .join('')}
+            .join('') || '<p class="tiny muted">입장 중인 고객 계정이 없습니다.</p>'}
         </div>
+        ${
+          orphanCustomers.length
+            ? `<details class="orphan-customers" data-orphan-customers>
+                 <summary>지운 업장에 남은 고객 계정 ${orphanCustomers.length}개 — 목록에서 숨겠습니다</summary>
+                 <p class="orphan-customers__note">
+                   업장을 제거할 때 함께 <strong>중지</strong>된 계정입니다(로그인 불가). 고객 문의·보고 기록이 없어 그대로 두어도 되고,
+                   같은 번호로 다시 초대하면 새 계정으로 입장합니다.
+                 </p>
+                 <div class="staff-list">
+                   ${orphanCustomers
+                     .map((account) => `
+                       <div class="staff-row" data-customer-account="${esc(account.id)}" data-inactive="true">
+                         <div class="staff-row__who">
+                           <span class="avatar" aria-hidden="true">${esc(account.name.slice(0, 1))}</span>
+                           <div>
+                             <strong>${esc(account.name)} ${esc(account.title || '')}</strong>
+                             <span>${esc(account.phonePretty || account.phone)} · 지운 업장 ${esc(account.removedSiteId || '')}</span>
+                           </div>
+                         </div>
+                         <span class="badge badge--wait">중지</span>
+                       </div>`)
+                     .join('')}
+                 </div>
+               </details>`
+            : ''
+        }
       </section>
 
       </div>
@@ -5602,6 +5744,7 @@ export function createAdminView(container) {  const state = {
           <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
         </div>
         ${modeSwitchTemplate(getWorkMode())}
+        ${syncNoticeTemplate()}
         ${
           getWorkMode() === 'staff'
             ? '<p class="hint" data-manager-staff-mode>직원 모드입니다 — 담당팀 화면에서 본인 관리업장의 보고서를 쓰고, 관리자 화면은 보지 않습니다.</p>'
@@ -5644,10 +5787,12 @@ export function createAdminView(container) {  const state = {
         (store.permFor('manager', 'manageSupply')
           ? supplyNeedsBoardTemplate(allowed, { viewer: { role: 'leader', name: session.name } })
           : '');
+      paintSyncNotice();
       return;
     }
 
     container.innerHTML = await dashboardTemplate(session);
+    paintSyncNotice();
   }
 
   /* ---------------- 4단계 — 인수인계 · 팀장 배정 저장 ---------------- */
@@ -7751,6 +7896,10 @@ export function createAdminView(container) {  const state = {
     container.addEventListener('click', onClick);
     container.addEventListener('change', onChange);
     container.addEventListener('input', onInput);
+    // v2.26.0 — 로그인·연결 상태가 바뀌면 상단 동기화 안내 배너도 바로 따라갑니다.
+    if (store.remote && typeof store.remote.onStatus === 'function') {
+      store.remote.onStatus(() => paintSyncNotice());
+    }
     // 단가 관리 상자를 열어 둔 채로 저장해도 그대로 열려 있게 합니다.
     container.addEventListener(
       'toggle',

@@ -233,6 +233,15 @@ function bindSyncStatus() {
   const pill = $('#sync-pill');
   const remote = store.remote;
   document.documentElement.dataset.sync = remote ? remote.status : 'local';
+  // v2.26.0 (#5736) — 서버가 권한 때문에 거절한 변경(403)을 조용히 버리지 않고 알립니다.
+  document.addEventListener('kec:sync-denied', (event) => {
+    const count = (event.detail && event.detail.count) || 0;
+    if (!count) return;
+    toast(`서버가 권한 밖 변경 ${count}건을 거절했습니다 — 대표 계정으로 다시 로그인해 확인해 주세요.`, {
+      tone: 'error',
+      duration: 10000,
+    });
+  });
   if (!pill) return;
   if (!remote) {
     pill.hidden = true;

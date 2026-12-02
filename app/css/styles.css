@@ -5695,3 +5695,38 @@ body.coord-picker-open { overflow: hidden; }
 .coord-picker__actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .coord-picker__actions .btn--primary { margin-left: auto; }
 .coord-picker .leaflet-container { font: inherit; }
+
+/* ---------- 47. 동기화 안내 배너 (v2.26.0 · #5736) ---------- */
+/* 토큰이 끊겨 ‘로그인 필요’일 때 관리자 화면 맨 위에 늘 보이게 둡니다.
+   (예전에는 앱을 열 때 토스트 한 번만 떠서, 그 뒤로는 기기 자료를 서버 자료로 오해했습니다.) */
+.sync-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-left: 4px solid var(--gold-500);
+}
+.sync-notice[hidden] { display: none; }
+.sync-notice strong { font-size: 13px; font-weight: 800; letter-spacing: -.01em; }
+.sync-notice p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.sync-notice[data-tone="error"] { border-left-color: var(--danger); background: var(--danger-100); }
+.sync-notice[data-tone="error"] strong { color: var(--danger); }
+.sync-notice[data-tone="warn"] { background: var(--gold-100); }
+.sync-notice[data-tone="warn"] strong { color: var(--gold-600); }
+.sync-notice[data-tone="info"] strong { color: var(--brand-700); }
+
+/* 지운 업장에 남은 고객 계정 — 목록과 섞이지 않게 접어 둡니다. */
+.orphan-customers { margin-top: 10px; }
+.orphan-customers > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 6px 0;
+}
+.orphan-customers[open] > summary { color: var(--ink); }
+.orphan-customers__note { margin: 6px 0 8px; font-size: 11.5px; color: var(--muted); line-height: 1.55; }

@@ -72,8 +72,24 @@ export const SYNC_TABLES = Object.keys(COLLECTION_OF);
 /**
  * 기기마다 달라야 하는 값 — 서버로 올리지도, 받지도 않습니다.
  * 로그인 세션이 서버를 타면 다른 폰이 대표 계정으로 열리므로 반드시 막습니다.
+ * v2.26.0 — 보내지 못한 쓰기 대기열(syncQueue) · 마지막 서버 기준(serverSnapshot)도 기기 값입니다.
  */
-export const DEVICE_LOCAL_KEYS = Object.freeze({ meta: ['session'] });
+export const DEVICE_LOCAL_KEYS = Object.freeze({ meta: ['session', 'syncQueue', 'serverSnapshot', 'syncDenied'] });
+
+/**
+ * v2.26.0 — 동기화(전체 비교) 때 지우지 않고 남기는 meta 키.
+ * 삭제 장부는 ‘이 기기에서 지운 기록’이므로, 서버에 아직 못 올렸더라도
+ * 전체 동기화 한 번에 사라지면 안 됩니다(그러면 지운 업체가 다시 살아납니다).
+ */
+export const KEPT_LOCAL_META_KEYS = Object.freeze([
+  'deletedSites',
+  'deletedSiteCodes',
+  'deletedAccounts',
+  'deletedStaffContracts',
+]);
+
+/** 보내지 못한 쓰기 대기열을 담아 두는 meta 키(기기 전용). */
+export const QUEUE_META_KEY = 'syncQueue';
 
 export function isDeviceLocal(table, key) {
   const list = DEVICE_LOCAL_KEYS[table];
@@ -574,6 +590,14 @@ export class SupabaseSync {
     this.local = null;
     this.store = null;
     this.queue = [];
+    /** v2.26.0 — 서버가 거절(403)한 변경 기록. 조용히 버리지 않고 화면에 알립니다. */
+    this.denied = [];
+    this.lastDenied = 0;
+    this._queueRestored = false;
+    this._queueSaving = false;
+    this._queueDirty = false;
+    /** 업장 · 팀장 삭제를 기록하는 동안의 쓰기는 토큰이 없어도 대기열에 남깁니다. */
+    this.durableWrites = false;
     this.remoteTs = '';
     this.status = 'idle';
     this.message = '';
@@ -625,6 +649,8 @@ export class SupabaseSync {
    */
   async hydrate(adapter) {
     this.local = adapter;
+    // v2.26.0 — 지난번에 못 보낸 변경(특히 삭제)을 기기에서 되살려 다시 시도합니다.
+    await this._restoreQueue();
     // 로그인 전에는 서버를 손대지 않습니다(기기 데이터를 지우지 않음).
     if (!this.authorized) {
       this.setStatus('login', '로그인하면 서버와 맞춥니다');
@@ -660,6 +686,8 @@ export class SupabaseSync {
 
     const applied = await this._applyRemote(rows, { replaceTables: true });
     this.remoteTs = maxUpdatedAt(rows);
+    // v2.26.0 — 마지막으로 서버가 준 업장·계정 목록을 기기에 남겨 둡니다(토큰이 끊겨도 이 기준으로 정리).
+    await this._saveSnapshot(rows);
     this.setStatus('synced', '서버 연결됨');
     return { mode: 'pulled', rows: applied };
   }
@@ -679,12 +707,117 @@ export class SupabaseSync {
     return result;
   }
 
-  /** 로그아웃 — 큐를 버리고 서버 읽기/쓰기를 멈춥니다. */
+  /** 로그아웃 — 서버 읽기/쓰기를 멈춥니다. 지우라고 남긴 삭제 대기열은 지키고, 나머지는 버립니다. */
   logout() {
     this.stop();
-    this.queue = [];
+    this.queue = this.queue.filter((op) => op && op.durable);
+    this._saveQueue();
     this.remoteTs = '';
     this.setStatus('login', '로그인하면 서버와 맞춥니다');
+  }
+
+  /* ---------------- v2.26.0 — 기기에 남기는 쓰기 대기열 ---------------- */
+
+  /** 대기열을 저장할 기기 어댑터. (hydrate 전에는 아직 없습니다.) */
+  _queueAdapter() {
+    return this.local || null;
+  }
+
+  _serializeQueue() {
+    const ops = [];
+    for (const op of this.queue) {
+      if (!op || !op.type) continue;
+      if (op.type === 'put') {
+        ops.push({ type: 'put', table: op.table, rows: [...op.rows.entries()], durable: !!op.durable });
+      } else {
+        ops.push({ type: op.type, table: op.table, key: op.key, durable: !!op.durable });
+      }
+    }
+    return ops;
+  }
+
+  _deserializeQueue(list) {
+    const ops = [];
+    for (const item of list || []) {
+      if (!item || !item.type) continue;
+      if (item.type === 'put') {
+        const rows = new Map(Array.isArray(item.rows) ? item.rows : []);
+        if (rows.size) ops.push({ type: 'put', table: item.table, rows, durable: !!item.durable });
+      } else if (item.type === 'delete' && item.key) {
+        ops.push({ type: 'delete', table: item.table, key: String(item.key), durable: !!item.durable });
+      } else if (item.type === 'clear') {
+        ops.push({ type: 'clear', table: item.table, durable: !!item.durable });
+      }
+    }
+    return ops;
+  }
+
+  /** 앱을 닫아도 대기열이 사라지지 않게 기기 저장소(meta)에 적어 둡니다. */
+  async _saveQueue() {
+    const adapter = this._queueAdapter();
+    if (!adapter) return;
+    this._queueDirty = true;
+    if (this._queueSaving) return;
+    this._queueSaving = true;
+    try {
+      while (this._queueDirty) {
+        this._queueDirty = false;
+        await adapter.put('meta', { key: QUEUE_META_KEY, value: this._serializeQueue() });
+      }
+    } catch (error) {
+      console.warn('[sync] 대기열을 기기에 저장하지 못했습니다', error);
+    } finally {
+      this._queueSaving = false;
+    }
+  }
+
+  /** 기기에 남아 있던 대기열을 다시 읽어 옵니다(앱을 다시 열었을 때). */
+  async _restoreQueue() {
+    if (this._queueRestored) return;
+    this._queueRestored = true;
+    const adapter = this._queueAdapter();
+    if (!adapter) return;
+    let row = null;
+    try {
+      row = await adapter.get('meta', QUEUE_META_KEY);
+    } catch (error) {
+      return;
+    }
+    const restored = this._deserializeQueue(row && row.value);
+    if (!restored.length) return;
+    const seen = this._pendingKeys();
+    const fresh = restored.filter((op) => {
+      if (op.type === 'put') return [...op.rows.keys()].some((key) => !seen.has(`${op.table}::${key}`));
+      return !seen.has(`${op.table}::${op.key}`);
+    });
+    if (!fresh.length) return;
+    this.queue = fresh.concat(this.queue);
+    console.warn('[sync] 지난번에 못 보낸 변경을 다시 시도합니다', fresh.length);
+  }
+
+  /** 마지막으로 서버가 확정한 업장·계정 id — 토큰이 끊긴 기기를 이 기준으로 정리합니다. */
+  async _saveSnapshot(rows) {
+    const adapter = this._queueAdapter();
+    if (!adapter || !Array.isArray(rows) || !rows.length) return;
+    // 대표(최고관리자) 토큰으로 받은 전체 목록만 기준으로 삼습니다.
+    //  (고객·팀장 토큰은 자기 업장만 보이므로, 그걸 기준으로 삼으면 다른 업장을 지워 버립니다.)
+    const hasCeo = rows.some((row) => row && row.collection === 'accounts' && row.data && row.data.role === 'admin');
+    if (!hasCeo) return;
+    const sites = [];
+    const accounts = [];
+    for (const row of rows) {
+      if (!row || !row.id) continue;
+      if (row.collection === 'sites') sites.push(String(row.id));
+      else if (row.collection === 'accounts') accounts.push(String(row.id));
+    }
+    try {
+      await adapter.put('meta', {
+        key: 'serverSnapshot',
+        value: { sites, accounts, at: new Date().toISOString() },
+      });
+    } catch (error) {
+      /* 기준을 못 남겨도 동기화는 그대로 */
+    }
   }
 
   async _readLocalRows() {
@@ -760,6 +893,7 @@ export class SupabaseSync {
           const key = rowKey(value);
           if (!key || keep.has(key)) continue;
           if (isDeviceLocal(table, key)) continue;
+          if (table === 'meta' && KEPT_LOCAL_META_KEYS.includes(String(key))) continue;
           if (this._pendingKeys().has(`${table}::${key}`)) continue;
           await this.local.remove(table, key);
         }
@@ -810,7 +944,9 @@ export class SupabaseSync {
 
   queuePut(table, value) {
     if (!remoteCollection(table)) return;
-    if (!this.authorized) return; // 로그인 전에는 서버로 보내지 않습니다.
+    // 로그인 전에는 서버로 보내지 않습니다 — 단, 업장·팀장 삭제처럼 반드시 서버에 전해야 하는
+    // 변경(durableWrites)은 대기열에 남겨 두었다가 다시 로그인하면 보냅니다(v2.26.0).
+    if (!this.authorized && !this.durableWrites) return;
     const key = rowKey(value);
     if (!key) return;
     if (isDeviceLocal(table, key)) return; // 로그인 세션 등 기기 전용 값
@@ -818,25 +954,61 @@ export class SupabaseSync {
     if (last && last.type === 'put' && last.table === table) {
       last.rows.set(key, value);
     } else {
-      this.queue.push({ type: 'put', table, rows: new Map([[key, value]]) });
+      this.queue.push({ type: 'put', table, rows: new Map([[key, value]]), durable: !!this.durableWrites });
     }
     this._writes += 1;
+    this._saveQueue();
     this._schedule();
   }
 
   queueDelete(table, key) {
     if (!remoteCollection(table) || !key) return;
-    if (!this.authorized) return;
+    if (!this.authorized && !this.durableWrites) return;
     if (isDeviceLocal(table, key)) return;
-    this.queue.push({ type: 'delete', table, key: String(key) });
+    this.queue.push({ type: 'delete', table, key: String(key), durable: !!this.durableWrites });
     this._writes += 1;
+    this._saveQueue();
     this._schedule();
+  }
+
+  /**
+   * v2.26.0 — 업장 · 팀장 삭제를 시작합니다. 이 사이의 기기 쓰기(삭제 · 연결 정리)는
+   * 로그인 토큰이 끊겨 있어도 기기(meta 'syncQueue')에 남겨 두었다가 다시 로그인하면 서버에 보냅니다.
+   */
+  beginDurable() {
+    const previous = this.durableWrites;
+    this.durableWrites = true;
+    return previous;
+  }
+
+  /** beginDurable() 전 상태로 되돌립니다. */
+  endDurable(previous) {
+    this.durableWrites = !!previous;
+  }
+
+  /** 단일 행 삭제를 ‘반드시 전할 삭제’로 대기열에 넣습니다. */
+  queueServerDelete(table, key) {
+    if (!remoteCollection(table) || !key) return false;
+    if (isDeviceLocal(table, key)) return false;
+    const id = String(key);
+    const same = this.queue.find((op) => op.type === 'delete' && op.table === table && String(op.key) === id);
+    if (same) {
+      same.durable = true;
+      this._saveQueue();
+      return true;
+    }
+    this.queue.push({ type: 'delete', table, key: id, durable: true });
+    this._writes += 1;
+    this._saveQueue();
+    this._schedule();
+    return true;
   }
 
   queueClear(table) {
     if (!remoteCollection(table)) return;
     if (!this.authorized) return;
     this.queue.push({ type: 'clear', table });
+    this._saveQueue();
     this._schedule();
   }
 
@@ -893,9 +1065,16 @@ export class SupabaseSync {
             await this.client.clearCollection(collection);
           }
         } catch (error) {
-          // 403 = 서버(RLS)가 그 역할에 막은 쓰기 — 다시 보내도 같으므로 버립니다.
+          // 403 = 서버(RLS)가 그 역할에 막은 쓰기 — 다시 보내도 같으므로 대기열에서 빼되,
+          // v2.26.0 — 조용히 버리지 않고 사용자에게 알립니다.
           if (error && error.status === 403) {
             denied += 1;
+            this.denied.push({
+              table: op.table,
+              key: op.type === 'put' ? [...op.rows.keys()].join(',') : op.key || '',
+              at: new Date().toISOString(),
+              detail: error.detail || '',
+            });
             console.warn('[sync] 서버가 허용하지 않은 변경을 건너뜁니다', collection, error.detail || '');
             continue;
           }
@@ -903,11 +1082,19 @@ export class SupabaseSync {
         }
       }
       this.lastFlushAt = Date.now();
-      this.setStatus('synced', denied ? `서버에 저장됨 · 권한 밖 ${denied}건 제외` : '서버에 저장됨');
+      this.lastDenied = denied;
+      this._saveQueue();
+      if (denied) {
+        this.setStatus('error', `서버가 권한 밖 변경 ${denied}건을 거절했습니다 · 대표 권한을 확인해 주세요`);
+        this._notifyDenied(denied);
+      } else {
+        this.setStatus('synced', '서버에 저장됨');
+      }
       return true;
     } catch (error) {
       console.warn('[sync] 저장 실패', error);
       this.queue = ops.concat(this.queue);
+      this._saveQueue();
       this.lastFlushAt = Date.now();
       const offline = error && error.status === 0;
       const expired = error && error.status === 401;
@@ -919,6 +1106,70 @@ export class SupabaseSync {
     } finally {
       this.flushing = false;
     }
+  }
+
+  /** 서버가 거절한 변경을 화면에 알립니다(앱이 켜져 있을 때 토스트로). */
+  _notifyDenied(count) {
+    try {
+      if (typeof document !== 'undefined' && document.dispatchEvent && typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('kec:sync-denied', {
+          detail: { count, items: this.denied.slice(-5) },
+        }));
+      }
+    } catch (error) {
+      /* 알림을 못 띄워도 저장 상태에는 영향 없음 */
+    }
+  }
+
+  /**
+   * v2.26.0 — ‘지금 바로’ 서버에 보내고 결과를 돌려줍니다.
+   * 업장·팀장 제거 뒤 화면이 “서버에 저장되었습니다”를 확실할 때만 말하도록 쓰입니다.
+   *  → { mode: 'synced'|'login'|'offline'|'error'|'denied'|'local', ok, pending, denied, message }
+   */
+  async flushNow() {
+    const pendingBefore = this.queue.length;
+    if (!this.authorized) {
+      return {
+        mode: 'login',
+        ok: false,
+        pending: pendingBefore,
+        denied: 0,
+        message: pendingBefore
+          ? '기기에만 저장했습니다. 다시 로그인하면 서버에도 저장됩니다.'
+          : '로그인이 끊겨 있어 서버에 저장하지 못했습니다. 다시 로그인하면 서버에 반영됩니다.',
+      };
+    }
+    const started = Date.now();
+    while (this.flushing && Date.now() - started < 6000) {
+      if (typeof setTimeout !== 'function') break;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    this.lastDenied = 0;
+    const ok = await this.flush();
+    const pending = this.queue.length;
+    const denied = this.lastDenied || 0;
+    if (ok && !pending && !denied) {
+      return { mode: 'synced', ok: true, pending: 0, denied: 0, message: '서버에 바로 저장되었습니다.' };
+    }
+    if (denied && !pending) {
+      return {
+        mode: 'denied',
+        ok: false,
+        pending: 0,
+        denied,
+        message: `서버가 권한 때문에 ${denied}건을 거절했습니다. 대표 계정으로 다시 확인해 주세요.`,
+      };
+    }
+    const mode = this.status === 'login' ? 'login' : this.status === 'offline' ? 'offline' : 'error';
+    return {
+      mode,
+      ok: false,
+      pending,
+      denied,
+      message: this.message || (mode === 'login'
+        ? '로그인이 필요합니다. 다시 로그인하면 서버에 저장됩니다.'
+        : '서버 저장이 지연되고 있습니다. 연결되면 다시 보냅니다.'),
+    };
   }
 
   /* ---------------- 주기 동기화 ---------------- */
@@ -980,6 +1231,7 @@ export class SupabaseSync {
       }
       const pulled = await this._applyRemote(rows, { replaceTables: full });
       this.remoteTs = maxUpdatedAt(rows, full ? '' : this.remoteTs);
+      if (full) await this._saveSnapshot(rows);
       this.setStatus('synced', pulled ? `다른 기기 변경 ${pulled}건 반영` : '서버 연결됨');
       if (pulled && this.store) {
         if (typeof this.store._notify === 'function') this.store._notify();
