@@ -1188,7 +1188,7 @@ export function createAdminView(container) {  const state = {
    *  예전에는 무조건 “서버에 바로 저장되었습니다”라고 해서, 토큰이 끊긴 폰에서 지운 업장이
    *  서버에 남은 채로 나중에 다시 내려오는 일을 사용자가 알아챌 수 없었습니다.
    */
-  function removalSaveNotice(remote, what = '제거') {
+  function removalSaveNotice(remote) {
     const state = (remote && remote.mode) || 'local';
     const pending = (remote && remote.pending) || 0;
     const denied = (remote && remote.denied) || 0;
@@ -1203,7 +1203,7 @@ export function createAdminView(container) {  const state = {
     if (state === 'offline') {
       return {
         tone: 'error',
-        text: `다만 지금은 오프라인이라 서버 저장이 미리지지 않았습니다${pending ? `(대기 ${pending}건)` : ''} — 연결되면 자동으로 다시 보냅니다.`,
+        text: `다만 지금은 오프라인이라 서버 저장이 미뤄지지 않았습니다${pending ? `(대기 ${pending}건)` : ''} — 연결되면 자동으로 다시 보냅니다.`,
       };
     }
     if (state === 'denied') {
@@ -1247,7 +1247,7 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteSite(siteId, { actor: state.session });
       await render();
-      const saved = removalSaveNotice(result.remote, '제거');
+      const saved = removalSaveNotice(result.remote);
       toast(
         `${result.site.name} 업장을 제거했습니다. ${saved.text} ` +
           `(보고 ${result.reports}건 · 코드 ${result.codes}개 정리)`,
@@ -1292,7 +1292,7 @@ export function createAdminView(container) {  const state = {
     try {
       const result = await store.deleteAccount(accountId, { actor: state.session });
       await render();
-      const saved = removalSaveNotice(result.remote, '제거');
+      const saved = removalSaveNotice(result.remote);
       toast(
         `${result.account.name} ${result.account.title} 계정을 제거했습니다. ${saved.text} ` +
           `담당 ${result.sites}곳은 미배정이 되었습니다.`,
