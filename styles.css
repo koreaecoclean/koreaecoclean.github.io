@@ -1216,10 +1216,9 @@ button { font-family: inherit; }
   color: var(--muted);
 }
 
-/* 마지막 줄에 사진이 하나만 남을 때 가운데로 (3열 그리드) */
-@media (min-width: 981px) {
-  .gallery .shot:last-child:nth-child(3n + 1) { grid-column: 2; }
-}
+/* 마지막 줄에 사진이 하나만 남을 때 가운데로 (3열 그리드)
+   필터로 일부만 보이는 경우에는 왼쪽부터 채우도록 '전체' 보기에서만 적용 */
+.gallery:not(:has(.shot.is-hidden)) .shot:last-child:nth-child(3n + 1) { grid-column: 2; }
 
 /* ---------------- Area ---------------- */
 
@@ -2131,7 +2130,8 @@ button { font-family: inherit; }
   .process { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .process li::after { display: none; }
 
-  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 현장 사진은 태블릿·모바일에서도 3열 유지 */
+  .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
@@ -2193,10 +2193,11 @@ button { font-family: inherit; }
   .service-card { padding: 24px 22px 20px; }
   .process { grid-template-columns: 1fr; gap: 12px; }
 
-  .gallery { gap: 11px; }
-  .shot { aspect-ratio: 4 / 4.8; }
-  .shot figcaption { font-size: 12.5px; padding: 26px 12px 11px; }
-  .shot figcaption span { font-size: 10.5px; }
+  .gallery { gap: 9px; }
+  .shot { aspect-ratio: 4 / 5; border-radius: 16px; }
+  .shot figcaption { font-size: 11.5px; padding: 22px 9px 9px; line-height: 1.35; }
+  .shot figcaption span { font-size: 9.5px; letter-spacing: .02em; margin-bottom: 1px; }
+  .shot-btn::before { display: none; }
   .filter { font-size: 13px; padding: 8px 14px; }
 
   .area-tags li { font-size: 13px; padding: 8px 13px; }
@@ -2239,8 +2240,10 @@ button { font-family: inherit; }
   .header-cta .cta-short { display: inline; }
   .header-cta { padding: 10px 16px; font-size: 14px; }
   .hero-strip li:nth-child(n+4) { display: none; }
-  .gallery { grid-template-columns: 1fr; }
-  .shot { aspect-ratio: 4 / 4.2; }
+  .gallery { gap: 8px; }
+  .shot { aspect-ratio: 4 / 5.2; border-radius: 14px; }
+  .shot figcaption { font-size: 10.5px; padding: 20px 7px 8px; }
+  .shot figcaption span { font-size: 8.5px; }
 }
 
 /* ---------------- Reduced motion ---------------- */
