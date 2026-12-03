@@ -781,7 +781,7 @@ button { font-family: inherit; }
 
 .services-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -2108,6 +2108,9 @@ button { font-family: inherit; }
     padding: 0;
   }
   .header-call svg { width: 18px; height: 18px; }
+
+  /* 정기청소 12개 카드: 폭이 좁아지는 구간부터 2열로 */
+  .services-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 }
 
 @media (max-width: 980px) {
