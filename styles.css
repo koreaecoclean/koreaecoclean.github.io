@@ -3616,15 +3616,9 @@ button { font-family: inherit; }
   .report-link { padding: 10px 9px 9px; gap: 5px; border-radius: 13px; box-shadow: none; }
   .report-top { gap: 3px; }
   .report-date { font-size: 9.5px; letter-spacing: 0; }
-  .report-badge {
-    font-size: 9px;
-    padding: 1px 5px;
-    letter-spacing: -0.01em;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .report-title { font-size: .76rem; line-height: 1.42; -webkit-line-clamp: 4; }
+  /* 좁은 카드에서는 지역·업종 뱃지가 잘려 보이므로 접고, 같은 정보는 제목 앞 대괄호에 담겨 있다 */
+  .report-badge { display: none; }
+  .report-title { font-size: .78rem; line-height: 1.42; -webkit-line-clamp: 4; }
   /* 좁은 화면에서는 요약을 접고 제목·날짜·바로가기만 남겨 읽기 편하게 */
   .report-sum { display: none; }
   .report-more { font-size: 9.5px; padding-top: 3px; letter-spacing: -0.01em; }
