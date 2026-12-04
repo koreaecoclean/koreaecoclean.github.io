@@ -527,6 +527,8 @@
 
     /* 소리 켜기 / 끄기 (자동재생은 무음으로 시작) */
     var heroSound = doc.getElementById('heroSound');
+    var soundHandledByUser = false;   /* 사용자가 소리 버튼을 직접 조작했는지 */
+    var firstGestureDone = false;     /* 첫 터치로 소리를 켰는지 */
 
     function syncHeroSound() {
       if (!heroSound) return;
@@ -540,6 +542,7 @@
 
     if (heroSound) {
       heroSound.addEventListener('click', function () {
+        soundHandledByUser = true;
         heroVideo.muted = !heroVideo.muted;
         if (!heroVideo.muted) {
           heroVideo.volume = 1;
@@ -549,6 +552,32 @@
       });
       heroVideo.addEventListener('volumechange', syncHeroSound);
       syncHeroSound();
+    }
+
+    /* 화면 아무 곳이나 처음 한 번 터치·클릭하면 바로 소리를 켬니다.
+       (브라우저 정책상 첫 상호작용 전에는 무음 자동재생만 가능)
+       한 번만 동작하고, 사용자가 소리 버튼으로 직접 끈 상태는 건드리지 않습니다. */
+    function applyFirstGestureSound() {
+      if (firstGestureDone || soundHandledByUser) return;
+      firstGestureDone = true;
+      if (!heroVideo.muted) { syncHeroSound(); return; }
+      heroVideo.muted = false;
+      heroVideo.volume = 1;
+      if (heroVideo.paused && !reduceMotion) heroVideo.play().catch(function () {});
+      syncHeroSound();
+    }
+
+    function onFirstGesture(ev) {
+      var target = ev.target;
+      if (target && target.closest && target.closest('#heroSound, #heroPlay, #heroFull')) return;
+      applyFirstGestureSound();
+      doc.removeEventListener('pointerdown', onFirstGesture, true);
+      doc.removeEventListener('click', onFirstGesture, true);
+    }
+
+    if (!reduceMotion) {
+      doc.addEventListener('pointerdown', onFirstGesture, true);
+      doc.addEventListener('click', onFirstGesture, true);
     }
 
     /* 사용자가 직접 멈춘 영상은 화면에 돌아와도 저절로 다시 켜지 않습니다 */
@@ -561,13 +590,18 @@
     }
 
     /* 화면 밖으로 나가면 잠시 멈춰 데이터·배터리를 아낍니다 */
+    var heroAmbient = doc.getElementById('heroAmbient');
+    if (heroAmbient && reduceMotion) heroAmbient.pause();
+
     if ('IntersectionObserver' in window && !reduceMotion) {
       var heroIO = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
           if (entry.isIntersecting) {
             if (!heroUserPaused) heroVideo.play().catch(function () {});
-          } else if (!heroVideo.paused) {
-            heroVideo.pause();
+            if (heroAmbient) heroAmbient.play().catch(function () {});
+          } else {
+            if (!heroVideo.paused) heroVideo.pause();
+            if (heroAmbient && !heroAmbient.paused) heroAmbient.pause();
           }
         });
       }, { threshold: 0.12 });

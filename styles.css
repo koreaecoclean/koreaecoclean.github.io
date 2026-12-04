@@ -2375,18 +2375,33 @@ button { font-family: inherit; }
 .event-bar-more svg { width: 13px; height: 13px; }
 .event-bar a:hover .event-bar-more { color: #fff; }
 
-/* ---------------- 히어로 (현장 영상 · 2단 / 모바일 상하 분리) ---------------- */
+/* ---------------- 히어로 (현장 영상 전체화면 · 첫 터치에 소리 켜기) ---------------- */
 
 .hero.hero-video {
+  --hero-chrome: 124px; /* 상단 이벤트 띠 + 헤더 높이 */
   position: relative;
   display: flex;
   align-items: center;
-  min-height: calc(100svh - 104px);
-  padding: clamp(24px, 3.2vw, 48px) 0 clamp(24px, 2.8vw, 40px);
+  min-height: calc(100svh - var(--hero-chrome));
+  padding: 0;
   background: radial-gradient(130% 130% at 6% 10%, #0d2f57 0%, #071b33 44%, #030f1f 100%);
   color: #fff;
   overflow: hidden;
   isolation: isolate;
+}
+
+/* 영상이 화면 전체에 깔리도록 뒤쪽에 한 겹 더 (흐리게 깔리는 배경 영상) */
+.hero-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+  filter: blur(38px) saturate(1.15) brightness(.46);
+  transform: scale(1.14);
+  pointer-events: none;
 }
 
 .hero-video .hero-bg {
@@ -2420,40 +2435,44 @@ button { font-family: inherit; }
     radial-gradient(120% 120% at 4% 34%, rgba(3, 12, 26, .9) 0%, rgba(4, 18, 36, .76) 38%, rgba(5, 24, 48, .5) 66%, rgba(4, 13, 28, .62) 100%);
 }
 
-/* 본문(카피) · 영상 · 지표를 겹치지 않는 그리드로 배치 */
+/* 카피·지표는 왼쪽에, 영상은 화면 오른쪽 끝까지 꽉 차게 */
 .hero-video .hero-shell {
   position: relative;
   z-index: 3;
   display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "copy media"
-    "foot media";
-  align-items: center;
-  column-gap: clamp(26px, 4.4vw, 68px);
-  row-gap: clamp(16px, 2.2vw, 26px);
+    "copy"
+    "foot";
+  align-content: center;
+  row-gap: clamp(18px, 2.6vw, 30px);
+  padding-top: clamp(24px, 4vh, 52px);
+  padding-bottom: clamp(24px, 4vh, 52px);
 }
-.hero-video .hero-copy { grid-area: copy; max-width: 600px; }
+.hero-video .hero-copy { grid-area: copy; max-width: min(620px, 52vw); }
 .hero-video .hero-foot { grid-area: foot; align-self: start; width: 100%; }
 
-/* 영상은 어두운 덮개 없이 독립된 패널로, 잘리지 않고 그대로 보이게 */
+/* 영상 패널: 헤더 아래부터 화면 아래까지, 오른쪽 끝까지 붙여서 */
 .hero-media {
-  grid-area: media;
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  max-height: min(64vh, 560px);
-  border-radius: 26px;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: clamp(430px, 38%, 760px);
+  z-index: 1;
   overflow: hidden;
   background: #061020;
-  border: 1px solid rgba(255, 255, 255, .16);
-  box-shadow: 0 46px 90px -46px rgba(0, 0, 0, .92);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-right: 0;
+  border-radius: 30px 0 0 30px;
+  box-shadow: -50px 0 90px -54px rgba(0, 0, 0, .95);
 }
 .hero-media video {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 42%;
+  object-position: center 40%;
   display: block;
 }
 /* 태그·버튼 글자가 읽히도록 위아래만 아주 옅게 */
@@ -2461,13 +2480,13 @@ button { font-family: inherit; }
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(4, 14, 30, .3) 0%, rgba(4, 14, 30, .02) 20%, rgba(4, 14, 30, 0) 68%, rgba(4, 14, 30, .32) 100%);
+  background: linear-gradient(180deg, rgba(4, 14, 30, .3) 0%, rgba(4, 14, 30, .02) 18%, rgba(4, 14, 30, 0) 66%, rgba(4, 14, 30, .34) 100%);
 }
 
 .hero-video-tag {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
+  left: clamp(14px, 1.6vw, 22px);
+  bottom: clamp(14px, 1.6vw, 22px);
   z-index: 4;
   margin: 0;
   display: inline-flex;
@@ -2499,8 +2518,9 @@ button { font-family: inherit; }
 
 .hero-controls {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  right: clamp(14px, 1.6vw, 22px);
+  top: clamp(14px, 1.6vw, 22px);
+  bottom: auto;
   z-index: 4;
   display: flex;
   gap: 8px;
@@ -2542,7 +2562,7 @@ button { font-family: inherit; }
 
 .hero-video h1 {
   color: #fff;
-  font-size: clamp(2.3rem, 4.2vw, 3.9rem);
+  font-size: clamp(2.3rem, 3.9vw, 4.1rem);
   line-height: 1.14;
   letter-spacing: -0.05em;
   margin-bottom: 18px;
@@ -3109,27 +3129,50 @@ button { font-family: inherit; }
 /* ---------------- 반응형 ---------------- */
 
 @media (max-width: 980px) {
-  /* 모바일: 영상과 카피를 절대 겹치지 않게 위아래로 분리 */
+  /* 모바일: 영상이 첫 화면을 꽉 채우고, 카피는 아래쪽에 */
   .hero.hero-video {
-    min-height: 0;
-    align-items: stretch;
-    padding: 16px 0 44px;
+    --hero-chrome: 134px;
+    align-items: flex-end;
+    min-height: calc(100svh - var(--hero-chrome));
+    padding: 0;
   }
+  .hero-ambient { display: none; }
   .hero-video .hero-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "media"
       "copy"
       "foot";
-    row-gap: 24px;
+    align-content: end;
+    row-gap: 12px;
+    padding-top: 28px;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  /* 카피가 놓이는 아래쪽만 서리처럼 흐리게 — 영상 속 자막과 글자가 겹쳐 보이지 않도록 */
+  .hero-video .hero-shell::before {
+    content: "";
+    position: absolute;
+    left: -24px;
+    right: -24px;
+    top: -280px;
+    bottom: calc(-92px - env(safe-area-inset-bottom));
+    z-index: -1;
+    -webkit-backdrop-filter: blur(16px) saturate(1.05);
+    backdrop-filter: blur(16px) saturate(1.05);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .5) 16%, #000 38%);
+    mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .5) 16%, #000 38%);
   }
   .hero-media {
-    aspect-ratio: 5 / 4;
-    max-height: none;
-    border-radius: 20px;
-    box-shadow: 0 30px 60px -34px rgba(0, 0, 0, .9);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
-  .hero-media video { object-position: center 40%; }
+  .hero-media video { object-position: center 42%; }
+  .hero-media-scrim {
+    background: linear-gradient(180deg, rgba(4, 14, 30, .66) 0%, rgba(4, 14, 30, .28) 16%, rgba(4, 14, 30, .08) 34%, rgba(4, 12, 25, .62) 52%, rgba(4, 11, 23, .9) 66%, rgba(4, 11, 23, .97) 80%, #040b17 100%);
+  }
   .hero-video-tag { top: 12px; left: 12px; bottom: auto; font-size: 11px; padding: 6px 10px; }
   .hero-controls { top: 10px; right: 10px; bottom: auto; }
   .hero-ctrl { width: 38px; height: 38px; }
@@ -3139,7 +3182,7 @@ button { font-family: inherit; }
   .hero-video .hero-copy p.lead { font-size: .96rem; margin-bottom: 22px; }
   .hero-chips { margin-top: 16px; gap: 6px; }
   .hero-chips li { font-size: 11.5px; padding: 5px 10px; }
-  .hero-stats { width: 100%; }
+  .hero-stats { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hero-scroll { display: none; }
 
   .ceo-card { aspect-ratio: 4 / 4.4; }
@@ -3171,15 +3214,16 @@ button { font-family: inherit; }
   .event-bar-tag { font-size: 9.5px; padding: 3px 8px; }
   .event-bar-more { display: none; }
 
-  .hero.hero-video { min-height: 0; padding: 12px 0 40px; }
+  .hero.hero-video { min-height: calc(100svh - var(--hero-chrome)); padding: 0; }
   .hero-video h1 { font-size: clamp(1.95rem, 8.4vw, 2.5rem); }
   .hero-video .hero-badge { margin-bottom: 16px; font-size: 11.5px; padding: 6px 12px; }
-  .hero-video .hero-actions .btn { flex: 1 1 0; padding: 14px 18px; font-size: 15px; }
+  .hero-video .hero-actions .btn { flex: 1 1 0; padding: 13px 12px; font-size: 14px; white-space: nowrap; }
+  .hero-video .hero-actions .btn svg { width: 15px; height: 15px; }
   .hero-video .hero-actions { gap: 8px; }
   .hero-chips { display: none; }
-  .hero-stats li { padding: 10px 8px; }
-  .hero-stats strong { font-size: 1rem; }
-  .hero-stats span { font-size: 10.5px; }
+  .hero-stats li { padding: 9px 8px; }
+  .hero-stats strong { font-size: .98rem; }
+  .hero-stats span { font-size: 10px; }
 
   .ceo-card { aspect-ratio: 4 / 4.7; }
   .ceo-card figcaption { left: 18px; right: 18px; bottom: 16px; }
@@ -3213,7 +3257,10 @@ button { font-family: inherit; }
   .hero-video h1 { font-size: 1.88rem; }
   .hero-video .hero-copy p.lead { font-size: .92rem; line-height: 1.72; }
   .hero-chips li:nth-child(n+4) { display: none; }
-  .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hero-stats li { padding: 8px 7px; }
+  .hero-stats strong { font-size: .92rem; }
+  .hero-stats span { font-size: 9.5px; }
   .video-card { flex-basis: 78%; }
 }
 
