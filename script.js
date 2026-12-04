@@ -818,6 +818,7 @@
     var chat = doc.getElementById('kakaoChat');
     if (!section || !phone || !chat) return;
 
+    var tabsWrap = section.querySelector('.monitor-tabs');
     var tabs = Array.prototype.slice.call(section.querySelectorAll('.monitor-tab'));
     var threads = Array.prototype.slice.call(section.querySelectorAll('.kchat-thread'));
     if (!tabs.length || tabs.length !== threads.length) return;
@@ -855,6 +856,15 @@
         if (on) thread.removeAttribute('hidden');
         else thread.setAttribute('hidden', '');
       });
+      keepTabVisible(tabs[i]);
+    }
+
+    function keepTabVisible(tab) {
+      if (!tabsWrap || !tab) return;
+      if (tabsWrap.scrollWidth <= tabsWrap.clientWidth + 2) return;
+      var left = Math.max(0, tabsWrap.scrollLeft + tab.getBoundingClientRect().left - tabsWrap.getBoundingClientRect().left - 12);
+      if (tabsWrap.scrollTo) tabsWrap.scrollTo({ left: left, behavior: reduceMotion ? 'auto' : 'smooth' });
+      else tabsWrap.scrollLeft = left;
     }
 
     function next() {
@@ -886,7 +896,7 @@
 
       var t = 0;
       msgs.forEach(function (m) {
-        var wait = 1050;
+        var wait = 1250;
         if (m.classList.contains('from-customer') && typing) {
           t += 650;
           later(function () { typing.classList.add('is-in'); scrollBottom(); }, t);
@@ -901,7 +911,7 @@
         }, t);
       });
 
-      t += 3200;
+      t += 4200;
       later(function () {
         threadDone = true;
         if (autoCycle) next();
