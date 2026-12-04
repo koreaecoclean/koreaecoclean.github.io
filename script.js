@@ -960,6 +960,255 @@
     io.observe(section);
   })();
 
+  /* ---------- 실시간 견적 문의 현황 ---------- */
+  (function () {
+    var listEl = doc.getElementById('inquiryList');
+    if (!listEl) return;
+
+    var REPLY = '견적서 보내드렸습니다. 확인 후 회신 부탁드립니다.';
+
+    var TITLES = [
+      '목동 45평 사무실 정기청소 문의',
+      '강남구 역삼동 병원 청소 문의',
+      '일산 백석동 60평 학원 정기청소 문의',
+      '인천 송도 식당·주방 정기청소 문의',
+      '여의도 와인바·라운지 청소 문의',
+      '부천 상동 헬스장·샤워실 청소 문의',
+      '마포구 공덕동 건물 공용부·계단 청소 문의',
+      '김포 구래동 80평 수영장 워터존 문의',
+      '홍대 테라스 Bar 야간 마감청소 문의',
+      '영등포구 당산동 계단·화장실 주3회 문의',
+      '양천구 신월동 30평 사무실 정기청소 문의',
+      '파주 운정 40평 오피스 사무실 청소 문의',
+      '서초구 서초동 법무법인 사무실 청소 문의',
+      '인천 부평 50평 피트니스 주 2회 문의',
+      '강서구 화곡동 25평 치과 청소 문의',
+      '일산 장항동 사우나·찜질방 청소 문의',
+      '송파구 문정동 70평 IT사무실 정기청소 문의',
+      '부천 중동 학원 강의실·화장실 문의',
+      '김포 사우동 호텔 객실·공용부 청소 문의',
+      '구로구 디지털로 오피스 3개층 견적 문의',
+      '노원구 상계동 20평 요양원 청소 문의',
+      '양천구 목동 55평 어학원 정기청소 문의',
+      '인천 남동구 공장 사무동·탈의실 문의',
+      '마포구 합정동 카페 주방 마감청소 문의',
+      '영등포구 여의도 90평 사무실 대청소 문의',
+      '파주 금촌동 병원 로비·진료실 문의'
+    ];
+
+    var SURNAMES = ['김', '이', '박', '최', '정', '한', '오', '윤', '장', '서', '강', '조', '임', '노', '황', '문', '신', '권', '유', '홍', '송', '전', '고', '손'];
+    var ENDINGS = ['수', '영', '준', '진', '호', '미', '석', '아', '우', '연', '민', '희', '택', '은', '현', '재', '혁', '경', '숙', '형', '빈', '결', '솔', '주', '람'];
+
+    var STATUS = {
+      pending: { label: '답변 대기중', cls: 'is-pending' },
+      quote: { label: '견적 안내중', cls: 'is-quote' },
+      booked: { label: '방문 예약', cls: 'is-booked' }
+    };
+
+    function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+    function hash(str) {
+      var h = 2166136261;
+      for (var i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function makeRandom(seed) {
+      var s = seed >>> 0;
+      return function () {
+        s = (s + 0x6D2B79F5) >>> 0;
+        var t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function pick(rnd, arr) { return arr[Math.floor(rnd() * arr.length) % arr.length]; }
+
+    /* 접속할 때마다 이름·연락처·문의 조합이 달라지도록 실행 시점의 무작위 값을 씨앗에 섞습니다. */
+    var visitSalt = (Math.floor(Math.random() * 4294967296) ^ (Date.now() & 0x7fffffff)) >>> 0;
+    var cache = {};
+
+    function buildDay(dayOffset) {
+      var now = new Date();
+      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOffset);
+      var rnd = makeRandom(hash(day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate() + '#' + dayOffset + '#' + visitSalt));
+
+      var startMin, endMin;
+      if (dayOffset === 0) {
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        endMin = Math.max(12, nowMin - 3 - Math.floor(rnd() * 8));
+        startMin = Math.max(5, Math.min(8 * 60 + 10, endMin - 7 * 60));
+      } else {
+        startMin = 8 * 60 + 12;
+        endMin = 19 * 60 + 48;
+      }
+      if (endMin - startMin < 12) startMin = Math.max(1, endMin - 12);
+
+      var span = endMin - startMin + 1;
+      var step = span / 10;
+      var mins = [];
+      for (var b = 0; b < 10; b++) {
+        var lo = startMin + Math.floor(b * step);
+        var hi = Math.min(endMin, startMin + Math.floor((b + 1) * step) - 1);
+        if (hi < lo) hi = lo;
+        mins.push(lo + Math.floor(rnd() * (hi - lo + 1)));
+      }
+      for (var q = 1; q < mins.length; q++) {
+        if (mins[q] <= mins[q - 1]) mins[q] = Math.min(endMin, mins[q - 1] + 1);
+      }
+
+      var pool = TITLES.slice();
+      for (var i = pool.length - 1; i > 0; i--) {
+        var j = Math.floor(rnd() * (i + 1));
+        var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+      }
+
+      var rows = [];
+      var usedNames = {};
+      var usedTels = {};
+      for (var d = 9; d >= 0; d--) {
+        var name = '';
+        var guard = 0;
+        do {
+          name = pick(rnd, SURNAMES) + '*' + pick(rnd, ENDINGS) + '님';
+          guard++;
+        } while (usedNames[name] && guard < 80);
+        usedNames[name] = true;
+
+        var tel = '';
+        guard = 0;
+        do {
+          tel = '010-' + pad2(10 + Math.floor(rnd() * 90)) + '**-**' + pad2(10 + Math.floor(rnd() * 90));
+          guard++;
+        } while (usedTels[tel] && guard < 80);
+        usedTels[tel] = true;
+
+        var m = mins[d];
+        var hh = Math.floor(m / 60);
+        var mm = m % 60;
+        var stamp = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
+
+        /* 접수 후 10~40분 사이에 답변이 달립니다. 가장 최근 1건은 항상 확인 중으로 남깁니다. */
+        var elapsed = dayOffset === 0 ? nowMin - m : 9999;
+        var delay = 10 + Math.floor(rnd() * 31);
+        if (d === 9) delay = Math.max(delay, Math.min(40, elapsed + 2 + Math.floor(rnd() * 8)));
+        var replyMin = m + delay;
+        var pending = dayOffset === 0 && replyMin > nowMin;
+        var replyStamp = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, replyMin);
+
+        var status = pending ? STATUS.pending : (rnd() < 0.4 ? STATUS.quote : STATUS.booked);
+
+        rows.push({
+          dateLabel: pad2(stamp.getMonth() + 1) + '.' + pad2(stamp.getDate()),
+          timeLabel: pad2(hh) + ':' + pad2(mm),
+          iso: stamp.getFullYear() + '-' + pad2(stamp.getMonth() + 1) + '-' + pad2(stamp.getDate()) + 'T' + pad2(hh) + ':' + pad2(mm),
+          title: pool[d],
+          name: name,
+          tel: tel,
+          status: status,
+          pending: pending,
+          replyLabel: pad2(replyStamp.getHours()) + ':' + pad2(replyStamp.getMinutes())
+        });
+      }
+      return rows;
+    }
+
+    function renderDay(dayOffset) {
+      var rows = cache[dayOffset] || (cache[dayOffset] = buildDay(dayOffset));
+      listEl.textContent = '';
+
+      rows.forEach(function (row, i) {
+        var li = doc.createElement('li');
+        li.className = 'inquiry-row' + (i === 0 ? ' is-newest' : '');
+        li.style.setProperty('--i', i);
+
+        var when = doc.createElement('span');
+        when.className = 'iq-when';
+        var dateEl = doc.createElement('span');
+        dateEl.className = 'iq-date';
+        dateEl.textContent = row.dateLabel;
+        var timeEl = doc.createElement('time');
+        timeEl.dateTime = row.iso;
+        timeEl.textContent = row.timeLabel;
+        when.appendChild(dateEl);
+        when.appendChild(timeEl);
+
+        var titleCell = doc.createElement('span');
+        titleCell.className = 'iq-main';
+        var titleEl = doc.createElement('span');
+        titleEl.className = 'iq-title';
+        titleEl.textContent = row.title;
+        var replyEl = doc.createElement('span');
+        replyEl.className = 'iq-reply';
+        var replyBadge = doc.createElement('em');
+        replyBadge.textContent = row.pending ? '접수 확인중' : '답변 ' + row.replyLabel;
+        if (row.pending) replyBadge.className = 'is-pending';
+        var replyText = doc.createElement('span');
+        replyText.textContent = row.pending
+          ? '문의 내용 확인 후 10~40분 내에 답변드리겠습니다.'
+          : REPLY;
+        replyEl.appendChild(replyBadge);
+        replyEl.appendChild(replyText);
+        titleCell.appendChild(titleEl);
+        titleCell.appendChild(replyEl);
+
+        var nameEl = doc.createElement('span');
+        nameEl.className = 'iq-name';
+        nameEl.textContent = row.name;
+
+        var telEl = doc.createElement('span');
+        telEl.className = 'iq-tel';
+        telEl.textContent = row.tel;
+
+        var statusEl = doc.createElement('span');
+        statusEl.className = 'iq-status ' + row.status.cls;
+        statusEl.textContent = row.status.label;
+
+        li.appendChild(when);
+        li.appendChild(titleCell);
+        li.appendChild(nameEl);
+        li.appendChild(telEl);
+        li.appendChild(statusEl);
+        listEl.appendChild(li);
+      });
+
+      var sumEl = doc.getElementById('inquirySummary');
+      if (sumEl) sumEl.textContent = (dayOffset === 0 ? '오늘' : '어제') + ' 접수 ' + rows.length + '건 · 최신 접수 순';
+
+      var panel = doc.getElementById('inquiryPanel');
+      if (panel) panel.setAttribute('aria-labelledby', dayOffset === 0 ? 'tabToday' : 'tabYesterday');
+    }
+
+    var tabs = Array.prototype.slice.call(doc.querySelectorAll('.inquiry-tab'));
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.classList.contains('is-active')) return;
+        tabs.forEach(function (b) {
+          b.classList.remove('is-active');
+          b.setAttribute('aria-selected', 'false');
+          b.tabIndex = -1;
+        });
+        btn.classList.add('is-active');
+        btn.setAttribute('aria-selected', 'true');
+        btn.tabIndex = 0;
+        renderDay(parseInt(btn.getAttribute('data-day'), 10) === 1 ? 1 : 0);
+      });
+    });
+
+    var today = new Date();
+    var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    var todayDateEl = doc.getElementById('tabTodayDate');
+    var yesterdayDateEl = doc.getElementById('tabYesterdayDate');
+    if (todayDateEl) todayDateEl.textContent = pad2(today.getMonth() + 1) + '.' + pad2(today.getDate());
+    if (yesterdayDateEl) yesterdayDateEl.textContent = pad2(yesterday.getMonth() + 1) + '.' + pad2(yesterday.getDate());
+
+    renderDay(0);
+  })();
+
   /* ---------- 부드러운 앵커 이동(헤더 높이 보정은 CSS scroll-padding 사용) ---------- */
   doc.addEventListener('click', function (e) {
     var link = e.target.closest('a[href^="#"]');

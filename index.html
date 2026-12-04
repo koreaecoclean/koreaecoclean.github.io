@@ -37,7 +37,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preload" as="image" href="assets/videos/poster-hero.jpg?v=20261125a">
-<link rel="stylesheet" href="styles.css?v=20261204e">
+<link rel="stylesheet" href="styles.css?v=20261204g">
 
 <!-- 구조화 데이터: LocalBusiness -->
 <script type="application/ld+json">
@@ -1671,6 +1671,41 @@
     </div>
   </section>
 
+  <!-- ===== LIVE INQUIRIES ===== -->
+  <section class="section inquiries" id="live-inquiries" aria-labelledby="liveInquiriesTitle">
+    <div class="container">
+      <div class="inquiries-head">
+        <div class="inquiries-head-main">
+          <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>실시간 접수 현황</span>
+          <h2 class="section-title" id="liveInquiriesTitle">실시간 견적 문의 현황</h2>
+          <p class="section-desc">서울 전지역·인천·김포·일산·파주·부천에서 사무실·병원·상가 정기청소 문의가 들어오고 있습니다. <b>최신 접수 순서</b>로 확인하세요.</p>
+        </div>
+        <div class="inquiry-tabs" role="tablist" aria-label="접수 날짜 선택">
+          <button type="button" class="inquiry-tab is-active" id="tabToday" role="tab" aria-selected="true" aria-controls="inquiryPanel" data-day="0">
+            오늘 <span class="tab-date" id="tabTodayDate">12.04</span><em>10</em>
+          </button>
+          <button type="button" class="inquiry-tab" id="tabYesterday" role="tab" aria-selected="false" aria-controls="inquiryPanel" data-day="1" tabindex="-1">
+            어제 <span class="tab-date" id="tabYesterdayDate">12.03</span><em>10</em>
+          </button>
+        </div>
+      </div>
+
+      <div class="inquiry-board" id="inquiryPanel" role="tabpanel" aria-labelledby="tabToday">
+        <div class="inquiry-col-head" aria-hidden="true">
+          <span>접수 일시</span>
+          <span>문의 내용</span>
+          <span>고객명</span>
+          <span>연락처</span>
+          <span>상태</span>
+        </div>
+        <ol class="inquiry-list" id="inquiryList"></ol>
+        <noscript><p class="inquiry-empty">실시간 접수 현황은 브라우저에서 자바스크립트가 켜져 있을 때 표시됩니다.</p></noscript>
+        <p class="inquiry-sum" id="inquirySummary">오늘 접수 10건 · 최신 접수 순</p>
+        <p class="inquiry-note">※ 고객 개인정보 보호를 위해 성함과 연락처 일부는 비공개(*) 처리되며, 주요 상담 유형 예시를 바탕으로 구성되었습니다.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== CTA ===== -->
   <section class="cta-band">
     <div class="container cta-inner">
@@ -1968,6 +2003,6 @@
   </div>
 </div>
 
-<script src="script.js?v=20261204e" defer></script>
+<script src="script.js?v=20261204g" defer></script>
 </body>
 </html>
