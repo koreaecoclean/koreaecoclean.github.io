@@ -1128,6 +1128,11 @@
       for (var q = 1; q < mins.length; q++) {
         if (mins[q] <= mins[q - 1]) mins[q] = Math.min(endMin, mins[q - 1] + 1);
       }
+      /* 가장 최근 접수는 몇 분 전에 들어온 것으로 맞춥니다(확인 중 상태). */
+      if (count > 1) {
+        var latest = Math.max(mins[count - 2] + 2, endMin - Math.floor(rnd() * 9));
+        mins[count - 1] = Math.min(endMin, latest);
+      }
 
       var pool = TITLES.slice();
       for (var i = pool.length - 1; i > 0; i--) {
@@ -1320,6 +1325,8 @@
     if (yesterdayDateEl) yesterdayDateEl.textContent = pad2(yesterday.getMonth() + 1) + '.' + pad2(yesterday.getDate());
 
     renderDay(0);
+    cache[1] = cache[1] || buildDay(1);
+    setTabCount(1, cache[1].length);
   })();
 
   /* ---------- 부드러운 앵커 이동(헤더 높이 보정은 CSS scroll-padding 사용) ---------- */
