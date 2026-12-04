@@ -12,11 +12,12 @@
 </head>
 <body>
   <div class="wrap">
-    <iframe id="mobileFrame" src="https://koreaecoclean.github.io/?preview=1" title="모바일 미리보기"></iframe>
+    <iframe id="mobileFrame" title="모바일 미리보기"></iframe>
   </div>
   <script>
     (function () {
       var frame = document.getElementById('mobileFrame');
+      frame.src = 'https://koreaecoclean.github.io/?preview=' + Date.now();
       frame.addEventListener('load', function () {
         try {
           var win = frame.contentWindow;
