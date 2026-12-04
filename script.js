@@ -404,6 +404,17 @@
       buildMessage();
       submitted = true;
 
+      /* 실시간 문의 현황 목록 맨 위에 방금 접수된 문의로 올립니다. */
+      try {
+        doc.dispatchEvent(new CustomEvent('kec:booking-submit', {
+          detail: {
+            area: areaInput.value.trim(),
+            space: currentSpace(),
+            tel: telInput.value.replace(/[^0-9]/g, '')
+          }
+        }));
+      } catch (err) {}
+
       resultPanel.classList.add('is-done');
       resultBadge.textContent = '상담 신청';
       resultTitle.textContent = '신청 내용을 문자 앱으로 보냅니다';
@@ -966,6 +977,8 @@
     if (!listEl) return;
 
     var REPLY = '견적서 보내드렸습니다. 확인 후 회신 부탁드립니다.';
+    var PENDING_TEXT = '문의 내용 확인 후 10~40분 내에 답변드리겠습니다.';
+    var STORE_KEY = 'kecLiveInquiries.v1';
 
     var TITLES = [
       '목동 45평 사무실 정기청소 문의',
@@ -1028,6 +1041,54 @@
 
     function pick(rnd, arr) { return arr[Math.floor(rnd() * arr.length) % arr.length]; }
 
+    function hhmm(date) { return pad2(date.getHours()) + ':' + pad2(date.getMinutes()); }
+
+    function sameDay(a, b) {
+      return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    }
+
+    /* ---------- 내가 보낸 문의 저장(localStorage) ---------- */
+    function loadStore() {
+      try {
+        var raw = window.localStorage.getItem(STORE_KEY);
+        var arr = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(arr)) return [];
+        var cutoff = Date.now() - 14 * 86400000;
+        return arr.filter(function (it) {
+          return it && typeof it.t === 'number' && it.t > cutoff;
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    var saved = loadStore();
+
+    function saveStore() {
+      try { window.localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {}
+    }
+
+    function maskTel(raw) {
+      var digits = String(raw || '').replace(/[^0-9]/g, '');
+      if (digits.length < 7) return '010-**\u002a\u002a-**';
+      var head = digits.slice(0, 3);
+      var mid = digits.slice(3, 5);
+      var tail = digits.slice(-2);
+      return head + '-' + mid + '**-**' + tail;
+    }
+
+    function makeRow(ts, title, name, tel, delay, base) {
+      return { ts: ts, delay: delay, title: title, name: name, tel: tel, base: base };
+    }
+
+    function pendingOf(row, now) {
+      return row.ts.getTime() + row.delay * 60000 > now.getTime();
+    }
+
+    function replyTimeOf(row) {
+      return new Date(row.ts.getTime() + row.delay * 60000);
+    }
+
     /* 접속할 때마다 이름·연락처·문의 조합이 달라지도록 실행 시점의 무작위 값을 씨앗에 섞습니다. */
     var visitSalt = (Math.floor(Math.random() * 4294967296) ^ (Date.now() & 0x7fffffff)) >>> 0;
     var cache = {};
@@ -1035,23 +1096,30 @@
     function buildDay(dayOffset) {
       var now = new Date();
       var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOffset);
-      var rnd = makeRandom(hash(day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate() + '#' + dayOffset + '#' + visitSalt));
+      var dateKey = day.getFullYear() + '-' + (day.getMonth() + 1) + '-' + day.getDate();
+      var rnd = makeRandom(hash(dateKey + '#' + dayOffset + '#' + visitSalt));
 
+      /* 날짜마다 하루 3~10건 사이로 달라집니다. */
+      var dayCount = 3 + (hash(dateKey + '#count') % 8);
+      var nowMin = now.getHours() * 60 + now.getMinutes();
       var startMin, endMin;
+      var count = dayCount;
+
       if (dayOffset === 0) {
-        var nowMin = now.getHours() * 60 + now.getMinutes();
         endMin = Math.max(12, nowMin - 3 - Math.floor(rnd() * 8));
         startMin = Math.max(5, Math.min(8 * 60 + 10, endMin - 7 * 60));
+        /* 이른 시간에는 그때까지 들어온 만큼만 보이도록 합니다. */
+        count = Math.min(dayCount, Math.max(1, Math.round((nowMin - 5) / 105)));
       } else {
         startMin = 8 * 60 + 12;
         endMin = 19 * 60 + 48;
       }
-      if (endMin - startMin < 12) startMin = Math.max(1, endMin - 12);
+      if (endMin - startMin < 8) startMin = Math.max(1, endMin - 8);
 
       var span = endMin - startMin + 1;
-      var step = span / 10;
+      var step = span / count;
       var mins = [];
-      for (var b = 0; b < 10; b++) {
+      for (var b = 0; b < count; b++) {
         var lo = startMin + Math.floor(b * step);
         var hi = Math.min(endMin, startMin + Math.floor((b + 1) * step) - 1);
         if (hi < lo) hi = lo;
@@ -1070,7 +1138,7 @@
       var rows = [];
       var usedNames = {};
       var usedTels = {};
-      for (var d = 9; d >= 0; d--) {
+      for (var d = count - 1; d >= 0; d--) {
         var name = '';
         var guard = 0;
         do {
@@ -1088,40 +1156,43 @@
         usedTels[tel] = true;
 
         var m = mins[d];
-        var hh = Math.floor(m / 60);
-        var mm = m % 60;
-        var stamp = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
+        var stamp = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(m / 60), m % 60);
 
         /* 접수 후 10~40분 사이에 답변이 달립니다. 가장 최근 1건은 항상 확인 중으로 남깁니다. */
         var elapsed = dayOffset === 0 ? nowMin - m : 9999;
         var delay = 10 + Math.floor(rnd() * 31);
-        if (d === 9) delay = Math.max(delay, Math.min(40, elapsed + 2 + Math.floor(rnd() * 8)));
-        var replyMin = m + delay;
-        var pending = dayOffset === 0 && replyMin > nowMin;
-        var replyStamp = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, replyMin);
+        if (d === count - 1) delay = Math.max(delay, Math.min(40, elapsed + 2 + Math.floor(rnd() * 8)));
 
-        var status = pending ? STATUS.pending : (rnd() < 0.4 ? STATUS.quote : STATUS.booked);
-
-        rows.push({
-          dateLabel: pad2(stamp.getMonth() + 1) + '.' + pad2(stamp.getDate()),
-          timeLabel: pad2(hh) + ':' + pad2(mm),
-          iso: stamp.getFullYear() + '-' + pad2(stamp.getMonth() + 1) + '-' + pad2(stamp.getDate()) + 'T' + pad2(hh) + ':' + pad2(mm),
-          title: pool[d],
-          name: name,
-          tel: tel,
-          status: status,
-          pending: pending,
-          replyLabel: pad2(replyStamp.getHours()) + ':' + pad2(replyStamp.getMinutes())
-        });
+        rows.push(makeRow(stamp, pool[d % pool.length], name, tel, delay, rnd() < 0.4 ? 'quote' : 'booked'));
       }
-      return rows;
+
+      /* 이 브라우저에서 실제로 보낸 문의를 같은 날짜 목록에 합칩니다. */
+      var mine = saved.filter(function (it) {
+        return it && typeof it.t === 'number' && sameDay(new Date(it.t), day);
+      }).map(function (it) {
+        return makeRow(new Date(it.t), it.title, it.name, it.tel, it.delay || 20, 'quote');
+      });
+
+      return mine.concat(rows).sort(function (a, b) { return b.ts - a.ts; });
+    }
+
+    function setTabCount(dayOffset, n) {
+      var btn = doc.getElementById(dayOffset === 0 ? 'tabToday' : 'tabYesterday');
+      if (!btn) return;
+      var em = btn.querySelector('em');
+      if (em) em.textContent = n;
     }
 
     function renderDay(dayOffset) {
       var rows = cache[dayOffset] || (cache[dayOffset] = buildDay(dayOffset));
+      var now = new Date();
       listEl.textContent = '';
 
       rows.forEach(function (row, i) {
+        var isPending = pendingOf(row, now);
+        var status = isPending ? STATUS.pending : (row.base === 'booked' ? STATUS.booked : STATUS.quote);
+        var replyLabel = hhmm(replyTimeOf(row));
+
         var li = doc.createElement('li');
         li.className = 'inquiry-row' + (i === 0 ? ' is-newest' : '');
         li.style.setProperty('--i', i);
@@ -1130,10 +1201,10 @@
         when.className = 'iq-when';
         var dateEl = doc.createElement('span');
         dateEl.className = 'iq-date';
-        dateEl.textContent = row.dateLabel;
+        dateEl.textContent = pad2(row.ts.getMonth() + 1) + '.' + pad2(row.ts.getDate());
         var timeEl = doc.createElement('time');
-        timeEl.dateTime = row.iso;
-        timeEl.textContent = row.timeLabel;
+        timeEl.dateTime = row.ts.getFullYear() + '-' + pad2(row.ts.getMonth() + 1) + '-' + pad2(row.ts.getDate()) + 'T' + hhmm(row.ts);
+        timeEl.textContent = hhmm(row.ts);
         when.appendChild(dateEl);
         when.appendChild(timeEl);
 
@@ -1145,12 +1216,10 @@
         var replyEl = doc.createElement('span');
         replyEl.className = 'iq-reply';
         var replyBadge = doc.createElement('em');
-        replyBadge.textContent = row.pending ? '접수 확인중' : '답변 ' + row.replyLabel;
-        if (row.pending) replyBadge.className = 'is-pending';
+        replyBadge.textContent = isPending ? '접수 확인중' : '답변 ' + replyLabel;
+        if (isPending) replyBadge.className = 'is-pending';
         var replyText = doc.createElement('span');
-        replyText.textContent = row.pending
-          ? '문의 내용 확인 후 10~40분 내에 답변드리겠습니다.'
-          : REPLY;
+        replyText.textContent = isPending ? PENDING_TEXT : REPLY;
         replyEl.appendChild(replyBadge);
         replyEl.appendChild(replyText);
         titleCell.appendChild(titleEl);
@@ -1165,8 +1234,8 @@
         telEl.textContent = row.tel;
 
         var statusEl = doc.createElement('span');
-        statusEl.className = 'iq-status ' + row.status.cls;
-        statusEl.textContent = row.status.label;
+        statusEl.className = 'iq-status ' + status.cls;
+        statusEl.textContent = status.label;
 
         li.appendChild(when);
         li.appendChild(titleCell);
@@ -1176,6 +1245,11 @@
         listEl.appendChild(li);
       });
 
+      lastPending = 0;
+      for (var p = 0; p < rows.length; p++) if (pendingOf(rows[p], now)) lastPending++;
+
+      setTabCount(dayOffset, rows.length);
+
       var sumEl = doc.getElementById('inquirySummary');
       if (sumEl) sumEl.textContent = (dayOffset === 0 ? '오늘' : '어제') + ' 접수 ' + rows.length + '건 · 최신 접수 순';
 
@@ -1184,20 +1258,59 @@
     }
 
     var tabs = Array.prototype.slice.call(doc.querySelectorAll('.inquiry-tab'));
+    var activeDay = 0;
+    var lastPending = -1;
+
+    function setActiveTab(dayOffset) {
+      activeDay = dayOffset;
+      tabs.forEach(function (b) {
+        var isOn = parseInt(b.getAttribute('data-day'), 10) === dayOffset;
+        b.classList.toggle('is-active', isOn);
+        b.setAttribute('aria-selected', isOn ? 'true' : 'false');
+        b.tabIndex = isOn ? 0 : -1;
+      });
+    }
+
     tabs.forEach(function (btn) {
       btn.addEventListener('click', function () {
-        if (btn.classList.contains('is-active')) return;
-        tabs.forEach(function (b) {
-          b.classList.remove('is-active');
-          b.setAttribute('aria-selected', 'false');
-          b.tabIndex = -1;
-        });
-        btn.classList.add('is-active');
-        btn.setAttribute('aria-selected', 'true');
-        btn.tabIndex = 0;
-        renderDay(parseInt(btn.getAttribute('data-day'), 10) === 1 ? 1 : 0);
+        var day = parseInt(btn.getAttribute('data-day'), 10) === 1 ? 1 : 0;
+        if (day === activeDay && btn.classList.contains('is-active')) return;
+        setActiveTab(day);
+        renderDay(day);
       });
     });
+
+    /* 예약 상담 폼에서 실제로 문의를 보내면 목록 맨 위에 바로 추가합니다. */
+    doc.addEventListener('kec:booking-submit', function (e) {
+      var data = (e && e.detail) || {};
+      var area = String(data.area || '').trim().slice(0, 24) || '서울';
+      var space = String(data.space || '').trim() || '사무실';
+      var delay = 10 + Math.floor(Math.random() * 31);
+
+      saved.unshift({
+        t: Date.now(),
+        title: area + ' ' + space + ' 문의',
+        name: '방문자님',
+        tel: maskTel(data.tel),
+        delay: delay
+      });
+      if (saved.length > 60) saved = saved.slice(0, 60);
+      saveStore();
+
+      delete cache[0];
+      setActiveTab(0);
+      renderDay(0);
+    });
+
+    /* 답변 시간이 지나면 확인 중 → 답변완료로 조용히 바뀝니다. */
+    window.setInterval(function () {
+      var rows = cache[activeDay];
+      if (!rows || !rows.length) return;
+      var now = new Date();
+      var pendingNow = 0;
+      for (var i = 0; i < rows.length; i++) if (pendingOf(rows[i], now)) pendingNow++;
+      if (pendingNow !== lastPending) renderDay(activeDay);
+    }, 60000);
 
     var today = new Date();
     var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
