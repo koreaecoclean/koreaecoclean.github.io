@@ -23,7 +23,7 @@
           var win = frame.contentWindow;
           var el = win.document.getElementById('live-inquiries');
           if (!el) return;
-          win.scrollTo(0, el.getBoundingClientRect().top + win.pageYOffset - 10);
+          win.scrollTo(0, el.getBoundingClientRect().top + win.pageYOffset + 120);
         } catch (e) {}
       });
     })();
