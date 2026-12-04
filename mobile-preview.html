@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>모바일 미리보기 (검증용)</title>
+<title>모바일·태블릿 미리보기 (검증용)</title>
 <style>
-  body { margin: 0; background: #1b2430; display: flex; gap: 24px; padding: 18px; font-family: sans-serif; }
+  body { margin: 0; background: #1b2430; display: flex; gap: 24px; padding: 18px; font-family: sans-serif; align-items: flex-start; }
   iframe { border: 0; display: block; background: #fff; }
   .cap { color: #9fb3c8; font-size: 12px; margin-bottom: 6px; }
 </style>
@@ -14,10 +14,16 @@
 <body>
   <div>
     <div class="cap">390 × 844</div>
-    <iframe id="frame" src="./?mobilepreview=1" width="390" height="844" title="코리아 에코크린 모바일 미리보기"></iframe>
+    <iframe id="m" src="./" width="390" height="844" title="모바일 미리보기" aria-hidden="true" tabindex="-1"></iframe>
+  </div>
+  <div>
+    <div class="cap">1024 × 768</div>
+    <iframe id="t" src="./" width="1024" height="768" title="태블릿 미리보기" aria-hidden="true" tabindex="-1"></iframe>
   </div>
   <script>
-    document.getElementById('frame').src = './?cb=' + Date.now();
+    var q = '?cb=' + Date.now();
+    document.getElementById('m').src = './' + q;
+    document.getElementById('t').src = './' + q;
   </script>
 </body>
 </html>
