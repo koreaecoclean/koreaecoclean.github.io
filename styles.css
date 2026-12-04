@@ -3162,21 +3162,16 @@ button { font-family: inherit; }
   }
   .hero-video .hero-copy,
   .hero-video .hero-foot { max-width: none; }
-  /* 영상 패널은 원본 9:16 비율 그대로, 화면 높이를 넘지 않게 — 위에는 영상만, 버튼·태그는 영상 아래 줄에 */
+  /* 영상 패널: 원본 9:16 그대로, 화면(하단 고정 상담바까지) 안에 온전히 들어오게 — 글자는 영상 아래에 따로 */
   .hero-media {
     position: relative;
     inset: auto;
-    width: min(100%, calc((100svh - var(--hero-chrome) - 120px) * 406 / 720));
+    width: 100%;
     max-width: 100%;
     height: auto;
     aspect-ratio: auto;
     margin: 0 auto;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "video video"
-      "tag controls";
-    align-items: center;
+    display: block;
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -3184,27 +3179,21 @@ button { font-family: inherit; }
     overflow: hidden;
   }
   .hero-media video {
-    grid-area: video;
     width: 100%;
     height: auto;
     aspect-ratio: 406 / 720;
+    max-height: calc(100svh - var(--hero-chrome) - 86px);
     object-fit: contain;
     object-position: center;
   }
   .hero-video-tag {
-    grid-area: tag;
-    position: static;
-    justify-self: start;
-    margin: 10px 0 12px 16px;
+    top: 10px;
+    left: 12px;
+    bottom: auto;
     font-size: 11px;
     padding: 6px 10px;
   }
-  .hero-controls {
-    grid-area: controls;
-    position: static;
-    justify-self: end;
-    margin: 10px 16px 12px 8px;
-  }
+  .hero-controls { top: 10px; right: 12px; bottom: auto; }
   .hero-ctrl { width: 38px; height: 38px; }
   .hero-ctrl svg { width: 15px; height: 15px; }
   .hero-video h1 { font-size: clamp(2rem, 7.6vw, 2.9rem); }
