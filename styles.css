@@ -2475,7 +2475,7 @@ button { font-family: inherit; }
   right: 0;
   bottom: 0;
   left: auto;
-  width: clamp(430px, 38%, 760px);
+  width: clamp(420px, 34%, 680px);
   z-index: 1;
   overflow: hidden;
   background: #061020;
