@@ -3166,8 +3166,10 @@ button { font-family: inherit; }
   .hero-media {
     position: relative;
     inset: auto;
-    width: min(100%, calc((100svh - var(--hero-chrome) - 84px) * 406 / 720));
+    width: min(100%, calc((100svh - var(--hero-chrome) - 108px) * 406 / 720));
     max-width: 100%;
+    height: auto;
+    aspect-ratio: auto;
     margin: 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
