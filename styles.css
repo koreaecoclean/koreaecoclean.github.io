@@ -2452,6 +2452,11 @@ button { font-family: inherit; }
 .hero-video .hero-copy { grid-area: copy; max-width: min(620px, 52vw); }
 .hero-video .hero-foot { grid-area: foot; align-self: start; width: 100%; max-width: min(620px, 52vw); }
 
+@media (min-width: 981px) and (max-width: 1240px) {
+  .hero-video .hero-copy,
+  .hero-video .hero-foot { max-width: min(560px, 46vw); }
+}
+
 /* 배경 영상 위에 깔리는 어두운 남색 덮개 (가독성) */
 .hero-video::after {
   content: "";
@@ -3165,13 +3170,13 @@ button { font-family: inherit; }
     position: absolute;
     left: -24px;
     right: -24px;
-    top: -280px;
+    top: -90px;
     bottom: calc(-140px - env(safe-area-inset-bottom));
     z-index: -1;
-    -webkit-backdrop-filter: blur(16px) saturate(1.05);
-    backdrop-filter: blur(16px) saturate(1.05);
-    -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .5) 16%, #000 38%);
-    mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .5) 16%, #000 38%);
+    -webkit-backdrop-filter: blur(15px) saturate(1.05);
+    backdrop-filter: blur(15px) saturate(1.05);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .45) 12%, #000 27%);
+    mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .45) 12%, #000 27%);
   }
   .hero-media {
     inset: 0;
@@ -3183,7 +3188,7 @@ button { font-family: inherit; }
   }
   .hero-media video { object-position: center 42%; }
   .hero-media-scrim {
-    background: linear-gradient(180deg, rgba(4, 14, 30, .7) 0%, rgba(4, 14, 30, .32) 12%, rgba(4, 14, 30, .14) 30%, rgba(4, 12, 25, .55) 44%, rgba(4, 11, 23, .85) 58%, rgba(4, 11, 23, .96) 72%, #040b17 90%);
+    background: linear-gradient(180deg, rgba(4, 14, 30, .52) 0%, rgba(4, 14, 30, .24) 10%, rgba(4, 14, 30, .04) 25%, rgba(4, 13, 27, .3) 40%, rgba(4, 12, 25, .66) 53%, rgba(4, 11, 23, .9) 66%, rgba(4, 11, 23, .97) 80%, #040b17 100%);
   }
   .hero-video-tag { top: 12px; left: 12px; bottom: auto; font-size: 11px; padding: 6px 10px; }
   .hero-controls { top: 10px; right: 10px; bottom: auto; }
