@@ -1278,8 +1278,8 @@ button { font-family: inherit; }
 .area-map-art:hover img { transform: scale(1.03); }
 .map-open {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  left: 10px;
+  top: 10px;
   font-size: 11.5px;
   font-weight: 700;
   color: var(--green-900);
