@@ -3782,3 +3782,341 @@ button { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .hero-ctrl.hero-sound { animation: none; }
 }
+
+/* ============================================================
+   고객 만족 모니터링 — 실시간 카톡 소통 (섹션 #monitoring)
+   ============================================================ */
+
+.monitor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 384px);
+  grid-template-areas:
+    "tabs stage"
+    "points stage"
+    "cta stage";
+  gap: 22px clamp(30px, 4.2vw, 62px);
+  align-content: start;
+  align-items: start;
+}
+
+/* --- 현장 선택 탭 --- */
+.monitor-tabs { grid-area: tabs; display: grid; gap: 10px; }
+
+.monitor-tab {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .25s ease, box-shadow .3s var(--ease), background .3s var(--ease), transform .3s var(--ease);
+}
+.monitor-tab:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.monitor-tab:focus-visible { outline: 3px solid rgba(37, 99, 235, .38); outline-offset: 2px; }
+.monitor-tab-emoji {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--bg-soft);
+  font-size: 20px;
+  line-height: 1;
+}
+.monitor-tab-text { display: grid; gap: 2px; min-width: 0; }
+.monitor-tab-text strong { font-size: 15.5px; font-weight: 800; letter-spacing: -.02em; }
+.monitor-tab-text em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: -.01em; }
+
+.monitor-tab.is-active {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--green-800), var(--green-600));
+  box-shadow: 0 20px 40px -26px rgba(18, 58, 107, .95);
+}
+.monitor-tab.is-active .monitor-tab-emoji { background: rgba(255, 255, 255, .18); }
+.monitor-tab.is-active .monitor-tab-text strong { color: #fff; }
+.monitor-tab.is-active .monitor-tab-text em { color: rgba(255, 255, 255, .74); }
+
+/* --- 안내 포인트 --- */
+.monitor-points { grid-area: points; display: grid; gap: 10px; }
+.monitor-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.monitor-check {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(140deg, var(--green-600), var(--green-800));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+.monitor-points b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
+.monitor-points p { margin-top: 2px; font-size: 13.5px; line-height: 1.6; color: var(--body); }
+
+/* --- CTA --- */
+.monitor-cta { grid-area: cta; display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-top: 4px; }
+.monitor-cta-note { font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: -.01em; }
+
+/* --- 카톡 폰 프레임 --- */
+.monitor-stage { grid-area: stage; align-self: center; min-width: 0; }
+
+.kakao-phone {
+  position: relative;
+  width: 100%;
+  max-width: 384px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 7px solid #0e1a2b;
+  border-radius: 38px;
+  background: #fff;
+  box-shadow:
+    0 2px 4px rgba(13, 27, 42, .08),
+    0 44px 80px -40px rgba(11, 36, 71, .6);
+  font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", var(--font);
+}
+
+.kakao-room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid #e8eef4;
+}
+.kakao-back { flex: 0 0 auto; font-size: 22px; line-height: 1; color: #3d4a57; transform: translateY(-2px); }
+.kakao-room-logo { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #fff; }
+.kakao-room-title { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.kakao-room-title strong { font-size: 13.5px; font-weight: 800; color: #17202b; letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kakao-room-title em { font-style: normal; font-size: 10.5px; font-weight: 600; color: #8b98a5; letter-spacing: -.01em; }
+.kakao-live {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e7f8ef;
+  border: 1px solid #c3ecd7;
+  color: #0b7a4b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.kakao-live i { width: 6px; height: 6px; border-radius: 50%; background: #12b76a; animation: kakaoLive 1.8s ease-in-out infinite; }
+@keyframes kakaoLive {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(18, 183, 106, .55); }
+  55% { box-shadow: 0 0 0 4px rgba(18, 183, 106, 0); }
+}
+
+/* --- 대화창 --- */
+.kakao-chat {
+  height: clamp(340px, 44vh, 414px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 12px 10px;
+  background:
+    radial-gradient(circle at 18% 8%, rgba(255, 255, 255, .28), transparent 55%),
+    #bacee0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.kakao-chat::-webkit-scrollbar { width: 0; height: 0; }
+
+.kakao-day { text-align: center; margin-bottom: 14px; }
+.kakao-day span {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(90, 116, 136, .34);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.kchat-thread { display: none; }
+.kchat-thread.is-active { display: block; }
+.kchat-thread[hidden] { display: none; }
+
+.kmsg { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 11px; }
+.kmsg.from-company { justify-content: flex-end; }
+.kmsg-avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(140deg, #4b8ff0, #123a6b);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+.kmsg.from-customer.av-2 .kmsg-avatar { background: linear-gradient(140deg, #34c3a0, #0e6f63); }
+.kmsg.from-customer.av-3 .kmsg-avatar { background: linear-gradient(140deg, #f0a33c, #b35f12); }
+.kmsg.from-customer.av-4 .kmsg-avatar { background: linear-gradient(140deg, #ef7a7a, #a52222); }
+
+.kmsg-body { display: flex; flex-direction: column; max-width: calc(100% - 44px); min-width: 0; }
+.from-company .kmsg-body { align-items: flex-end; max-width: 84%; }
+.kmsg-name { margin: 0 0 3px 1px; font-size: 11px; font-weight: 700; color: #3d5568; letter-spacing: -.01em; }
+.kmsg-row { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+.from-company .kmsg-row { flex-direction: row-reverse; }
+
+.kmsg-bubble {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  padding: 9px 12px 10px;
+  border-radius: 13px;
+  background: #fff;
+  color: #1b2430;
+  font-size: 13.4px;
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: -.012em;
+  word-break: keep-all;
+  box-shadow: 0 1px 1px rgba(9, 24, 43, .06);
+}
+.kmsg.from-customer .kmsg-bubble::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 7px;
+  height: 9px;
+  background: #fff;
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+}
+.kmsg.from-company .kmsg-bubble { background: #FEE500; color: #1a1a1a; }
+.kmsg.from-company .kmsg-bubble::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 7px;
+  height: 9px;
+  background: #FEE500;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.kmsg-meta {
+  flex: 0 0 auto;
+  margin-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #5c7893;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- 실시간 등장 --- */
+.kakao-phone.is-live .kmsg { display: none; }
+.kakao-phone.is-live .kmsg.is-in { display: flex; animation: kmsgIn .4s var(--ease) both; }
+@keyframes kmsgIn {
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.ktyping { display: none; align-items: flex-end; gap: 8px; margin: 0 0 11px; }
+.ktyping.is-in { display: flex; animation: kmsgIn .22s ease both; }
+.ktyping-bubble {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 1px 1px rgba(9, 24, 43, .06);
+}
+.ktyping-bubble i { width: 6px; height: 6px; border-radius: 50%; background: #9db2c4; animation: ktypingDot 1.15s ease-in-out infinite; }
+.ktyping-bubble i:nth-child(2) { animation-delay: .15s; }
+.ktyping-bubble i:nth-child(3) { animation-delay: .3s; }
+@keyframes ktypingDot {
+  0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+
+/* --- 입력창 --- */
+.kakao-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px 11px;
+  background: #fff;
+  border-top: 1px solid #e8eef4;
+}
+.kakao-input { flex: 1 1 auto; padding: 9px 14px; border-radius: 999px; background: #f2f5f8; color: #9aa8b5; font-size: 12px; font-weight: 600; }
+.kakao-send { font-size: 12px; font-weight: 800; color: #2f7de1; }
+
+.monitor-note { margin: 14px auto 0; max-width: 384px; text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); }
+
+/* --- 반응형 --- */
+@media (max-width: 980px) {
+  .monitor-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "tabs" "stage" "points" "cta";
+    gap: 20px;
+  }
+  .monitor-tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 2px 6px;
+    margin: 0 -2px;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .monitor-tabs::-webkit-scrollbar { display: none; }
+  .monitor-tab {
+    flex: 0 0 auto;
+    width: auto;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 999px;
+  }
+  .monitor-tab-emoji { flex: 0 0 auto; width: auto; height: auto; background: none; font-size: 15px; }
+  .monitor-tab.is-active .monitor-tab-emoji { background: none; }
+  .monitor-tab-text { display: block; }
+  .monitor-tab-text strong { font-size: 13.5px; white-space: nowrap; }
+  .monitor-tab-text em { display: none; }
+  .monitor-stage { align-self: stretch; }
+  .monitor-points { margin-top: 2px; }
+  .kakao-chat { height: clamp(330px, 56vh, 420px); }
+}
+
+@media (max-width: 430px) {
+  .kakao-phone { border-width: 5px; border-radius: 32px; }
+  .kakao-room { padding: 9px 10px; gap: 7px; }
+  .kakao-room-title strong { font-size: 12.5px; }
+  .kakao-live { font-size: 9px; padding: 3px 6px; gap: 4px; }
+  .kakao-chat { padding: 12px 10px 8px; }
+  .kmsg-bubble { font-size: 13px; }
+  .kmsg-body { max-width: calc(100% - 40px); }
+  .monitor-cta .btn { width: 100%; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kakao-live i { animation: none; }
+  .kakao-phone.is-live .kmsg.is-in { animation: none; }
+}

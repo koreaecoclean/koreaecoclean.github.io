@@ -37,7 +37,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preload" as="image" href="assets/videos/poster-hero.jpg?v=20261125a">
-<link rel="stylesheet" href="styles.css?v=20261204b">
+<link rel="stylesheet" href="styles.css?v=20261204c">
 
 <!-- 구조화 데이터: LocalBusiness -->
 <script type="application/ld+json">
@@ -1215,6 +1215,259 @@
     </div>
   </section>
 
+  <!-- ===== MONITORING (고객 만족 모니터링 · 실시간 카톡 소통) ===== -->
+  <section class="section monitor" id="monitoring">
+    <div class="container">
+      <div class="section-head center">
+        <span class="eyebrow reveal" data-reveal>Customer Monitoring</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1">고객 만족 모니터링</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2">
+          현장에서 먼저 발견하고, 먼저 조치한 뒤 <b>사진과 함께 카톡으로 보고</b>드립니다.
+          궁금한 점은 그 자리에서 답장으로 확인하시고, 다음 날 아침에도 같은 기준으로 이어집니다.
+        </p>
+      </div>
+
+      <div class="monitor-body reveal" data-reveal style="--d:3">
+        <div class="monitor-tabs" role="tablist" aria-label="현장별 고객 소통 예시">
+          <button type="button" class="monitor-tab is-active" id="monTabOffice" role="tab" aria-selected="true" aria-controls="monOffice" data-thread="0">
+            <span class="monitor-tab-emoji" aria-hidden="true">🏢</span>
+            <span class="monitor-tab-text"><strong>사무실 · 탕비실</strong><em>구로구 IT사무실 담당자</em></span>
+          </button>
+          <button type="button" class="monitor-tab" id="monTabClinic" role="tab" aria-selected="false" aria-controls="monClinic" tabindex="-1" data-thread="1">
+            <span class="monitor-tab-emoji" aria-hidden="true">🏥</span>
+            <span class="monitor-tab-text"><strong>병원 · 클리닉</strong><em>목동 소아과 원장님</em></span>
+          </button>
+          <button type="button" class="monitor-tab" id="monTabAcademy" role="tab" aria-selected="false" aria-controls="monAcademy" tabindex="-1" data-thread="2">
+            <span class="monitor-tab-emoji" aria-hidden="true">🏫</span>
+            <span class="monitor-tab-text"><strong>학원 · 스터디카페</strong><em>대치동 학원 실장님</em></span>
+          </button>
+          <button type="button" class="monitor-tab" id="monTabStore" role="tab" aria-selected="false" aria-controls="monStore" tabindex="-1" data-thread="3">
+            <span class="monitor-tab-emoji" aria-hidden="true">🍽️</span>
+            <span class="monitor-tab-text"><strong>식당 · 매장</strong><em>영등포 식당 대표님</em></span>
+          </button>
+        </div>
+
+        <ul class="monitor-points">
+          <li>
+            <span class="monitor-check" aria-hidden="true">✓</span>
+            <div><b>발견 즉시 보고</b><p>탕비실·화장실·대기실에서 생긴 일을 그날 아침 그대로 알려드립니다.</p></div>
+          </li>
+          <li>
+            <span class="monitor-check" aria-hidden="true">✓</span>
+            <div><b>조치까지 한 번에</b><p>보고로 끝내지 않고 청소·소독·얼룩 제거까지 마친 뒤 사진을 보냅니다.</p></div>
+          </li>
+          <li>
+            <span class="monitor-check" aria-hidden="true">✓</span>
+            <div><b>카톡으로 바로 답장</b><p>궁금한 점이나 추가로 챙길 부분은 대화방에서 바로 주고받습니다.</p></div>
+          </li>
+        </ul>
+
+        <div class="monitor-cta">
+          <a class="btn btn-primary" href="https://pf.kakao.com/_lzxoKb/chat" target="_blank" rel="noopener">카톡으로 상담하기</a>
+          <span class="monitor-cta-note">평일 오전 6시 ~ 오후 6시 현장 관리 · 상담은 365일 24시간 접수</span>
+        </div>
+
+        <div class="monitor-stage">
+          <div class="kakao-phone" id="kakaoPhone">
+            <div class="kakao-room">
+              <span class="kakao-back" aria-hidden="true">‹</span>
+              <img class="kakao-room-logo" src="assets/logo.png" alt="코리아 에코크린 로고" width="34" height="34" loading="lazy" decoding="async">
+              <span class="kakao-room-title"><strong>코리아 에코크린</strong><em>현장 소통방</em></span>
+              <span class="kakao-live"><i aria-hidden="true"></i>실시간 모니터링 중</span>
+            </div>
+
+            <div class="kakao-chat" id="kakaoChat">
+              <div class="kakao-day"><span>오늘</span></div>
+
+              <!-- 대화 1 · 사무실 탕비실 -->
+              <div class="kchat-thread is-active" id="monOffice" role="tabpanel" aria-labelledby="monTabOffice">
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">오늘 탕비실 전자렌지에 음식물이 다 쏟아져있어서 청소 및 소독 진행했습니다.</div>
+                      <span class="kmsg-meta">오전 6:42</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-1">
+                  <span class="kmsg-avatar" aria-hidden="true">구</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">구로구 IT사무실 담당자</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">안그래도 오늘 빨리와서 청소해야하네 하고있었는데, 너무 깨끗해져 있어서 놀랐어요. 매일 깨끗이해주셔서 저희가 신경쓸게없네요. 감사합니다.</div>
+                      <span class="kmsg-meta">오전 6:58</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">항상 믿고 맡겨주셔서 감사합니다! 내일도 꼼꼼히 챙기겠습니다 😊</div>
+                      <span class="kmsg-meta">오전 7:01</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-1">
+                  <span class="kmsg-avatar" aria-hidden="true">구</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">구로구 IT사무실 담당자</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">네, 대표님도 고생 많으셨어요. 내일 아침에 뵙겠습니다!</div>
+                      <span class="kmsg-meta">오전 7:03</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ktyping" aria-hidden="true">
+                  <span class="kmsg-avatar">구</span>
+                  <div class="ktyping-bubble"><i></i><i></i><i></i></div>
+                </div>
+              </div>
+
+              <!-- 대화 2 · 병원·클리닉 -->
+              <div class="kchat-thread" id="monClinic" role="tabpanel" aria-labelledby="monTabClinic" hidden>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">오늘 대기실 소파 등받이에 음료 자국이 있어서 얼룩 제거하고 살균까지 마쳤습니다. 아이들이 손대는 유리문 손잡이도 함께 소독했습니다.</div>
+                      <span class="kmsg-meta">오전 6:18</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-2">
+                  <span class="kmsg-avatar" aria-hidden="true">목</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">목동 소아과 원장님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">어쩐지 아침에 왔더니 대기실이 훨씬 산뜻하네요. 소파는 저 자국 때문에 바꿀까 고민 중이었는데 고민이 줄었어요.</div>
+                      <span class="kmsg-meta">오전 6:41</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">접수 데스크 유리와 상담실 문손잡이도 오늘 한 번 더 돌았습니다. 손님이 많은 날은 퇴근 전에 한 번 더 확인하겠습니다.</div>
+                      <span class="kmsg-meta">오전 6:44</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-2">
+                  <span class="kmsg-avatar" aria-hidden="true">목</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">목동 소아과 원장님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">그래 주세요. 진료실 앞 복도까지 신경 써 주셔서 늘 감사드립니다.</div>
+                      <span class="kmsg-meta">오전 6:47</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ktyping" aria-hidden="true">
+                  <span class="kmsg-avatar">목</span>
+                  <div class="ktyping-bubble"><i></i><i></i><i></i></div>
+                </div>
+              </div>
+
+              <!-- 대화 3 · 학원·스터디카페 -->
+              <div class="kchat-thread" id="monAcademy" role="tabpanel" aria-labelledby="monTabAcademy" hidden>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">오늘 강의실 칠판 분필가루가 창틀에 많이 앉아 있어서 창틀과 블라인드까지 집중해서 닦았습니다. 책상 서랍 손잡이도 소독했습니다.</div>
+                      <span class="kmsg-meta">오전 7:05</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-3">
+                  <span class="kmsg-avatar" aria-hidden="true">대</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">대치동 학원 실장님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">알레르기 있는 학생도 있어서 창틀 신경 쓰였는데 다행이에요. 약품 냄새도 안 나고 좋네요.</div>
+                      <span class="kmsg-meta">오전 7:22</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">친환경 약품이라 환기만 하시면 수업 전에 바로 쓰실 수 있습니다. 내일은 바닥 왁스 마감까지 진행하겠습니다.</div>
+                      <span class="kmsg-meta">오전 7:25</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-3">
+                  <span class="kmsg-avatar" aria-hidden="true">대</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">대치동 학원 실장님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">네, 학부모님들께도 자랑했어요. 늘 꼼꼼히 해주셔서 감사합니다!</div>
+                      <span class="kmsg-meta">오전 7:31</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ktyping" aria-hidden="true">
+                  <span class="kmsg-avatar">대</span>
+                  <div class="ktyping-bubble"><i></i><i></i><i></i></div>
+                </div>
+              </div>
+
+              <!-- 대화 4 · 식당·매장 -->
+              <div class="kchat-thread" id="monStore" role="tabpanel" aria-labelledby="monTabStore" hidden>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">오늘 주방 후드 기름때와 배기구 주변을 집중해서 제거했습니다. 홀 바닥은 손님이 미끄러지지 않도록 미끄럼 방지 마감까지 했습니다.</div>
+                      <span class="kmsg-meta">오전 7:48</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-4">
+                  <span class="kmsg-avatar" aria-hidden="true">영</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">영등포 식당 대표님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">어제 손님이 들어오다 미끄러질 뻔했는데 이제 마음이 놓이네요. 후드도 새것처럼 됐어요.</div>
+                      <span class="kmsg-meta">오전 8:06</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-company">
+                  <div class="kmsg-body">
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">테이블 다리 고무 캡과 의자 등받이 틈도 함께 정리했습니다. 금요일에는 냉장고 뒤쪽도 빼서 닦을게요.</div>
+                      <span class="kmsg-meta">오전 8:09</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="kmsg from-customer av-4">
+                  <span class="kmsg-avatar" aria-hidden="true">영</span>
+                  <div class="kmsg-body">
+                    <span class="kmsg-name">영등포 식당 대표님</span>
+                    <div class="kmsg-row">
+                      <div class="kmsg-bubble">네, 오픈 전에 미리 알려주시면 자리 비워둘게요. 고생 많으셨습니다.</div>
+                      <span class="kmsg-meta">오전 8:12</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ktyping" aria-hidden="true">
+                  <span class="kmsg-avatar">영</span>
+                  <div class="ktyping-bubble"><i></i><i></i><i></i></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="kakao-composer" aria-hidden="true">
+              <span class="kakao-input">메시지 입력</span>
+              <span class="kakao-send">전송</span>
+            </div>
+          </div>
+
+          <p class="monitor-note">위 대화는 실제 현장에서 오가는 카톡 소통 방식을 예시로 재구성했습니다. 현장 상황에 따라 내용과 시간은 달라집니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== AREA ===== -->
   <section class="section section-soft" id="area">
     <div class="container area-wrap">
@@ -1726,6 +1979,6 @@
   </div>
 </div>
 
-<script src="script.js?v=20261126a" defer></script>
+<script src="script.js?v=20261204c" defer></script>
 </body>
 </html>

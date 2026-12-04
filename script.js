@@ -811,6 +811,145 @@
     });
   }
 
+  /* ---------- 고객 만족 모니터링: 실시간 카톡 대화 재생 ---------- */
+  (function () {
+    var section = doc.getElementById('monitoring');
+    var phone = doc.getElementById('kakaoPhone');
+    var chat = doc.getElementById('kakaoChat');
+    if (!section || !phone || !chat) return;
+
+    var tabs = Array.prototype.slice.call(section.querySelectorAll('.monitor-tab'));
+    var threads = Array.prototype.slice.call(section.querySelectorAll('.kchat-thread'));
+    if (!tabs.length || tabs.length !== threads.length) return;
+
+    var current = 0;
+    var timers = [];
+    var running = false;
+    var autoCycle = true;
+    var threadDone = false;
+    var resumeTimer = 0;
+
+    function clearTimers() {
+      timers.forEach(function (t) { window.clearTimeout(t); });
+      timers = [];
+    }
+
+    function later(fn, ms) {
+      timers.push(window.setTimeout(fn, ms));
+    }
+
+    function scrollBottom() {
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function selectTab(i) {
+      tabs.forEach(function (tab, k) {
+        var on = k === i;
+        tab.classList.toggle('is-active', on);
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+      });
+      threads.forEach(function (thread, k) {
+        var on = k === i;
+        thread.classList.toggle('is-active', on);
+        if (on) thread.removeAttribute('hidden');
+        else thread.setAttribute('hidden', '');
+      });
+    }
+
+    function next() {
+      play((current + 1) % tabs.length);
+    }
+
+    function play(i) {
+      clearTimers();
+      current = i;
+      threadDone = false;
+      selectTab(i);
+
+      var thread = threads[i];
+      var msgs = Array.prototype.slice.call(thread.querySelectorAll('.kmsg'));
+      var typing = thread.querySelector('.ktyping');
+
+      msgs.forEach(function (m) { m.classList.remove('is-in'); });
+      if (typing) typing.classList.remove('is-in');
+
+      /* 움직임 최소화 설정이면 대화를 한 번에 보여 줍니다 */
+      if (reduceMotion) {
+        phone.classList.remove('is-live');
+        chat.scrollTop = 0;
+        return;
+      }
+
+      phone.classList.add('is-live');
+      chat.scrollTop = 0;
+
+      var t = 0;
+      msgs.forEach(function (m) {
+        var wait = 1050;
+        if (m.classList.contains('from-customer') && typing) {
+          t += 650;
+          later(function () { typing.classList.add('is-in'); scrollBottom(); }, t);
+          t += 1250;
+          later(function () { typing.classList.remove('is-in'); }, t);
+          wait = 130;
+        }
+        t += wait;
+        later(function () {
+          m.classList.add('is-in');
+          scrollBottom();
+        }, t);
+      });
+
+      t += 3200;
+      later(function () {
+        threadDone = true;
+        if (autoCycle) next();
+      }, t);
+    }
+
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener('click', function () {
+        autoCycle = false;
+        if (resumeTimer) window.clearTimeout(resumeTimer);
+        resumeTimer = window.setTimeout(function () {
+          autoCycle = true;
+          if (threadDone && running) next();
+        }, 20000);
+        play(i);
+      });
+      tab.addEventListener('keydown', function (e) {
+        var k = e.key;
+        if (k !== 'ArrowDown' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowLeft') return;
+        e.preventDefault();
+        var dir = (k === 'ArrowDown' || k === 'ArrowRight') ? 1 : -1;
+        var ni = (i + dir + tabs.length) % tabs.length;
+        tabs[ni].focus();
+        tabs[ni].click();
+      });
+    });
+
+    if (!('IntersectionObserver' in window)) {
+      play(0);
+      return;
+    }
+
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          if (!running) {
+            running = true;
+            play(current);
+          }
+        } else {
+          running = false;
+          clearTimers();
+        }
+      });
+    }, { threshold: 0.2 });
+    io.observe(section);
+  })();
+
   /* ---------- 부드러운 앵커 이동(헤더 높이 보정은 CSS scroll-padding 사용) ---------- */
   doc.addEventListener('click', function (e) {
     var link = e.target.closest('a[href^="#"]');
