@@ -3188,7 +3188,7 @@ button { font-family: inherit; }
   }
   .hero-media video { object-position: center 42%; }
   .hero-media-scrim {
-    background: linear-gradient(180deg, rgba(4, 14, 30, .52) 0%, rgba(4, 14, 30, .24) 10%, rgba(4, 14, 30, .04) 25%, rgba(4, 13, 27, .3) 40%, rgba(4, 12, 25, .66) 53%, rgba(4, 11, 23, .9) 66%, rgba(4, 11, 23, .97) 80%, #040b17 100%);
+    background: linear-gradient(180deg, rgba(4, 14, 30, .52) 0%, rgba(4, 14, 30, .24) 10%, rgba(4, 14, 30, .04) 25%, rgba(4, 13, 27, .44) 40%, rgba(4, 12, 25, .76) 53%, rgba(4, 11, 23, .93) 66%, rgba(4, 11, 23, .98) 80%, #040b17 100%);
   }
   .hero-video-tag { top: 12px; left: 12px; bottom: auto; font-size: 11px; padding: 6px 10px; }
   .hero-controls { top: 10px; right: 10px; bottom: auto; }
