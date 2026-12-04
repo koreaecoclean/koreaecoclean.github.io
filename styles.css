@@ -3175,7 +3175,7 @@ button { font-family: inherit; }
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    background: #040c18;
+    background: transparent;
     overflow: hidden;
   }
   .hero-media video {
@@ -3185,6 +3185,7 @@ button { font-family: inherit; }
     max-height: calc(100svh - var(--hero-chrome) - 86px);
     object-fit: contain;
     object-position: center;
+    background: transparent;
   }
   .hero-video-tag {
     top: 10px;
