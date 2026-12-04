@@ -1260,42 +1260,41 @@ button { font-family: inherit; }
 
 .area-map-art {
   position: relative;
+  display: block;
   margin: 18px 0 16px;
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--line);
   aspect-ratio: 16 / 9;
+  background: #eef3f7;
 }
-.area-map-art svg { width: 100%; height: 100%; display: block; }
-.map-pin {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -100%);
-  width: 38px;
-  height: 38px;
-  border-radius: 50% 50% 50% 0;
-  rotate: -45deg;
-  background: var(--green-700);
-  display: grid;
-  place-items: center;
-  box-shadow: 0 10px 20px -10px rgba(11, 36, 71, .9);
+.area-map-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform .5s ease;
 }
-.map-pin svg { width: 19px; height: 19px; color: #fff; rotate: 45deg; }
-.map-label {
+.area-map-art:hover img { transform: scale(1.03); }
+.map-open {
   position: absolute;
-  left: 50%;
-  top: calc(50% + 8px);
-  transform: translateX(-50%);
-  font-size: 12px;
+  right: 10px;
+  bottom: 10px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--green-900);
-  background: rgba(255, 255, 255, .88);
-  padding: 4px 10px;
-  border-radius: 999px;
+  background: rgba(255, 255, 255, .93);
   border: 1px solid var(--line);
+  padding: 4px 9px;
+  border-radius: 999px;
   white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .2s ease, transform .2s ease;
 }
+.area-map-art:hover .map-open,
+.area-map-art:focus-visible .map-open { opacity: 1; transform: none; }
 
 .map-cta {
   display: flex;
