@@ -105,7 +105,7 @@ export function supplyReceiptHtml(order) {
   return `
     <article class="sheet receipt" data-doc="receipt" data-receipt="${esc(order.id)}">
       <header class="receipt__head">
-        <img class="receipt__logo" src="assets/logo.png" alt="코리아 에코크린" width="84" height="84" decoding="async">
+        <img class="receipt__logo" src="/app/assets/logo.png" alt="코리아 에코크린" width="84" height="84" decoding="async">
         <h1 class="receipt__title">영 수 증</h1>
         <p class="receipt__sub">${esc(RECEIPT_ISSUER.subtitle)}</p>
       </header>

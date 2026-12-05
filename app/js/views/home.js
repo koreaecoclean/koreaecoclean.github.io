@@ -15,7 +15,9 @@ import { $, esc, icons, openLightbox, fmtDateLong, relDayLabel } from '../ui.js'
 import { store, countReportPhotos } from '../store.js';
 import { getSession } from '../auth.js';
 // v2.24.0 (#5425) — 역할에 열린 폴더만 홈 바로가기로 보여 줍니다.
-import { canSeeCustomerFolder, canSeeStaffFolder, canSeeAdminFolder } from '../access.js';
+import { canSeeCustomerFolder, canSeeStaffFolder, canSeeAdminFolder, isCeoSession } from '../access.js';
+// v2.27.0 — 2번 어플에서는 대표의 관리자(매출 · 매뉴얼) 화면을 3번 사이트로 옮겼습니다.
+import { SITE_MODE } from '../site-mode.js';
 
 export const BRAND = {
   name: '코리아 에코크린',
@@ -66,19 +68,24 @@ function galleryTemplate() {
   return GALLERY.map(
     (item, index) => `
       <button class="home-gallery__item" type="button" data-gallery="${index}" aria-label="${esc(item.caption)} 크게 보기">
-        <img src="assets/samples/thumbs/${item.name}.jpg" alt="${esc(item.caption)}" loading="lazy" decoding="async">
+        <img src="/app/assets/samples/thumbs/${item.name}.jpg" alt="${esc(item.caption)}" loading="lazy" decoding="async">
       </button>`,
   ).join('');
 }
 
 function roleGridTemplate(session) {
   // v2.24.0 — 일반 담당팀(팀장 · 직원)에게는 고객사 바로가기가, 고객사에게는 담당팀 바로가기가 없습니다.
+  // v2.27.0 — 2번(/app/)에서 대표에게는 관리자 바로가기를 두지 않습니다(3번 관리자 사이트에서 관리).
   const visible = !session
     ? ROLES // 로그인 전에는 세 입구를 그대로 — 어느 쪽이든 로그인 화면만 열립니다.
     : ROLES.filter((role) => {
         if (role.key === 'customer') return canSeeCustomerFolder(session);
         if (role.key === 'leader') return canSeeStaffFolder(session);
-        if (role.key === 'admin') return canSeeAdminFolder(session);
+        if (role.key === 'admin') {
+          if (!canSeeAdminFolder(session)) return false;
+          if (SITE_MODE === 'app' && isCeoSession(session)) return false;
+          return true;
+        }
         return true;
       });
   return `
@@ -224,7 +231,7 @@ export function createHomeView(container) {
 
   async function openGallery(index) {
     const items = GALLERY.map((item) => ({
-      url: `assets/samples/${item.name}.jpg`,
+      url: `/app/assets/samples/${item.name}.jpg`,
       caption: item.caption,
     }));
     openLightbox(items, index);
@@ -312,7 +319,7 @@ export function createHomeView(container) {
 
     container.innerHTML = `
       <section class="home-hero">
-        <img class="home-hero__logo" src="assets/logo.png" alt="${esc(BRAND.name)} 로고" width="96" height="96" decoding="async">
+        <img class="home-hero__logo" src="/app/assets/logo.png" alt="${esc(BRAND.name)} 로고" width="96" height="96" decoding="async">
         <h1>${esc(BRAND.name)}</h1>
         <p class="home-hero__lead">현장 사진 전송 · 확인 · 보고</p>
         ${hello}

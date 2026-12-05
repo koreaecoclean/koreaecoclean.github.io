@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko" data-site-mode="quote">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>코리아 에코크린 · 견적서 · 계약서</title>
+  <meta name="description" content="코리아 에코크린 견적서 · 계약서 — 사업자등록증 확인, 청소공정·평수 견적 계산, 표준 도급 계약서 전자서명까지 한 화면에서.">
+  <meta name="theme-color" content="#14532d">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="robots" content="noindex, nofollow">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="에코크린 견적">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="/app/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/app/assets/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/app/css/styles.css">
+  <link rel="stylesheet" href="quote.css">
+</head>
+<body>
+  <a class="skip-link" href="#quote-main">본문으로 바로가기</a>
+
+  <div id="quote-app" class="quote-app">
+    <div class="skeleton"></div>
+  </div>
+
+  <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="사진 크게 보기">
+    <div class="lightbox__bar">
+      <span id="lightbox-counter">1 / 1</span>
+      <button class="lightbox__close" id="lightbox-close" type="button" data-lb="close" aria-label="사진 닫기">×</button>
+    </div>
+    <div class="lightbox__stage" id="lightbox-stage" data-lb="stage">
+      <img id="lightbox-img" src="" alt="">
+    </div>
+    <div class="lightbox__foot">
+      <p class="lightbox__caption" id="lightbox-caption"></p>
+      <div class="lightbox__nav">
+        <button class="lightbox__download" type="button" data-lb="download" id="lightbox-download" hidden>원본 내려받기</button>
+        <button type="button" data-lb="prev" id="lightbox-prev" aria-label="이전 사진">‹</button>
+        <button type="button" data-lb="next" id="lightbox-next" aria-label="다음 사진">›</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog" id="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="dialog__card">
+      <h3 id="dialog-title">확인</h3>
+      <p id="dialog-message"></p>
+      <div class="dialog__actions">
+        <button class="btn btn--quiet" id="dialog-cancel" type="button" data-dialog="cancel">취소</button>
+        <button class="btn btn--primary" id="dialog-ok" type="button" data-dialog="ok">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div style="padding:24px;font-family:sans-serif;line-height:1.7">
+      <h1 style="font-size:18px">코리아 에코크린 견적서 · 계약서</h1>
+      <p>이 화면을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</p>
+      <p>상담 전화 <a href="tel:050713178369">0507-1317-8369</a> · 이메일 koreaecoclean@naver.com</p>
+    </div>
+  </noscript>
+
+  <script type="module" src="quote.js"></script>
+</body>
+</html>

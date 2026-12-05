@@ -47,27 +47,40 @@ export function canSeeAdminFolder(session) {
   return isOfficeSession(session);
 }
 
-/** 지금 계정이 볼 수 있는 폴더 목록(하단 탭 순서). */
-export function visibleFolders(session) {
+/**
+ * v2.27.0 — 사이트별 폴더
+ *  · app  : 2번 고객사·관리팀 어플. 관리자 폴더는 부관리자(본부장)에게만 열립니다
+ *           (대표의 매출·도급가·매뉴얼은 3번 관리자 사이트로 분리).
+ *  · admin: 3번 관리자 사이트 — 최고관리자(대표)만. 대표는 고객사·담당팀 화면도 함께 봅니다.
+ *  · quote: 견적서·계약서 사이트는 이 폴더들을 쓰지 않습니다.
+ */
+export function visibleFolders(session, mode = 'app') {
+  if (mode === 'admin') {
+    if (isCeoSession(session)) return ['home', 'customer', 'leader', 'admin'];
+    // 로그인 전에는 입구(대표 로그인 화면) 하나만 — 다른 계정이 들어오면 화면이 바뀝니다.
+    return session ? [] : ['admin'];
+  }
   const folders = ['home'];
   if (canSeeCustomerFolder(session)) folders.push('customer');
   if (canSeeStaffFolder(session)) folders.push('leader');
-  // 관리자 하단 탭은 로그인한 관리자에게만 — 로그인 전에는 홈 카드 · 주소로 입구만 엽니다.
-  if (session && canSeeAdminFolder(session)) folders.push('admin');
+  // 관리자 하단 탭은 로그인한 부관리자에게만 — 대표는 3번 관리자 사이트에서 관리합니다.
+  //  로그인 전에는 입구(로그인 화면)만 열어 둡니다(예전과 같이).
+  if (canSeeAdminFolder(session) && (!session || !isCeoSession(session))) folders.push('admin');
   return folders;
 }
 
 /** 그 폴더가 이 계정에 열려 있습니까? */
-export function folderAllowed(session, folder) {
+export function folderAllowed(session, folder, mode = 'app') {
+  if (!visibleFolders(session, mode).includes(folder)) return false;
   if (folder === 'home') return true;
   if (folder === 'customer') return canSeeCustomerFolder(session);
   if (folder === 'leader') return canSeeStaffFolder(session);
-  if (folder === 'admin') return canSeeAdminFolder(session);
+  if (folder === 'admin') return mode === 'admin' ? (isCeoSession(session) || !session) : canSeeAdminFolder(session);
   return false;
 }
 
 /** 막힌 폴더를 열려 할 때 보여 줄 한 줄. */
-export function denyText(folder, session) {
+export function denyText(folder, session, mode = 'app') {
   if (folder === 'customer') {
     return '고객사 폴더는 고객사와 관리자(최고관리자 · 부관리자)만 볼 수 있습니다.';
   }
@@ -75,7 +88,8 @@ export function denyText(folder, session) {
     return '담당팀 폴더는 담당팀(팀장 · 직원)과 관리자만 볼 수 있습니다.';
   }
   if (folder === 'admin') {
-    return '관리자 폴더는 최고관리자 · 부관리자만 볼 수 있습니다.';
+    if (mode === 'admin') return '관리자 사이트는 최고관리자(대표)만 사용할 수 있습니다.';
+    return '매출 · 도급가 · 청소 매뉴얼은 최고관리자(대표) 관리자 사이트에서 확인합니다.';
   }
   return '이 화면을 볼 수 있는 권한이 없습니다.';
 }

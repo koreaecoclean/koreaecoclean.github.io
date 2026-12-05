@@ -12,6 +12,27 @@
 
 ---
 
+## 0. 세 사이트로 나눴습니다 (v2.27.0)
+
+같은 코드(`app/js`)와 같은 서버(Supabase `ecoclean_items`)를 쓰면서 **주소와 쓰는 사람**을 나눴습니다.
+
+| 사이트 | 주소 | 쓰는 사람 | 하는 일 |
+| --- | --- | --- | --- |
+| **1번 견적서 · 계약서** | `/quote/` | **대표 + 고객사**(견적 미팅) | 사업자등록증 첨부·OCR 확인 → 청소공정·주 1~7회·할인 5/10%로 견적 → 표준 도급 계약서 **전자서명**. 2번 어플·홈페이지 배너가 있습니다. |
+| **2번 고객사 · 관리팀 어플** | `/app/` | **대표 · 부관리자 · 관리팀 · 고객사** | 고객사 방(보고서·사진·민원·비품) · 담당팀 방(현장 보고·일정·도급 정산) · 부관리자는 관리자 폴더(보고 검수·직원 평가·도급가)까지. |
+| **3번 관리자 · 매출 · 매뉴얼** | `/admin/` | **최고관리자(대표)만** | 신규 계약 접수 → 도급가·수수료 계산 · 담당 팀장 배정 · 청소 매뉴얼 수정 → **[2번 어플에 등록]**, 매출·청구·정산·권한·드라이브 백업. |
+
+**1 → 3 → 2 흐름**
+1. `/quote/` 에서 계약을 체결하면 업장이 `등록 대기(pending)` 로 3번 **신규 계약 접수**에 들어갑니다. 이때는 2번 어플에 보이지 않습니다.
+2. 대표가 3번에서 **계약금 기준 도급가 · 수수료 · 순수 매출**을 계산하고, 담당 팀장과 **청소 매뉴얼**(요일 · 구역 · 작업 항목)을 넣습니다.
+3. **[2번 어플에 등록]** 을 누르면 `등록 완료(active)` 가 되어 2번 고객사 · 관리팀 어플에 보입니다. 매뉴얼은 저장 즉시 담당팀 현장 보고와 고객사 화면에 반영됩니다.
+
+- **주소는 대표만**: 1번 · 2번 화면 어디에도 `/admin/` 으로 가는 링크가 없습니다. 3번은 대표 계정만 로그인되며, 부관리자·관리팀·고객사가 열면 안내만 보입니다.
+- **기존 업장**: `registration` 값이 없는 예전 업장은 모두 **등록 완료**로 읽어, 한 곳도 사라지지 않습니다.
+- 각 사이트는 자기 `index.html` · `manifest.json` · `sw.js` 를 가지고, 코드·사진은 `/app/` 에서 함께 씁니다.
+
+---
+
 ## 1. 무엇이 들어 있나
 
 | 탭 | 사용자 | 기능 |
@@ -1838,34 +1859,43 @@ python3 -m http.server 8000
 ## 4. 폴더 구조
 
 ```
-korea-ecoclean-app/
-├─ index.html                  앱 셸 (헤더 · 4개 탭 · 라이트박스 · 토스트 · 다이얼로그)
-├─ manifest.json               PWA 매니페스트 (이름 · 아이콘 · 바로가기)
-├─ sw.js                       서비스 워커 (앱 셸 프리캐시, 오프라인 폴백)
-├─ supabase-schema.sql         Supabase 무료 플랜용 테이블 · RLS · Storage 정책
-├─ css/styles.css              디자인 토큰 + 전체 스타일
-├─ js/
-│  ├─ app.js                   부트스트랩 · 탭 라우팅(역할별) · 동기화 배지 · 초대 링크 진입 · SW 등록
-│  ├─ auth.js                  고객/팀장/대표 로그인, 세션, 방 입장 권한
-│  ├─ store.js                 데이터 계층 (Store 파사드 + IndexedDB/localStorage 어댑터 + 서버 동기화)
-│  ├─ supabase-client.js       Supabase REST·Storage 클라이언트 + 다중 기기 동기화 계층
-│  ├─ invite.js                모두싸인형 초대 링크 (#invite=코드) 생성 · 해석
-│  ├─ seed.js                  현장 7곳 · 보고 10건 · 계정 9개 · 1회용 코드 4개 · 데모 방 권한 3개
-│  ├─ photos.js                사진 리사이즈/압축 · 샘플 사진 · 대체 이미지
-│  ├─ ui.js                    공통 헬퍼 (esc · 날짜 · 토스트 · 라이트박스 · 확인창)
-│  ├─ store-remote.example.js  (참고) 원격 어댑터 안내 — 실제 동기화는 supabase-client.js
-│  └─ views/
-│     ├─ home.js               홈 · 상담
-│     ├─ customer.js           청소 확인 (고객 방) · 추가 작업 견적 승인·안내
-│     ├─ leader.js             현장 보고 (팀장) · 특이사항 목록·직접 등록
-│     ├─ admin.js              관리 (대표) · 특이사항 · 추가 영업
-│     ├─ admin-docs.js         견적·계약·직원계약·영수증 서식
-│     ├─ quote-contract.js     견적서·계약서 시트 · 전자서명
-│     ├─ report-sheet.js       보고서 상세/인쇄 시트 (A4 · PDF)
-│     └─ supply.js             청소장비 · 배접봉투 신청/영수증
-└─ assets/
-   ├─ logo.png · favicon.svg · icon-192/512 · maskable · apple-touch-icon
-   └─ samples/                 데모 사진 + thumbs/ (홈페이지 실제 현장 사진 + 생성 이미지)
+koreaecoclean.github.io/          (배포 저장소)
+├─ quote/                       1번 견적서 · 계약서 — index.html · quote.js · quote.css · manifest.json · sw.js
+├─ admin/                       3번 관리자(대표 전용) — index.html · manifest.json · sw.js
+├─ app/                         2번 고객사 · 관리팀 어플
+│  ├─ index.html                앱 셸 (data-site-mode="app" · 헤더 · 4개 탭 · 라이트박스 · 토스트 · 다이얼로그)
+│  ├─ manifest.json             PWA 매니페스트 (이름 · 아이콘 · 바로가기)
+│  ├─ sw.js                     서비스 워커 (앱 셸 프리캐시, 오프라인 폴백) — CACHE_VERSION v2.27.0
+│  ├─ supabase-schema.sql       Supabase 무료 플랜용 테이블 · RLS · Storage 정책
+│  ├─ css/styles.css            디자인 토큰 + 전체 스타일 (+ 3번 접수·매뉴얼 화면)
+│  ├─ js/
+│  │  ├─ app.js                 부트스트랩 · 탭 라우팅(역할별 · 사이트별) · 동기화 배지 · SW 등록
+│  │  ├─ site-mode.js           지금 열린 사이트 판별 (quote · app · admin) · 사이트 주소
+│  │  ├─ access.js              폴더(탭)별 접근 — 고객사 · 담당팀 · 관리자(부관리자/대표)
+│  │  ├─ auth.js                고객/팀장/대표 로그인, 세션, 방 입장 권한
+│  │  ├─ store.js               데이터 계층 (Store 파사드 + IndexedDB/localStorage 어댑터 + 서버 동기화)
+│  │  ├─ supabase-client.js     Supabase REST·Storage 클라이언트 + 다중 기기 동기화 계층
+│  │  ├─ invite.js              모두싸인형 초대 링크 (#invite=코드) 생성 · 해석
+│  │  ├─ seed.js                현장 7곳 · 보고 10건 · 계정 9개 · 1회용 코드 4개 · 데모 방 권한 3개
+│  │  ├─ photos.js              사진 리사이즈/압축 · 샘플 사진 · 대체 이미지
+│  │  ├─ biz-license.js         사업자등록증 OCR (Tesseract · 브라우저 안에서만)
+│  │  ├─ manual-areas.js        청소 매뉴얼 요일 · 구역 · 항목 나누기
+│  │  ├─ ui.js                  공통 헬퍼 (esc · 날짜 · 토스트 · 라이트박스 · 확인창)
+│  │  ├─ store-remote.example.js  (참고) 원격 어댑터 안내 — 실제 동기화는 supabase-client.js
+│  │  └─ views/
+│  │     ├─ home.js             홈 · 상담
+│  │     ├─ customer.js         청소 확인 (고객 방) · 추가 작업 견적 승인·안내
+│  │     ├─ leader.js           현장 보고 (팀장) · 특이사항 목록·직접 등록
+│  │     ├─ admin.js            관리 (대표) · 특이사항 · 추가 영업 · 신규 계약·매뉴얼 판
+│  │     ├─ admin-pipeline.js   1→3→2 접수 (도급가 계산 · 2번 등록) · 청소 매뉴얼 편집기
+│  │     ├─ quote-site.js       1번 사이트 화면 (견적 미팅 · 사업자등록증 OCR · 계약서 서명)
+│  │     ├─ admin-docs.js       견적·계약·직원계약·영수증 서식
+│  │     ├─ quote-contract.js   견적서·계약서 시트 · 전자서명
+│  │     ├─ report-sheet.js     보고서 상세/인쇄 시트 (A4 · PDF)
+│  │     └─ supply.js           청소장비 · 배접봉투 신청/영수증
+│  └─ assets/
+│     ├─ logo.png · favicon.svg · icon-192/512 · maskable · apple-touch-icon
+│     └─ samples/               데모 사진 + thumbs/ (홈페이지 실제 현장 사진 + 생성 이미지)
 ```
 
 모든 경로가 **상대 경로**라 `https://example.com/app/` 같은 하위 폴더 배포에서도 그대로 동작합니다.

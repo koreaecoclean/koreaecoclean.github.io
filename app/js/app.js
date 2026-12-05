@@ -5,7 +5,7 @@
 import { $, toast, initLightbox, initPasswordToggles } from './ui.js';
 import { store } from './store.js';
 import { startHistory, pushRoute, setRouteProvider, isRestoring, syncRoute, historyDepth, historyKinds } from './history.js';
-import { getSession, prepareAuth } from './auth.js';
+import { getSession, prepareAuth, logout } from './auth.js';
 import { consumeInviteHash, inviteTab } from './invite.js';
 import { createHomeView } from './views/home.js';
 import { createCustomerView } from './views/customer.js';
@@ -13,6 +13,8 @@ import { createLeaderView } from './views/leader.js';
 import { createAdminView } from './views/admin.js';
 // v2.24.0 (#5425) — 폴더별 접근 분리: 하단 탭 · 주소 해시 · 홈 바로가기 · 뒤로가기가 모두 이 한 곳을 봅니다.
 import { visibleFolders, folderAllowed, denyText, FOLDER_LABELS } from './access.js';
+// v2.27.0 — 같은 코드로 세 사이트(/quote/ · /app/ · /admin/)를 엽니다.
+import { SITE_MODE } from './site-mode.js';
 
 const TAB_NAMES = ['home', 'customer', 'leader', 'admin'];
 const TAB_TITLES = {
@@ -46,6 +48,17 @@ function paintTab(tab) {
 }
 
 /**
+ * v2.27.0 — 사이트별 탭
+ *  · /app/  : 고객사 · 담당팀 (+ 부관리자에게만 관리자 폴더)
+ *  · /admin/: 관리자(대표) — 고객사·담당팀 화면도 함께 열립니다
+ */
+function tabNamesForMode() {
+  if (SITE_MODE === 'admin') return ['home', 'customer', 'leader', 'admin'];
+  if (SITE_MODE === 'quote') return ['home'];
+  return ['home', 'customer', 'leader', 'admin'];
+}
+
+/**
  * v2.24.0 (#5425) — 역할에 열린 폴더만 탭에 남깁니다.
  *  · 고객사 폴더: 고객사 · 최고관리자 · 부관리자
  *  · 담당팀 폴더: 팀장 · 직원 · 최고관리자 · 부관리자
@@ -53,7 +66,7 @@ function paintTab(tab) {
  */
 async function updateNav(preset = undefined) {
   const session = preset === undefined ? await getSession().catch(() => null) : preset;
-  const allowed = new Set(visibleFolders(session));
+  const allowed = new Set(visibleFolders(session, SITE_MODE));
   TAB_NAMES.forEach((name) => {
     const button = $(`.tab[data-tab="${name}"]`);
     if (!button) return;
@@ -65,12 +78,12 @@ async function updateNav(preset = undefined) {
 }
 
 export async function switchTab(tab, options = {}) {
-  let name = TAB_NAMES.includes(tab) ? tab : 'home';
+  let name = tabNamesForMode().includes(tab) ? tab : 'home';
   const session = await getSession().catch(() => null);
   // v2.24.0 — 주소 해시(#customer) · 홈 바로가기 · 알림 등 어떤 길로 와도 폴더 권한을 먼저 봅니다.
-  if (!folderAllowed(session, name)) {
+  if (!folderAllowed(session, name, SITE_MODE)) {
     if (options.push || options.warn) {
-      toast(denyText(name, session), { tone: 'error', duration: 5000 });
+      toast(denyText(name, session, SITE_MODE), { tone: 'error', duration: 5000 });
     }
     name = 'home';
   }
@@ -102,6 +115,33 @@ export async function switchTab(tab, options = {}) {
 }
 
 /* ------------------------------------------------------------------ */
+/* v2.27.0 — 3번 관리자 사이트는 대표만                                    */
+/* ------------------------------------------------------------------ */
+
+/** 로그인한 계정이 대표가 아니면 관리자 화면 대신 이 안내만 그립니다(로그아웃은 건드리지 않음). */
+function renderAdminSiteDenied(session) {
+  const section = $('#view-admin');
+  if (!section) return;
+  section.hidden = false;
+  section.innerHTML = `
+    <section class="panel folder-denied" data-admin-site-denied>
+      <span class="folder-denied__badge">접근 제한</span>
+      <h2>이 주소는 최고관리자(대표)만 쓸 수 있습니다</h2>
+      <p>${session ? `${session.name} ${session.title || ''} 계정으로 로그인되어 있습니다.` : ''}
+        관리자 사이트는 신규 계약 접수 · 도급가 · 매출 · 청소 매뉴얼을 다룹니다.
+        부관리자 · 관리팀은 <strong>고객사 · 관리팀 어플</strong>에서 관리자 폴더를 써 주세요.</p>
+      <button class="btn btn--quiet btn--sm" type="button" data-admin-site-logout>로그아웃</button>
+    </section>`;
+  const tabbar = document.querySelector('.tabbar');
+  if (tabbar) tabbar.hidden = true;
+  section.querySelector('[data-admin-site-logout]')?.addEventListener('click', async () => {
+    await logout();
+    window.location.reload();
+  });
+  document.body.dataset.appReady = 'true';
+}
+
+/* ------------------------------------------------------------------ */
 /* v2.18.4 — 뒤로가기 기록 복원                                       */
 /* ------------------------------------------------------------------ */
 
@@ -121,10 +161,10 @@ function currentRoute() {
 /** 뒤로가기로 돌아온 화면을 다시 그립니다(기록을 새로 쌓지 않습니다). */
 async function restoreRoute(route) {
   const saved = route || {};
-  let name = TAB_NAMES.includes(saved.tab) ? saved.tab : 'home';
+  let name = tabNamesForMode().includes(saved.tab) ? saved.tab : 'home';
   // v2.24.0 — 기록에 남은 옛 화면이라도 지금 계정에 없는 폴더면 홈으로 돌립니다.
   const session = await getSession().catch(() => null);
-  if (!folderAllowed(session, name)) name = 'home';
+  if (!folderAllowed(session, name, SITE_MODE)) name = 'home';
   activeTab = name;
   paintTab(name);
   updateNav(session).catch(() => {});
@@ -168,7 +208,7 @@ function bindNavigation() {
       .then((session) => {
         updateNav(session);
         // 로그아웃 · 역할 변경으로 지금 폴더가 닫혔으면 홈으로 나갑니다.
-        if (activeTab && activeTab !== 'home' && !folderAllowed(session, activeTab)) {
+        if (activeTab && activeTab !== 'home' && !folderAllowed(session, activeTab, SITE_MODE)) {
           switchTab('home');
           return;
         }
@@ -366,6 +406,9 @@ async function boot() {
   // 모두싸인형 초대 링크(#invite=S-…)로 들어오면 그 코드의 입장 화면을 먼저 엽니다.
   const inviteCode = consumeInviteHash(window.location.hash);
 
+  // 2번(/app/)에서는 등록 전 업장을 목록에서 감춥니다. 3번(/admin/)은 접수 대기까지 모두 봅니다.
+  store.siteMode = SITE_MODE === 'admin' ? 'admin' : 'app';
+
   try {
     await store.init();
   } catch (error) {
@@ -418,13 +461,24 @@ async function boot() {
     if (document.visibilityState === 'visible') keepSessionFresh();
   });
 
+  // v2.27.0 — 3번 관리자 사이트: 대표가 아닌 계정이 열면 안내만 보여 줍니다.
+  if (SITE_MODE === 'admin') {
+    const who = await getSession().catch(() => null);
+    if (who && who.role !== 'admin') {
+      renderAdminSiteDenied(who);
+      return;
+    }
+  }
+
   const fromHash = window.location.hash.replace('#', '');
-  let initial = inviteCode ? inviteTab(inviteCode) : TAB_NAMES.includes(fromHash) ? fromHash : 'home';
+  // v2.27.0 — 3번 관리자 사이트는 관리자 화면에서 시작합니다.
+  const defaultTab = SITE_MODE === 'admin' ? 'admin' : 'home';
+  let initial = inviteCode ? inviteTab(inviteCode) : tabNamesForMode().includes(fromHash) ? fromHash : defaultTab;
   // v2.24.0 — 처음 열 때도 폴더 권한을 먼저 봅니다(#customer · #leader 직접 입력 포함).
   const bootSession = await getSession().catch(() => null);
-  if (!folderAllowed(bootSession, initial)) {
-    if (TAB_NAMES.includes(fromHash) && fromHash !== 'home') toast(denyText(fromHash, bootSession), { tone: 'error', duration: 5000 });
-    initial = 'home';
+  if (!folderAllowed(bootSession, initial, SITE_MODE)) {
+    if (tabNamesForMode().includes(fromHash) && fromHash !== 'home') toast(denyText(fromHash, bootSession, SITE_MODE), { tone: 'error', duration: 5000 });
+    initial = defaultTab;
   }
   await switchTab(initial);
 

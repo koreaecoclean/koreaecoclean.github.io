@@ -1,0 +1,20 @@
+{
+  "name": "코리아 에코크린 — 견적서 · 계약서",
+  "short_name": "에코크린 견적",
+  "description": "현장 견적서 작성, 사업자등록증 확인, 표준 도급 계약서 전자서명. 대표와 고객사 견적 미팅용.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f4f7f2",
+  "theme_color": "#14532d",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/app/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/assets/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/app/assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

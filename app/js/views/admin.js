@@ -79,6 +79,17 @@ import { PERMISSIONS, permissionGroups, normalizeRolePermissions, permissionCoun
 // v2.25.0 (#5517) — 업장 좌표: 주소로 찾기(무료 지오코딩) · 현재 위치 · 지도에서 지정
 import { bestPosition, geocodeAddress, formatLatLng, accuracyText, geoErrorInfo, coordSourceText } from '../geo.js';
 import { openCoordPicker } from './coord-picker.js';
+// v2.27.0 — 3번 관리자 사이트: 신규 계약 접수 · 2번 어플 등록 · 청소 매뉴얼 수정
+import {
+  pipelinePanelTemplate,
+  manualPanelTemplate,
+  pendingSites,
+  handlePipelineClick,
+  handlePipelineInput,
+  handleManualClick,
+  handleManualChange,
+} from './admin-pipeline.js';
+import { SITE_MODE } from '../site-mode.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -116,6 +127,10 @@ export function createAdminView(container) {  const state = {
     session: null,
     /** v2.16.2 — 관리 화면 묶음 탭: summary · sites · money · staff · customers · drive · perm · tools */
     adminGroup: 'summary',
+    /** v2.27.0 — 신규 계약 접수 카드 열기 · 매뉴얼 편집기(업장 · 고친 내용) */
+    pipelineOpen: '',
+    manualSiteId: '',
+    manualDraft: null,
     /** v2.22.0 — 1회용 청소코드를 업장별로 펼쳐 둔 상태 */
     codeOpen: {},
     isCeo: false,
@@ -236,6 +251,31 @@ export function createAdminView(container) {  const state = {
 
   function loginTemplate() {
     const admin = demoAccounts().find((row) => row.role === 'admin');
+    // v2.27.0 — 3번 관리자 사이트(/admin/)는 최고관리자(대표)만 들어옵니다.
+    if (SITE_MODE === 'admin') {
+      return `
+      <section class="panel auth-card">
+        <span class="eyebrow">${icons.sparkle} 관리자 사이트</span>
+        <h2>최고관리자(대표)${admin ? ` · ${esc(admin.name)}` : ''} 로그인</h2>
+        <p class="tiny muted">
+          이 사이트는 <strong>최고관리자(대표) 전용</strong>입니다 — 신규 계약 접수 · 도급가 · 매출 · 청소 매뉴얼을 관리합니다.
+          부관리자 · 관리팀 · 고객사는 이 주소로 들어올 수 없습니다.
+        </p>
+        <form class="form" id="admin-login" style="margin-top:14px" novalidate>
+          <div class="field">
+            <label for="a-phone">전화번호</label>
+            <input class="input" id="a-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(state.loginPhone || '')}">
+          </div>
+          <div class="field">
+            <label for="a-password">비밀번호</label>
+            <input class="input" id="a-password" type="password" autocomplete="current-password" placeholder="비밀번호">
+            <div class="inline-actions"><button class="link-btn link-btn--dark" type="button" data-show-password="a-password" aria-label="비밀번호 보기">보기</button></div>
+          </div>
+          ${state.loginError ? `<p class="field__error">${esc(state.loginError)}</p>` : ''}
+          <button class="btn btn--primary btn--block" type="submit">관리자 로그인</button>
+        </form>
+      </section>`;
+    }
     return `
       <section class="panel auth-card">
         <span class="eyebrow">${icons.sparkle} 관리자</span>
@@ -4913,6 +4953,10 @@ export function createAdminView(container) {  const state = {
   /** 관리 화면 묶음 — 긴 세로 스크롤 대신 관련 패널만 모아 봅니다(v2.16.2). */
   const ADMIN_GROUPS = [
     { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
+    // v2.27.0 — 1번 견적서·계약서에서 체결된 신규 계약을 2번 어플에 등록합니다(대표 전용).
+    { key: 'pipeline', label: '신규 계약 · 2번 등록', hint: '계약 접수 · 도급가 · 2번 어플 등록', badge: 'pending' },
+    // v2.27.0 — 업장별 · 요일별 · 구역별 청소 매뉴얼 수정.
+    { key: 'manual', label: '청소 매뉴얼 수정', hint: '요일 · 구역 · 작업 항목 고치기' },
     { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
     { key: 'money', label: '매출 · 청구 · 정산', hint: '계약금 · 청구 · 도급', badge: 'unpaid' },
     { key: 'staff', label: '직원 · 계약 · 평가', hint: '계약서 · 100점 평가 · 팀장 코드' },
@@ -5314,6 +5358,8 @@ export function createAdminView(container) {  const state = {
     }
     // 업장(siteId) 중심 연결 요약 — 견적 · 계약 · 팀장 계약 · 보고 · 이력을 한 번에 읽습니다.
     const links = await store.listSiteLinks().catch(() => ({}));
+    // v2.27.0 — 1번에서 체결되어 2번 등록을 기다리는 신규 계약
+    const waitingSites = pendingSites(sites);
     // 5단계 — 일정 · 현장 도착/완료 (대표는 전체 업장 · 팀장별 필터)
     const schedule = await store.listSchedule({ leader: state.scheduleLeader }, { actor: session });
     state.schedule = schedule;
@@ -5393,7 +5439,7 @@ export function createAdminView(container) {  const state = {
 
       ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal })}
 
-      ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal } })}
+      ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal, pending: waitingSites.length } })}
 
       <div class="admin-group" id="admin-group-summary" data-admin-group="summary" ${state.adminGroup !== 'summary' ? 'hidden' : ''}>
       ${operationsDashboardTemplate({ schedule, pendingReports, returnedReports, issues, complaints, billing, payouts })}
@@ -5424,6 +5470,14 @@ export function createAdminView(container) {  const state = {
         </p>
       </section>
 
+      </div>
+
+      <div class="admin-group" id="admin-group-pipeline" data-admin-group="pipeline" ${state.adminGroup !== 'pipeline' ? 'hidden' : ''}>
+      ${pipelinePanelTemplate({ sites, leaders, state })}
+      </div>
+
+      <div class="admin-group" id="admin-group-manual" data-admin-group="manual" ${state.adminGroup !== 'manual' ? 'hidden' : ''}>
+      ${manualPanelTemplate({ sites, state })}
       </div>
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
@@ -6211,6 +6265,7 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onChange(event) {
+    if (isCeoNow() && (await handleManualChange(event, { container, state, render }))) return;
     // v2.22.0 — 권한 관리: 부관리자 항목 켜기/끄기(민감 항목은 한 번 더 확인)
     if (event.target.matches('[data-perm-toggle]')) {
       const input = event.target;
@@ -6437,6 +6492,7 @@ export function createAdminView(container) {  const state = {
   }
 
   function onInput(event) {
+    if (isCeoNow() && handlePipelineInput(event)) return;
     const evalInput = event.target.closest('[data-eval-item]');
     if (evalInput) {
       const form = evalInput.closest('[data-eval-form]');
@@ -6642,11 +6698,28 @@ export function createAdminView(container) {  const state = {
     state.loginPhone = $('#a-phone', container)?.value || '';
     state.loginCode = $('#a-code', container)?.value || '';
     try {
+      // v2.27.0 — 3번 관리자 사이트: 부관리자 · 관리팀은 서버 로그인 전에 막습니다.
+      if (SITE_MODE === 'admin') {
+        const phone = $('#a-phone', container)?.value || '';
+        const known = await store.findAccountByPhone(phone, null, { unscoped: true }).catch(() => null);
+        if (!known || known.role !== 'admin') {
+          state.loginError = '이 주소는 최고관리자(대표)만 사용할 수 있습니다. 부관리자 · 관리팀은 고객사 · 관리팀 어플에서 관리자 폴더를 써 주세요.';
+          await render();
+          return;
+        }
+      }
       const session = await loginAdmin({
         phone: $('#a-phone', container)?.value || '',
         password: $('#a-password', container)?.value || '',
         leaderCode: $('#a-code', container)?.value || '',
       });
+      // v2.27.0 — 3번 관리자 사이트는 최고관리자(대표)만. 부관리자는 2번 어플 관리자 폴더를 씁니다.
+      if (SITE_MODE === 'admin' && session.role !== 'admin') {
+        await logout();
+        state.loginError = '이 주소는 최고관리자(대표)만 사용할 수 있습니다. 부관리자는 고객사 · 관리팀 어플에서 관리자 폴더를 써 주세요.';
+        await render();
+        return;
+      }
       toast(
         session.role === 'admin'
           ? `${session.name} 대표로 로그인했습니다.`
@@ -6662,6 +6735,9 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onClick(event) {
+    // v2.27.0 — 신규 계약 접수 카드 · 청소 매뉴얼 편집기(대표 전용)
+    if (isCeoNow() && (await handlePipelineClick(event, { container, state, session: state.session, render, setGroup: setAdminGroup }))) return;
+    if (isCeoNow() && (await handleManualClick(event, { container, state, session: state.session, render }))) return;
     if (await handlePresetClick(event, { actor: state.session })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     // v2.18.0 — 부관리자(본부장) 현장 카드 → 담당팀 화면에서 그 현장 열기

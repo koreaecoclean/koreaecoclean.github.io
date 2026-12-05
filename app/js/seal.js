@@ -6,7 +6,7 @@
  * 이미지 파일을 바꾸면 모든 서식에 함께 반영됩니다.
  */
 
-export const COMPANY_SEAL_SRC = 'assets/company-seal.png';
+export const COMPANY_SEAL_SRC = '/app/assets/company-seal.png';
 
 /**
  * 회사 도장 <img>. className 으로 크기·위치를 정합니다(styles.css 의 .doc__seal-img 등).

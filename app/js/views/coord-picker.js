@@ -13,8 +13,8 @@
 import { bestPosition, geocodeAddress, formatLatLng, accuracyText, geoErrorInfo, positionSummary } from '../geo.js';
 import { toast } from '../ui.js';
 
-const LEAFLET_JS = 'assets/vendor/leaflet/leaflet.js';
-const LEAFLET_CSS = 'assets/vendor/leaflet/leaflet.css';
+const LEAFLET_JS = '/app/assets/vendor/leaflet/leaflet.js';
+const LEAFLET_CSS = '/app/assets/vendor/leaflet/leaflet.css';
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '지도 © OpenStreetMap 기여자';
 

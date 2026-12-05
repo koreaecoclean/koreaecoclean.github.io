@@ -280,7 +280,7 @@ export function reportSheetHtml(report, { site = null, internal = false, downloa
           <h1>청소 완료 보고서</h1>
           <p class="doc__sub">${esc(reportNoOf(report))} · ${esc(SUPPLIER.nameKo)}</p>
         </div>
-        <img class="report-doc__logo" src="assets/logo.png" alt="" width="46" height="46" decoding="async">
+        <img class="report-doc__logo" src="/app/assets/logo.png" alt="" width="46" height="46" decoding="async">
       </header>
 
       ${siteSummaryTemplate(report, site)}

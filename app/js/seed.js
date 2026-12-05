@@ -542,8 +542,8 @@ const PHOTO_BOX = {
 function photo(name, caption) {
   const [width, height] = PHOTO_BOX[name] || [900, 1000];
   return {
-    asset: `assets/samples/${name}.jpg`,
-    thumbAsset: `assets/samples/thumbs/${name}.jpg`,
+    asset: `/app/assets/samples/${name}.jpg`,
+    thumbAsset: `/app/assets/samples/thumbs/${name}.jpg`,
     caption,
     width,
     height,

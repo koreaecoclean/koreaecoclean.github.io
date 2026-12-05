@@ -3883,10 +3883,93 @@ export function normalizeStaffCheck(input) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* v2.27.0 — 업장의 2번 어플 등록 상태                                  */
+/*  · draft   : 1번(견적서·계약서)에서 견적만 만든 단계 — 2번에 보이지 않음 */
+/*  · pending : 계약 체결 접수 — 3번에서 도급가·매뉴얼을 정하고 등록 대기 */
+/*  · active  : 등록 완료 — 2번 고객사·관리팀 어플에 보임               */
+/*  예전 업장(registration 없음)은 모두 active 로 봅니다(한 곳도 사라지지 않게). */
+/* ------------------------------------------------------------------ */
+
+export const SITE_REGISTRATION_STATUS = Object.freeze({
+  draft: { key: 'draft', label: '견적 단계', hint: '1번 견적서만 만든 상태 — 2번에 보이지 않습니다.' },
+  pending: { key: 'pending', label: '등록 대기', hint: '계약이 접수되었습니다 — 3번에서 도급가·매뉴얼을 정하고 등록합니다.' },
+  active: { key: 'active', label: '등록 완료', hint: '2번 고객사·관리팀 어플에 보입니다.' },
+});
+
+/** 저장된 값을 읽을 수 있는 모양으로 — 비어 있으면 active(기존 업장). */
+export function normalizeSiteRegistration(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const status = ['draft', 'pending', 'active'].includes(source.status) ? source.status : 'active';
+  return {
+    status,
+    source: toText(source.source),
+    at: toText(source.at),
+    submittedAt: toText(source.submittedAt),
+    registeredAt: toText(source.registeredAt),
+    registeredBy: toText(source.registeredBy),
+    note: toText(source.note),
+  };
+}
+
+/** 이 업장이 2번 어플에 보이는 상태입니까? (registration 이 없으면 active) */
+export function siteRegistrationStatus(site) {
+  return normalizeSiteRegistration(site && site.registration).status;
+}
+
+/** 2번 어플(고객사·관리팀)에 보여도 되는 업장입니까? */
+export function siteVisibleInApp(site) {
+  return siteRegistrationStatus(site) === 'active';
+}
+
+/* v2.27.0 — 청소 매뉴얼 저장 모양 (3번 관리자 사이트 편집기) */
+export const MANUAL_DAY_KEYS = ['daily', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+export const MANUAL_LIMITS = Object.freeze({ days: 8, areas: 20, items: 40, label: 40, floors: 40, item: 80 });
+
+/**
+ * 청소 매뉴얼을 저장할 수 있는 모양으로 정리합니다.
+ *  · 요일은 daily · mon … sun 만 받고, 모르는 값은 라벨에서 찾거나 mon 으로 둡니다.
+ *  · 빈 구역·빈 항목은 버립니다. 글자 길이 · 개수는 화면이 감당할 만큼만 남깁니다.
+ */
+export function normalizeSiteManual(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const days = [];
+  const rawDays = (Array.isArray(source.days) ? source.days : []).slice(0, MANUAL_LIMITS.days);
+  rawDays.forEach((rawDay, dayIndex) => {
+    const day = rawDay && typeof rawDay === 'object' ? rawDay : {};
+    const key = MANUAL_DAY_KEYS.includes(day.key) ? day.key : MANUAL_DAY_KEYS[Math.min(dayIndex + 1, 7)];
+    const areas = [];
+    (Array.isArray(day.areas) ? day.areas : []).slice(0, MANUAL_LIMITS.areas).forEach((rawArea) => {
+      const area = rawArea && typeof rawArea === 'object' ? rawArea : {};
+      const label = toText(area.label).slice(0, MANUAL_LIMITS.label);
+      const items = (Array.isArray(area.items) ? area.items : [])
+        .map((item) => toText(item).slice(0, MANUAL_LIMITS.item))
+        .filter(Boolean)
+        .slice(0, MANUAL_LIMITS.items);
+      if (!label && !items.length) return;
+      areas.push({ label, floors: toText(area.floors).slice(0, MANUAL_LIMITS.floors), items });
+    });
+    if (!areas.length) return;
+    days.push({ key, label: toText(day.label).slice(0, 12) || '', areas });
+  });
+  const out = {
+    time: toText(source.time).slice(0, 40),
+    timeNote: toText(source.timeNote).slice(0, 80),
+    days,
+    editedAt: toText(source.editedAt),
+    editedBy: toText(source.editedBy),
+  };
+  // 시드 구조를 따라가는 현장의 표시(자동 갱신 판단)는 저장할 때도 그대로 둡니다.
+  if (source.revision !== undefined) out.revision = toText(source.revision);
+  if (source.fridgeWeek !== undefined) out.fridgeWeek = toText(source.fridgeWeek);
+  return out;
+}
+
 function normalizeSite(site) {
   if (!site) return site;
   return {
     ...site,
+    registration: normalizeSiteRegistration(site.registration),
     baseline: normalizeBaseline(site.baseline),
     contract: normalizeContract(site.contract),
     ops: normalizeOps(site.ops),
@@ -4920,6 +5003,12 @@ export class Store {
     this._presets = null;
     /** v2.22.0 — 부관리자(본부장) 권한 목록 캐시 (meta 'rolePermissions'). */
     this._rolePermissions = normalizeRolePermissions(null);
+    /**
+     * v2.27.0 — 지금 열려 있는 사이트(app · admin).
+     *  2번 어플(app)에서는 3번에서 [2번 어플에 등록]을 마친 업장만 보입니다.
+     *  3번 관리자(admin)는 접수 대기 업장까지 모두 봅니다.
+     */
+    this.siteMode = 'app';
   }
 
   init() {
@@ -5565,6 +5654,8 @@ export class Store {
       const current = site.manual;
       const fresh = buildFastfiveManual();
       if (!current || typeof current !== 'object') continue; // _ensureSiteManual 이 채웁니다
+      // v2.27.0 — 대표가 3번 관리자 사이트에서 고친 매뉴얼은 자동 갱신하지 않습니다.
+      if (current.editedAt) continue;
       if (current.revision === fresh.revision && current.fridgeWeek === fresh.fridgeWeek) continue;
       await this.adapter.put('sites', {
         ...site,
@@ -6175,8 +6266,11 @@ export class Store {
    * 지운 형태로 돌려줍니다(v2.8.2). 대표는 기존과 같이 전체 업장입니다.
    */
   async listSitesFor(session) {
-    const sites = await this.listSites();
+    let sites = await this.listSites();
     if (!session) return [];
+    // v2.27.0 — 2번 어플에서는 3번 등록을 마친(active) 업장만 보입니다.
+    //  대표도 2번 화면에서는 등록 전 업장을 보지 않고, 3번 관리자 사이트에서만 봅니다.
+    if (this.siteMode !== 'admin') sites = sites.filter((site) => siteVisibleInApp(site));
     if (isCeoActor(session)) return sites;
     // 고객 — 계약한 업장(방 입장 권한 있음) + 견적을 진행 중인 업장만.
     if (isCustomerActor(session)) {
@@ -6192,6 +6286,11 @@ export class Store {
   /** 업장 한 곳 — 직원은 배정된 곳만, 고객은 계약·진행 중 견적의 업장만. */
   async getSiteFor(session, id) {
     if (!session) return null;
+    // v2.27.0 — 2번 어플에서는 등록 전 업장을 직접 주소로도 열지 않습니다.
+    if (this.siteMode !== 'admin') {
+      const row = await this.getSite(id, { raw: true }).catch(() => null);
+      if (!row || !siteVisibleInApp(row)) return null;
+    }
     if (isCustomerActor(session)) {
       const ids = await this._customerSiteIds(session);
       if (!ids.includes(toText(id))) return null;
@@ -6272,6 +6371,8 @@ export class Store {
       code,
       name,
       clientName: String(input.clientName || name).trim(),
+      // v2.27.0 — 등록 상태. 직접 추가한 업장은 곷바로 active, 1번 견적 단계는 draft.
+      registration: normalizeSiteRegistration(input.registration),
       category,
       categoryLabel,
       address: String(input.address || '').trim(),
@@ -7823,6 +7924,93 @@ export class Store {
       await this.updateSiteDetails(siteId, { ops }, { actor });
     }
     return normalizeSite(await this.getSite(siteId));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v2.27.0 — 3번 관리자 사이트: 청소 매뉴얼 수정 · 2번 어플 등록     */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * 업장의 청소 매뉴얼(청소 가능 시간 · 요일별 구역/작업 항목)을 통째로 저장합니다.
+   * 3번 관리자 사이트에서 대표만 고칩니다. 저장하면 담당팀·고객사 화면에 바로 반영됩니다.
+   *
+   * 모양
+   *  { time, timeNote, days: [ { key: 'mon', label: '월', areas: [
+   *      { label: '사무실', floors: '2~5층', items: ['쓰레기 비우기', ...] } ] } ] }
+   */
+  async saveSiteManual(siteId, manual = {}, { actor = null } = {}) {
+    if (isStaffActor(actor) || isCustomerActor(actor)) {
+      throw new StoreError('permission-denied', '청소 매뉴얼 수정은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const next = normalizeSiteManual({
+      ...(manual && typeof manual === 'object' ? manual : {}),
+      // 구조를 자동 갱신하는 현장(패스트파이브)이 대표가 고친 매뉴얼을 덮어쓰지 않도록 표시합니다.
+      editedAt: new Date().toISOString(),
+      editedBy: toText(actor && actor.name) || '대표',
+      revision: site.manual && site.manual.revision ? site.manual.revision : undefined,
+    });
+    const now = new Date().toISOString();
+    const dayCount = next.days.length;
+    const itemCount = next.days.reduce((sum, day) => sum + day.areas.reduce((n, area) => n + area.items.length, 0), 0);
+    const saved = {
+      ...site,
+      manual: next,
+      updatedAt: now,
+      history: withHistory(site.history, makeHistoryEntry({
+        actor: toText(actor && actor.name) || '대표',
+        action: '청소 매뉴얼 수정',
+        note: `${dayCount}일 · 구역 ${next.days.reduce((n, day) => n + day.areas.length, 0)}개 · 작업 ${itemCount}개`,
+      })),
+    };
+    await this.adapter.put('sites', saved);
+    this._notify();
+    return normalizeSite(saved);
+  }
+
+  /**
+   * 3번에서 [2번 어플에 등록] — 계약 접수 업장의 도급가·수수료·담당 팀장을 확정하고
+   * 등록 완료(active)로 바꿉니다. 이 순간부터 2번 고객사·관리팀 어플에 보입니다.
+   */
+  async registerSiteToApp(siteId, { contract = null, leaderIds = null, manual = null, note = '', actor = null } = {}) {
+    this._requireCeo(actor, '2번 어플 등록');
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const now = new Date().toISOString();
+    const reg = normalizeSiteRegistration(site.registration);
+    if (reg.status === 'active') {
+      return { site: normalizeSite(site), already: true };
+    }
+    let next = { ...site };
+    if (contract && typeof contract === 'object') {
+      next.contract = normalizeContract({ ...normalizeContract(site.contract), ...contract });
+    }
+    if (manual && typeof manual === 'object') {
+      next.manual = normalizeSiteManual({ ...manual, editedAt: now, editedBy: toText(actor && actor.name) || '대표' });
+    }
+    next.registration = normalizeSiteRegistration({
+      ...reg,
+      status: 'active',
+      registeredAt: now,
+      registeredBy: toText(actor && actor.name) || '대표',
+      note: toText(note) || reg.note,
+    });
+    next.updatedAt = now;
+    next.history = withHistory(site.history, makeHistoryEntry({
+      actor: toText(actor && actor.name) || '대표',
+      action: '2번 어플 등록',
+      note: [
+        site.name,
+        `계약 ${Number(normalizeContract(next.contract).contractAmount).toLocaleString('ko-KR')}원`,
+        `도급 ${Number(normalizeContract(next.contract).subcontractAmount).toLocaleString('ko-KR')}원`,
+      ].join(' · '),
+    }));
+    await this.adapter.put('sites', next);
+    if (Array.isArray(leaderIds)) await this.syncSiteLeaders(siteId, leaderIds, { actor });
+    await this.syncStaffContractSites(siteId, { remove: false });
+    this._notify();
+    return { site: normalizeSite(await this.getSite(siteId, { raw: true })), already: false };
   }
 
   /** 출입 비밀번호 · 보안 메모 — 일반 업장 정보와 분리해 저장합니다(대표 전용). */
@@ -10098,6 +10286,8 @@ export class Store {
     if (!site) {
       site = (await this.listSites()).find((row) => row.name === client.businessName) || null;
     }
+    // v2.27.0 — 이번 서명에서 새로 생긴 업장인지 (1번 견적 단계의 draft 업장은 pending 으로).
+    let createdNow = false;
 
     // 견적 방문 사진(구역별)은 계약 뒤에도 첫 견적 사진으로 남습니다.
     const surveyPhotos = quote && quote.siteId
@@ -10122,9 +10312,19 @@ export class Store {
     });
 
     if (!site) {
+      createdNow = true;
       site = await this.addSite({
         name: client.businessName,
         clientName: client.businessName,
+        // v2.27.0 — 계약으로 새로 생긴 업장은 3번 관리자 「신규 계약 접수」로 들어갑니다.
+        //  대표가 도급가·매뉴얼을 정하고 [2번 어플에 등록]을 누르기 전에는 2번에 보이지 않습니다.
+        registration: {
+          status: 'pending',
+          source: 'contract',
+          at: now,
+          submittedAt: now,
+          note: `계약 ${agreement.no} 체결 — 3번 등록 대기`,
+        },
         // 같은 계약에서 나온 업장이라는 것을 바로 남깁니다(나중에 다시 찾지 않도록).
         quoteId: quote ? quote.id : '',
         contractId: agreement.id,
@@ -10200,6 +10400,21 @@ export class Store {
       const patch = { room: nextRoom, updatedAt: now };
       if (!current.quoteId && quote) patch.quoteId = quote.id;
       if (!current.contractId) patch.contractId = agreement.id;
+      // v2.27.0 — 1번(견적서·계약서)에서 만든 업장은 계약 체결과 함께 3번 「신규 계약 접수」로 올립니다.
+      //  이미 등록된(active) 업장은 건드리지 않습니다 — 재계약·갱신으로 2번에서 사라지면 안 됩니다.
+      {
+        const reg = normalizeSiteRegistration(current.registration);
+        if (createdNow || reg.status === 'draft') {
+          patch.registration = normalizeSiteRegistration({
+            ...reg,
+            status: 'pending',
+            source: reg.source || 'contract',
+            at: reg.at || now,
+            submittedAt: now,
+            note: reg.note || `계약 ${agreement.no} 체결 — 3번 등록 대기`,
+          });
+        }
+      }
       // 최초 견적 사진이 비어 있으면 방문 사진 · 견적 사진으로 채웁니다(덮어쓰지 않음).
       if (baselineQuotePhotos.length) {
         const baseline = normalizeBaseline(current.baseline);
