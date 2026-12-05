@@ -415,7 +415,7 @@
         deltaClass = delta > 0 ? 'up' : (delta < 0 ? 'down' : 'same');
         deltaText = (delta > 0 ? '+' : '') + delta + '% · 이전 ' + before + '건';
       } else if (current > 0) {
-        deltaClass = 'up';
+        deltaClass = 'same';
         deltaText = '이전 기록 없음';
       }
 
