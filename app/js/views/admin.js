@@ -7622,6 +7622,13 @@ export function createAdminView(container) {  const state = {
     if (groupTab) {
       // v2.18.4 — 관리자 서브탭을 옮기면 기록을 한 칸 쌓습니다(뒤로가기로 직전 탭).
       pushRoute({ tab: 'admin', group: groupTab.dataset.adminGroupTab });
+      // v2.29.0 — 기기 잠금은 서버의 대기 기기 목록을 다시 읽어 그리고 보여 줍니다.
+      if (SITE_MODE === 'admin' && groupTab.dataset.adminGroupTab === 'devices') {
+        state.adminGroup = 'devices';
+        await render();
+        setAdminGroup('devices', { scroll: true });
+        return;
+      }
       setAdminGroup(groupTab.dataset.adminGroupTab, { scroll: true });
       return;
     }

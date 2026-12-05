@@ -6143,3 +6143,4 @@ body.coord-picker-open { overflow: hidden; }
 .dbx-rank .dbx-rank__txt { display: grid; min-width: 0; }
 .dbx-rank .dbx-rank__txt strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .dbx-rank .dbx-rank__txt em { font-style: normal; font-size: 9.5px; color: var(--muted); }
+.device-refresh-row { display: flex; justify-content: flex-end; margin: -2px 0 0; }

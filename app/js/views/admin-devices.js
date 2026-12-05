@@ -64,6 +64,9 @@ export function devicePanelTemplate({ list, currentId, info, state = {} }) {
         </div>
         <span class="badge ${devices.length ? 'badge--done' : 'badge--wait'}">${devices.length}대 등록</span>
       </div>
+      <div class="device-refresh-row">
+        <button class="btn btn--quiet btn--sm" type="button" data-device-refresh>↻ 대기 기기 새로고침</button>
+      </div>
 
       <div class="device-current">
         <span class="device-current__badge">지금 이 기기</span>
@@ -156,6 +159,13 @@ function fmtTimes(count) {
 export async function handleDeviceClick(event, ctx = {}) {
   const { render, state } = ctx;
   const target = event.target;
+
+  const refresh = target.closest('[data-device-refresh]');
+  if (refresh) {
+    await render();
+    toast('대기 기기 목록을 새로 읽었습니다.');
+    return true;
+  }
 
   const issue = target.closest('[data-device-issue]');
   if (issue) {
