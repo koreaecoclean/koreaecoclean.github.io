@@ -81,7 +81,7 @@ function staffFileTemplate({ account, sites, complaints, staffContracts, open })
   const revenue = staffRevenueOf(account, sites, staffContracts);
   const siteIds = new Set(revenue.rows.map((row) => row.siteId));
   const mine = (complaints || [])
-    .filter((row) => siteIds.has(row.siteId))
+    .filter((row) => siteIds.has(row.siteId) || (row.assigneeName && row.assigneeName === account.name))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const openComplaints = mine.filter((row) => row.status === 'open' || row.status === 'handling');
   const skills = new Set(profile.skills);
