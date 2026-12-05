@@ -6171,3 +6171,14 @@ body.coord-picker-open { overflow: hidden; }
     white-space: nowrap;
   }
 }
+
+/* v2.29.0 — 순위표는 좁은 화면에서 칸 여백을 줄여 계약금까지 한눈에 */
+@media (max-width: 559px) {
+  .dbx-rank { min-width: 0; }
+  .dbx-rank th, .dbx-rank td { padding: 7px 6px; font-size: 10.5px; }
+  .dbx-rank td strong, .dbx-rank .dbx-rank__txt strong { font-size: 11px; }
+  .dbx-rank .dbx-rank__name { max-width: 126px; gap: 5px; }
+  .dbx-rank .dbx-rank__txt em { font-size: 9px; }
+  .dbx-rank__no { width: 17px; height: 17px; font-size: 9px; }
+  .dbx-rank .dbx-badge { padding: 1px 5px; font-size: 9px; }
+}
