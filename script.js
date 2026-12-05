@@ -489,6 +489,25 @@
   var heroMedia = doc.getElementById('heroMedia');
   var heroPlay = doc.getElementById('heroPlay');
   var heroFull = doc.getElementById('heroFull');
+  var heroSection = doc.getElementById('top');
+
+  /* 히어로 높이 = 첫 화면(상단 이벤트 띠·헤더 아래)부터 화면 맨 아래까지.
+     띠·헤더 높이가 기기·글자 크기마다 달라 실측해 --hero-chrome 에 넣습니다. */
+  if (heroSection) {
+    var syncHeroChrome = function () {
+      var top = heroSection.getBoundingClientRect().top + (window.pageYOffset || 0);
+      if (top > 0 && top < window.innerHeight) {
+        heroSection.style.setProperty('--hero-chrome', Math.round(top) + 'px');
+      }
+    };
+    syncHeroChrome();
+    window.addEventListener('resize', syncHeroChrome);
+    window.addEventListener('orientationchange', syncHeroChrome);
+    window.addEventListener('load', syncHeroChrome);
+    if (doc.fonts && doc.fonts.ready) {
+      doc.fonts.ready.then(syncHeroChrome).catch(function () {});
+    }
+  }
 
   function syncHeroState() {
     if (!heroVideo || !heroMedia) return;
@@ -554,8 +573,10 @@
       syncHeroSound();
     }
 
-    /* 화면 아무 곳이나 처음 한 번 터치·클릭하면 바로 소리를 켬니다.
+    /* 영상 영역(#heroMedia) 안을 처음 한 번 터치·클릭하면 바로 소리를 켬니다.
        (브라우저 정책상 첫 상호작용 전에는 무음 자동재생만 가능)
+       영상 아래 본문·버튼처럼 영상 영역 밖을 누를 때는 소리가 켜지지 않습니다.
+       겹쳐 있는 제목도 #heroMedia 안이라 자연스럽게 함께 동작합니다.
        한 번만 동작하고, 사용자가 소리 버튼으로 직접 끈 상태는 건드리지 않습니다.
        이벤트는 click 하나만 씁니다. 터치로 스크롤할 때는 click이 발생하지 않으므로
        스크롤만 하다 소리가 켜지지 않고, 한 번의 탭·클릭에 정확히 한 번만 실행됩니다. */
@@ -574,12 +595,12 @@
     function onFirstGesture(ev) {
       var target = ev.target;
       if (target && target.closest && target.closest('#heroSound, #heroPlay, #heroFull')) return;
-      doc.removeEventListener('click', onFirstGesture, true);
+      heroMedia.removeEventListener('click', onFirstGesture, true);
       applyFirstGestureSound();
     }
 
-    if (!reduceMotion) {
-      doc.addEventListener('click', onFirstGesture, true);
+    if (!reduceMotion && heroMedia) {
+      heroMedia.addEventListener('click', onFirstGesture, true);
     }
 
     if (heroPlay) {

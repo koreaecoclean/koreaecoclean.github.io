@@ -37,7 +37,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preload" as="image" href="assets/videos/poster-hero.jpg?v=20261125a">
-<link rel="stylesheet" href="styles.css?v=20261204t">
+<link rel="stylesheet" href="styles.css?v=20261205a">
 
 <!-- 구조화 데이터: LocalBusiness -->
 <script type="application/ld+json">
@@ -208,40 +208,50 @@
 </header>
 
 <main id="main">
-  <!-- ===== HERO (현장 영상 전체화면 · 첫 터치에 소리 켜기) ===== -->
+  <!-- ===== HERO (현장 영상 전체화면 · 제목만 영상 아래에 겹침 · 첫 터치에 소리 켜기) ===== -->
   <section class="hero hero-video" id="top">
     <div class="hero-bg" aria-hidden="true">
       <img src="assets/videos/poster-hero.jpg" alt="" width="406" height="720" fetchpriority="high" decoding="async">
     </div>
     <div class="hero-media" id="heroMedia">
-      <video id="heroVideo" class="hero-video-el"
-             src="assets/videos/field-hero.mp4?v=20261125a"
-             poster="assets/videos/poster-hero.jpg?v=20261125a"
-             autoplay muted loop playsinline preload="auto"
-             aria-label="코리아 에코크린 사무실 정기청소 현장 영상"></video>
+      <div class="hero-video-panel">
+        <video id="heroVideo" class="hero-video-el"
+               src="assets/videos/field-hero.mp4?v=20261125a"
+               poster="assets/videos/poster-hero.jpg?v=20261125a"
+               autoplay muted loop playsinline preload="auto"
+               aria-label="코리아 에코크린 사무실 정기청소 현장 영상"></video>
 
-      <p class="hero-video-tag"><span class="rec-dot" aria-hidden="true"></span><span class="tag-long">사무실 정기청소 · 실제 작업 영상</span><span class="tag-short">실제 작업 영상</span></p>
+        <p class="hero-video-tag"><span class="rec-dot" aria-hidden="true"></span><span class="tag-long">사무실 정기청소 · 실제 작업 영상</span><span class="tag-short">실제 작업 영상</span></p>
 
-      <div class="hero-controls">
-        <button type="button" class="hero-ctrl hero-sound is-off" id="heroSound" aria-label="현장 영상 소리 켜기" aria-pressed="false">
-          <svg class="i-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-          <svg class="i-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-          <span class="hero-sound-label">소리 켜기</span>
-        </button>
-        <button type="button" class="hero-ctrl" id="heroPlay" aria-label="현장 영상 일시정지" aria-pressed="false">
-          <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>
-          <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
-        </button>
-        <button type="button" class="hero-ctrl" id="heroFull" aria-label="현장 영상 전체화면으로 보기">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
-        </button>
+        <div class="hero-controls">
+          <button type="button" class="hero-ctrl hero-sound is-off" id="heroSound" aria-label="현장 영상 소리 켜기" aria-pressed="false">
+            <svg class="i-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            <svg class="i-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span class="hero-sound-label">소리 켜기</span>
+          </button>
+          <button type="button" class="hero-ctrl" id="heroPlay" aria-label="현장 영상 일시정지" aria-pressed="false">
+            <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>
+            <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          </button>
+          <button type="button" class="hero-ctrl" id="heroFull" aria-label="현장 영상 전체화면으로 보기">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-title">
+        <div class="container">
+          <h1>매일의 공간을,<br><em>17년의 기준</em>으로.</h1>
+        </div>
       </div>
     </div>
+  </section>
 
+  <!-- ===== HERO 소개 (영상 아래로 이어지는 설명 · 상담 버튼 · 자격 칩 · 지표) ===== -->
+  <section class="hero-intro" aria-label="코리아 에코크린 소개">
     <div class="container hero-shell">
       <div class="hero-copy">
         <span class="hero-badge"><span class="dot"></span>사무실 · 병원 · 상가 정기청소 전문</span>
-        <h1>매일의 공간을,<br><em>17년의 기준</em>으로.</h1>
         <p class="lead">
           사무실과 병원, 상가와 헬스장. 사람이 하루의 대부분을 보내는 공간을 정기적으로 관리합니다.
           현장을 먼저 살피고, 그 공간에 맞는 순서와 약품을 정합니다.
@@ -2001,6 +2011,6 @@
   </div>
 </div>
 
-<script src="script.js?v=20261204t" defer></script>
+<script src="script.js?v=20261205a" defer></script>
 </body>
 </html>
