@@ -329,7 +329,8 @@ function parseDate_(value) {
 }
 
 function nowIso_() {
-  return Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  /* 한국은 서머타임이 없어 +09:00 고정으로 적습니다(구형 실행환경에서도 안전). */
+  return Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss") + '+09:00';
 }
 
 function jsonOut(payload) {

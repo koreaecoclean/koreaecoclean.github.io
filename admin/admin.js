@@ -353,7 +353,7 @@
     var localPrev = localEventsIn(previous);
 
     state.localCount = local.length;
-    state.events = local;
+    state.events = local.slice().sort(function (a, b) { return b.t - a.t; });
     state.prevEvents = localPrev;
     state.remoteCount = 0;
     state.remoteError = '';
@@ -408,7 +408,7 @@
       var current = countByType(events, metric.type);
       var before = countByType(prevEvents, metric.type);
       var deltaClass = 'same';
-      var deltaText = '이전 기간 0건';
+      var deltaText = '';
 
       if (before > 0) {
         var delta = Math.round(((current - before) / before) * 100);
@@ -416,7 +416,7 @@
         deltaText = (delta > 0 ? '+' : '') + delta + '% · 이전 ' + before + '건';
       } else if (current > 0) {
         deltaClass = 'up';
-        deltaText = '이전 기간 0건';
+        deltaText = '이전 기록 없음';
       }
 
       html +=
@@ -525,9 +525,9 @@
       var referrer = detail.referrer || '';
       var host = '';
       try { host = referrer ? new URL(referrer).hostname : ''; } catch (error) { host = ''; }
-      return { main: event.placement || '페이지 방문', sub: host ? '유입 ' + host : '직접 방문' };
+      return { main: host ? '유입 ' + host : '직접 방문', sub: '' };
     }
-    return { main: event.placement || '기타', sub: '' };
+    return { main: event.label || '기록', sub: '' };
   }
 
   function renderTable(events) {
@@ -544,7 +544,7 @@
       var metric = TYPE_META[event.type] || { label: '기타', soft: '#eef2f8', ink: '#4b5b70' };
       var detail = detailOf(event);
       var place = event.placement || '-';
-      if (event.type === 'page_view') place = event.page || '홈페이지';
+      if (event.type === 'page_view') place = '홈페이지';
       var device = event.device === 'mobile' ? '모바일' : (event.device === 'pc' ? 'PC' : '-');
       return '<tr>' +
         '<td class="time">' + fmtTime(event.t) + '</td>' +
