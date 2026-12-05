@@ -493,6 +493,24 @@ export class SupabaseClient {
     return Array.isArray(rows) ? rows : [];
   }
 
+  /**
+   * v2.29.0 — 한 레코드만 읽습니다(기기 잠금 목록 meta 'trustedDevices' 확인용).
+   *  · 전체 목록을 받지 않아 앱을 열 때마다 45행을 내려받지 않습니다.
+   *  · 없으면 null.
+   */
+  async getItem(collection, id) {
+    if (!collection || id === undefined || id === null || id === '') return null;
+    const params = new URLSearchParams({
+      select: 'collection,id,data,updated_at',
+      collection: `eq.${collection}`,
+      id: `eq.${id}`,
+      limit: '1',
+    });
+    const response = await this.request(`/rest/v1/${this.view}?${params.toString()}`);
+    const rows = await response.json();
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  }
+
   /** 여러 레코드를 한 번에 upsert 합니다. rows: [{collection, id, data}] */
   async upsertItems(rows) {
     const clean = (rows || []).filter((row) => row && row.collection && row.id !== undefined && row.id !== null);

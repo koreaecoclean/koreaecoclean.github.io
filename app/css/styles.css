@@ -5953,3 +5953,193 @@ body.coord-picker-open { overflow: hidden; }
 .table-scroll .ledger-table thead th:first-child { background: #f2f7f1; z-index: 3; }
 .table-scroll .ledger-table tbody tr:nth-child(even) td:first-child { background: #fbfdfb; }
 .table-scroll .ledger-table tfoot td:first-child { background: #f2f7f1; }
+
+/* ============================================================
+   v2.29.0 — 3번 경영 대시보드 (KPI · 차트 · 업무 흐름)
+   참고: 산업 리포트형 인포그래픽(패널 · 축 · 범례 · 색상 배지)
+   ============================================================ */
+
+.dbx { display: grid; gap: 12px; padding: 14px; }
+
+.dbx-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.dbx-head__title { display: grid; gap: 2px; }
+.dbx-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: var(--brand-600); text-transform: uppercase; }
+.dbx-head__title h2 { margin: 0; font-size: 19px; font-weight: 900; letter-spacing: -.03em; color: var(--ink); }
+.dbx-head__title p { margin: 0; font-size: 11.5px; color: var(--muted); }
+
+.dbx-monthnav { display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); }
+.dbx-monthnav strong { font-size: 12px; font-weight: 800; color: var(--ink); padding: 0 4px; white-space: nowrap; }
+.dbx-monthnav__btn { width: 25px; height: 25px; border: 0; border-radius: 50%; background: #fff; color: var(--brand-800); font-size: 15px; font-weight: 900; line-height: 1; box-shadow: var(--shadow-xs); cursor: pointer; }
+.dbx-monthnav__today { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 8px; font-size: 10.5px; font-weight: 800; color: var(--brand-700); cursor: pointer; }
+
+/* ---------- KPI ---------- */
+.dbx-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dbx-kpi { position: relative; display: grid; gap: 2px; padding: 10px 11px 10px 13px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-xs); overflow: hidden; }
+.dbx-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line-strong); }
+.dbx-kpi--main::before { background: var(--brand-600); }
+.dbx-kpi--good::before { background: var(--leaf-500); }
+.dbx-kpi--warn::before { background: var(--gold-500); }
+.dbx-kpi__label { font-size: 10px; font-weight: 800; color: var(--muted); letter-spacing: -.01em; }
+.dbx-kpi__value { font-size: 15.5px; font-weight: 900; color: var(--ink); letter-spacing: -.035em; line-height: 1.25; word-break: keep-all; }
+.dbx-kpi__sub { font-size: 9.5px; color: var(--muted); line-height: 1.35; }
+
+/* ---------- 목표 달성 ---------- */
+.dbx-goal { display: grid; gap: 8px; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(180deg, #fbfdf9, #fff); }
+.dbx-goal__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.dbx-goal__head strong { font-size: 14px; font-weight: 900; color: var(--ink); }
+.dbx-goal__bar { position: relative; height: 10px; border-radius: 999px; background: #edf2e9; }
+.dbx-goal__bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand-700), var(--leaf-500)); }
+.dbx-goal__mark { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--ink); opacity: .28; border-radius: 2px; }
+.dbx-goal__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 10.5px; color: var(--muted); }
+.dbx-goal__foot strong { color: var(--brand-800); }
+.dbx-goal__input { display: flex; align-items: center; gap: 6px; }
+.dbx-goal__input input { width: 116px; }
+
+/* ---------- 카드 ---------- */
+.dbx-card { display: grid; gap: 8px; padding: 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-xs); }
+.dbx-card__head h3 { margin: 0; font-size: 13px; font-weight: 900; color: var(--ink); letter-spacing: -.02em; }
+.dbx-card__head p { margin: 2px 0 0; font-size: 10.5px; color: var(--muted); }
+.dbx-duo { display: grid; gap: 10px; }
+.dbx-note { margin: 0; font-size: 10px; color: var(--muted); line-height: 1.6; }
+.dbx-empty { margin: 0; padding: 8px 0; font-size: 11px; color: var(--muted); }
+
+/* ---------- 차트 ---------- */
+.dbx-chart-mobile .dbx-chart { width: 100%; height: auto; display: block; }
+.dbx-chart-wide { display: none; }
+.dbx-chart-wide .dbx-chart { width: 100%; height: auto; display: block; }
+.dbx-chart text { font-family: var(--font); }
+.dbx-grid { stroke: #e8eee4; stroke-width: 1; }
+.dbx-axis-line { stroke: #ccd9c8; stroke-width: 1; }
+.dbx-axis { fill: #8b988e; font-size: 8px; }
+.dbx-axis--right { fill: #a8795f; }
+.dbx-axis--x.is-on { fill: var(--brand-800); font-weight: 800; }
+.dbx-bar-label { fill: #6f7d74; font-size: 7.5px; }
+.dbx-line-label { fill: #b3542e; font-size: 7.5px; font-weight: 700; }
+.dbx-goal-line { stroke: var(--gold-500); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.dbx-goal-label { fill: var(--gold-600); font-size: 8px; font-weight: 800; }
+.dbx-chart--wide .dbx-axis { font-size: 10.5px; }
+.dbx-chart--wide .dbx-bar-label,
+.dbx-chart--wide .dbx-line-label { font-size: 10px; }
+.dbx-chart--wide .dbx-goal-label { font-size: 10.5px; }
+
+.dbx-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--muted); }
+.dbx-legend span { display: inline-flex; align-items: center; }
+.dbx-legend i { display: inline-block; margin-right: 4px; border-radius: 2px; }
+.dbx-legend__bar { width: 9px; height: 9px; }
+.dbx-legend__line { width: 13px; height: 3px; border-radius: 999px !important; }
+.dbx-legend__goal { width: 13px; height: 0; border-top: 2px dashed var(--gold-500); border-radius: 0 !important; }
+
+/* ---------- 도넛 ---------- */
+.dbx-donut-wrap { display: flex; align-items: center; gap: 10px; }
+.dbx-donut { width: 104px; height: 104px; flex: none; display: block; }
+.dbx-donut-top { fill: var(--muted); font-size: 9px; }
+.dbx-donut-bottom { fill: var(--ink); font-size: 11.5px; font-weight: 900; }
+.dbx-legend-list { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dbx-legend-list li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 6px; font-size: 10.5px; }
+.dbx-legend-list li.is-zero { opacity: .5; }
+.dbx-dot { width: 8px; height: 8px; border-radius: 50%; }
+.dbx-legend-list__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.dbx-legend-list__pct { font-weight: 900; color: var(--brand-800); }
+.dbx-legend-list__amount { font-size: 9.5px; color: var(--muted); }
+
+/* ---------- 순위표 ---------- */
+.dbx-rank th, .dbx-rank td { white-space: nowrap; }
+.dbx-rank__no { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #f1f5ee; color: var(--muted); font-size: 10.5px; font-weight: 900; }
+.dbx-rank__no.is-top { background: var(--brand-100); color: var(--brand-800); }
+.dbx-missing { color: var(--gold-600); font-size: 10.5px; font-weight: 800; }
+.dbx-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 900; white-space: nowrap; }
+.dbx-badge--great { background: var(--brand-100); color: var(--brand-900); }
+.dbx-badge--good { background: #e8f4e3; color: #2c6b26; }
+.dbx-badge--ok { background: var(--gold-100); color: #8a6417; }
+.dbx-badge--thin { background: #f1f5ee; color: #5e6d62; }
+.dbx-badge--zero { background: var(--danger-100); color: #a3382c; }
+.dbx-badge--missing { background: var(--gold-100); color: #8a6417; }
+
+/* ---------- 업무 흐름 1 → 3 → 2 → 정산 ---------- */
+.dbx-flow { display: grid; gap: 8px; }
+.dbx-flow__stage { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: auto auto auto; align-items: center; gap: 1px 9px; padding: 10px 11px; border-radius: 12px; border: 1px solid var(--line); background: linear-gradient(135deg, #f7faf5, #fff); }
+.dbx-flow__step { grid-row: 1 / span 3; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--brand-800); color: #fff; font-size: 12px; font-weight: 900; }
+.dbx-flow__title { font-size: 11px; font-weight: 800; color: var(--ink-soft); }
+.dbx-flow__count { font-size: 17px; font-weight: 900; color: var(--brand-800); letter-spacing: -.03em; line-height: 1.15; }
+.dbx-flow__count em { margin-left: 3px; font-style: normal; font-size: 10px; font-weight: 700; color: var(--muted); }
+.dbx-flow__sub { font-size: 9.5px; color: var(--muted); line-height: 1.4; }
+.dbx-flow__arrow { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%) rotate(90deg); font-size: 18px; font-weight: 900; color: var(--brand-500); line-height: 1; z-index: 1; }
+
+/* ---------- 거점 · 업종 현황 ---------- */
+.dbx-ops__grid { display: grid; gap: 10px; }
+.dbx-ops__block h4, .dbx-alerts h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 900; color: var(--ink-soft); }
+.dbx-ops__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.dbx-ops__list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 9px; background: var(--surface-2); font-size: 11.5px; }
+.dbx-ops__name { display: grid; min-width: 0; font-weight: 700; color: var(--ink-soft); }
+.dbx-ops__name em { font-style: normal; font-size: 9.5px; font-weight: 500; color: var(--muted); }
+.dbx-ops__value { text-align: right; font-weight: 900; color: var(--brand-800); white-space: nowrap; }
+.dbx-ops__value em { display: block; font-style: normal; font-size: 9.5px; font-weight: 600; color: var(--muted); }
+
+/* ---------- 알림 ---------- */
+.dbx-alert { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+.dbx-alert + .dbx-alert { margin-top: 6px; }
+.dbx-alert__dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--brand-500); }
+.dbx-alert div { display: grid; gap: 1px; min-width: 0; }
+.dbx-alert strong { font-size: 11.5px; font-weight: 800; color: var(--ink); }
+.dbx-alert span:not(.dbx-alert__dot) { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.dbx-alert--danger { background: #fff7f5; border-color: #f3d6cf; }
+.dbx-alert--danger .dbx-alert__dot { background: var(--danger); }
+.dbx-alert--warn { background: #fffdf4; border-color: #f0e4c4; }
+.dbx-alert--warn .dbx-alert__dot { background: var(--gold-500); }
+.dbx-alert--info { background: #f6faf5; }
+
+/* ---------- 기기 잠금 ---------- */
+.device-panel { display: grid; gap: 10px; }
+.device-current { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--brand-100); background: var(--brand-50); }
+.device-panel .badge { white-space: nowrap; }
+.device-current__badge { font-size: 9.5px; font-weight: 900; letter-spacing: .08em; color: var(--brand-700); }
+.device-current strong { font-size: 14px; font-weight: 900; color: var(--ink); }
+.device-issue { display: grid; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1px dashed var(--line-strong); background: var(--surface-2); }
+.device-issue__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+.device-issue__head strong { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.device-code { display: grid; gap: 6px; }
+.device-code > strong { font-size: 26px; font-weight: 900; letter-spacing: .2em; color: var(--brand-800); }
+.device-code > span { font-size: 10.5px; color: var(--muted); }
+.device-pending h3, .device-list__title { margin: 2px 0 0; font-size: 12px; font-weight: 900; color: var(--ink-soft); }
+.device-pending ul, .device-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.device-pending li, .device-row { display: grid; gap: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.device-pending li { border-color: var(--gold-100); background: #fffdf6; }
+.device-row.is-current { border-color: var(--brand-300); background: #fbfefb; }
+.device-row__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.device-row__head strong { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.device-row__now { padding: 1px 6px; border-radius: 999px; background: var(--brand-100); color: var(--brand-800); font-size: 9px; font-weight: 900; }
+.device-row__form { display: flex; align-items: center; gap: 6px; }
+.device-row__form input { flex: 1; min-width: 0; }
+.device-pending__who { display: grid; gap: 1px; }
+.device-pending__who strong { font-size: 12px; font-weight: 800; }
+
+/* ---------- 넓은 화면(PC) ---------- */
+@media (min-width: 560px) {
+  .dbx-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dbx-duo { grid-template-columns: 1fr 1fr; }
+  .dbx-ops__grid { grid-template-columns: 1fr 1fr; }
+  .dbx-flow { grid-template-columns: 1fr 1fr; }
+}
+
+@media (min-width: 900px) {
+  html[data-site-mode="admin"] { --app-max: 1100px; }
+  .dbx-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dbx { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; padding: 16px; }
+  .dbx > .dbx-head,
+  .dbx > .dbx-kpis,
+  .dbx > .dbx-goal,
+  .dbx > .dbx-duo,
+  .dbx > .dbx-card--full { grid-column: 1 / -1; }
+  .dbx-chart-mobile { display: none; }
+  .dbx-chart-wide { display: block; }
+  .dbx-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .dbx-flow__arrow { left: auto; right: -9px; bottom: auto; top: 50%; transform: translateY(-50%); }
+  .dbx-donut { width: 124px; height: 124px; }
+  .device-panel { grid-template-columns: 1fr; }
+}
+
+/* v2.29.0 — 순위표 첫 칸(업장)은 순위 배지 + 이름/코드 두 줄 */
+.dbx-rank .dbx-rank__name { display: inline-flex; align-items: center; gap: 7px; max-width: 178px; }
+.dbx-rank .dbx-rank__txt { display: grid; min-width: 0; }
+.dbx-rank .dbx-rank__txt strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.dbx-rank .dbx-rank__txt em { font-style: normal; font-size: 9.5px; color: var(--muted); }

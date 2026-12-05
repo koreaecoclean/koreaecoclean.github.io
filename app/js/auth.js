@@ -388,8 +388,13 @@ export async function loginStaff({ phone, password, leaderCode }) {
  *  · 최고관리자(대표) 계정만 통과합니다. 부관리자 · 관리팀 · 고객사는 서버 로그인까지 갔다가
  *    바로 로그아웃시키고 안내합니다(그 사이트는 대표만 쓰는 곳이라).
  *  · 로그인 전 기기에는 계정 표가 없으므로, 비밀번호 확인은 서버(Supabase Auth)에 맡깁니다.
+ *
+ * v2.29.0 — 기기 잠금: 비밀번호가 맞아도 **등록된 폰·PC** 가 아니면 세션을 끝냅니다.
+ *  · 목록에 없으면 로그아웃 + ‘미등록 기기’ 안내 (device-lock.js)
+ *  · 처음(등록 0대)이면 이 기기가 첫 기기로 등록됩니다.
+ *  · 새 기기는 등록된 기기에서 받은 1회용 기기 등록 코드(deviceCode)로 통과합니다.
  */
-export async function loginCeoOnly({ phone, password }) {
+export async function loginCeoOnly({ phone, password, deviceCode = '' }) {
   const digits = normalizePhone(phone);
   if (!digits) throw new AuthError('phone-empty', '전화번호를 입력해 주세요.');
   const secret = String(password || '').trim();
@@ -409,6 +414,18 @@ export async function loginCeoOnly({ phone, password }) {
       throw new AuthError('ceo-only', onlyCeo);
     }
     await requireActive(account);
+
+    // v2.29.0 — 등록된 폰·PC 인지 확인(비밀번호가 맞아도 여기서 막힙니다).
+    const gate = await checkDeviceGate(deviceCode);
+    if (!gate.ok) {
+      try {
+        await syncAuth().signOut();
+      } catch (error) {
+        /* 서버 세션이 이미 끝났어도 아래에서 앱 세션을 만들지 않습니다. */
+      }
+      if (store.remote) store.remote.logout();
+      throw new AuthError('device-locked', gate.message || '미등록 기기입니다. 등록된 대표 폰·PC에서만 접속할 수 있습니다.');
+    }
     return startSession(account);
   }
 
@@ -418,7 +435,35 @@ export async function loginCeoOnly({ phone, password }) {
   if (!verifyPassword(account, secret)) {
     throw new AuthError('bad-password', `${prettyPhone(digits)} 계정의 비밀번호가 맞지 않습니다.`);
   }
+  // 서버가 없는(기기 저장) 모드에서도 같은 규칙으로 확인합니다.
+  const localGate = await checkDeviceGate(deviceCode);
+  if (!localGate.ok) {
+    throw new AuthError('device-locked', localGate.message || '미등록 기기입니다. 등록된 대표 폰·PC에서만 접속할 수 있습니다.');
+  }
   return startSession(account);
+}
+
+/**
+ * v2.29.0 — 기기 잠금 검사. 서버 목록을 못 읽으면(연결 실패) 기기 사본으로 한 번 더 봅니다.
+ * 두 곳 모두 판단할 수 없을 때만 통과시키지 않고, 화면에는 다시 시도하라고 알립니다.
+ */
+async function checkDeviceGate(deviceCode) {
+  const lock = await import('./device-lock.js');
+  try {
+    return await lock.verifyDeviceForCeo({ deviceCode });
+  } catch (error) {
+    console.warn('[auth] 기기 확인 실패 — 기기 사본으로 다시 봅니다', error);
+    try {
+      const again = await lock.enforceDeviceLock();
+      if (again.ok) return again;
+      return { ok: false, message: lock.DEVICE_BLOCK_MESSAGE };
+    } catch (inner) {
+      return {
+        ok: false,
+        message: '기기 확인이 지금 되지 않습니다. 인터넷 연결을 확인하고 다시 로그인해 주세요.',
+      };
+    }
+  }
 }
 
 export async function loginAdmin({ phone, password, leaderCode = '' }) {

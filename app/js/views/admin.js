@@ -99,6 +99,9 @@ import {
   companyRevenuePanelTemplate,
   applyLedgerView,
 } from './admin-ledger.js';
+// v2.29.0 — 3번 경영 대시보드(KPI · 차트 · 업무 흐름) · 기기 잠금 관리
+import { buildDashboardModel, dashboardPanelTemplate, monthKeyOf, monthTitleOf, shiftMonthKey } from './admin-dashboard.js';
+import { devicePanelTemplate, loadDevicePanelState, handleDeviceClick, handleDeviceSubmit } from './admin-devices.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -135,7 +138,11 @@ import {
 export function createAdminView(container) {  const state = {
     session: null,
     /** v2.16.2 — 관리 화면 묶음 탭: summary · sites · money · staff · customers · drive · perm · tools */
-    adminGroup: 'summary',
+    adminGroup: SITE_MODE === 'admin' ? 'dashboard' : 'summary',
+    /** v2.29.0 — 경영 대시보드 기준 월("" 이면 이번 달) · 저장된 월별 목표 매출 · 기기 관리 상태 */
+    dashMonth: '',
+    dashTargets: {},
+    deviceCode: null,
     /** v2.27.0 — 신규 계약 접수 카드 열기 · 매뉴얼 편집기(업장 · 고친 내용) */
     pipelineOpen: '',
     manualSiteId: '',
@@ -273,6 +280,10 @@ export function createAdminView(container) {  const state = {
           이 사이트는 <strong>최고관리자(대표) 전용</strong>입니다 — 신규 계약 접수 · 도급가 · 매출 · 청소 매뉴얼을 관리합니다.
           부관리자 · 관리팀 · 고객사는 이 주소로 들어올 수 없습니다.
         </p>
+        <p class="tiny muted">
+          <strong>등록된 폰 · PC 에서만</strong> 들어올 수 있습니다. 처음 한 번은 이 기기가 대표 기기로 등록되고,
+          새 기기는 등록된 기기에서 [기기 잠금] → 1회용 등록 코드를 받아 넣습니다.
+        </p>
         <form class="form" id="admin-login" style="margin-top:14px" novalidate>
           <div class="field">
             <label for="a-phone">전화번호</label>
@@ -282,6 +293,12 @@ export function createAdminView(container) {  const state = {
             <label for="a-password">비밀번호</label>
             <input class="input" id="a-password" type="password" autocomplete="current-password" placeholder="비밀번호">
             <div class="inline-actions"><button class="link-btn link-btn--dark" type="button" data-show-password="a-password" aria-label="비밀번호 보기">보기</button></div>
+          </div>
+          <div class="field">
+            <label for="a-device-code">기기 등록 코드 <span class="tiny muted">(새 폰 · PC 만)</span></label>
+            <input class="input" id="a-device-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   placeholder="6자리" value="">
+            <span class="field__hint">이미 등록된 기기는 비워 두세요. 새 기기는 등록된 기기에서 [기기 잠금] → 코드 발급(10분).</span>
           </div>
           ${state.loginError ? `<p class="field__error">${esc(state.loginError)}</p>` : ''}
           <button class="btn btn--primary btn--block" type="submit">관리자 로그인</button>
@@ -5006,6 +5023,8 @@ export function createAdminView(container) {  const state = {
 
   // 3번(/manage/) — 회사 계약 · 총매출 · 매뉴얼만. 직원관리는 두지 않습니다(2번 관리자 폴더).
   const ADMIN_GROUPS_ADMIN = [
+    // v2.29.0 — 대표가 3번을 열면 가장 먼저 보는 경영 대시보드
+    { key: 'dashboard', label: '경영 대시보드', hint: 'KPI · 매출 추이 · 업종·지역 비중' },
     { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
     { key: 'pipeline', label: '신규 계약 · 2번 등록', hint: '계약 접수 · 도급가 · 2번 어플 등록', badge: 'pending' },
     { key: 'manual', label: '청소 매뉴얼 수정', hint: '요일 · 구역 · 작업 항목 고치기' },
@@ -5013,6 +5032,8 @@ export function createAdminView(container) {  const state = {
     { key: 'revenue', label: '회사 총매출 관리', hint: '총계약금 · 도급 · 청구 · 미수금' },
     { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
     { key: 'customers', label: '고객 · 컴플레인 · 특이사항', hint: '견적 · 계약 · 불편 사항', badge: 'customers' },
+    // v2.29.0 — 등록된 폰·PC 만 접속 (기기 관리 · 승인 코드)
+    { key: 'devices', label: '기기 잠금', hint: '등록된 폰·PC · 등록 코드 · 승인' },
     { key: 'drive', label: '구글 드라이브 백업', hint: '자동 백업 · 연결 테스트 · 덮어쓰기' },
     { key: 'perm', label: '권한 관리', hint: '최고관리자 · 부관리자' },
     { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
@@ -5063,7 +5084,7 @@ export function createAdminView(container) {  const state = {
         }
         <span class="tiny muted">${SITE_MODE === 'admin' ? '직원 계정 · 평가는 2번 어플 관리자 폴더 [직원관리]에서 합니다.' : isCeoNow() ? '고객사(업장) · 팀장 추가와 제거를 어느 묶음에서든 바로 합니다.' : '고객사(업장) 추가·제거는 대표(최고관리자) 전용입니다. 부관리자는 현장 · 보고 · 일정을 맡습니다.'}</span>
       </div>
-      ${isCeoNow() ? siteAdminPanelTemplate(sites) : ''}
+      ${isCeoNow() && SITE_MODE !== 'admin' ? siteAdminPanelTemplate(sites) : ''}
       ${picker ? adminRemovePickerTemplate(picker, { sites, accounts }) : ''}`;
   }
 
@@ -5266,7 +5287,8 @@ export function createAdminView(container) {  const state = {
   }
 
   function setAdminGroup(key, { scroll = false } = {}) {
-    const valid = adminGroups().some((group) => group.key === key) ? key : 'summary';
+    const fallback = SITE_MODE === 'admin' ? 'dashboard' : 'summary';
+    const valid = adminGroups().some((group) => group.key === key) ? key : fallback;
     state.adminGroup = valid;
     Array.from(container.querySelectorAll('[data-admin-group]')).forEach((node) => {
       node.hidden = node.dataset.adminGroup !== valid;
@@ -5279,6 +5301,40 @@ export function createAdminView(container) {  const state = {
     if (scroll) {
       const bar = container.querySelector('[data-admin-groups]');
       if (bar) bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
+  /**
+   * v2.29.0 — 그 달의 월 목표 매출을 저장합니다(meta 'revenueTarget' · 월별 표).
+   *  · 목표를 비우고 저장하면 그 달의 목표만 지웁니다.
+   */
+  async function submitDashTarget(form) {
+    const key = state.dashMonth || monthKeyOf();
+    const input = form.querySelector('[data-dash-target]');
+    const digits = String(input ? input.value : '').replace(/[^0-9]/g, '');
+    const amount = Math.max(0, Math.min(99999999999, Math.round(Number(digits) || 0)));
+    const months = { ...(state.dashTargets || {}) };
+    if (amount) months[key] = amount;
+    else delete months[key];
+    try {
+      await store.setSetting('revenueTarget', {
+        months,
+        updatedBy: state.session ? state.session.name : '대표',
+        updatedAt: new Date().toISOString(),
+      });
+      state.dashTargets = months;
+      // 바로 서버로 보내 로그아웃·화면 닫기 전에 사라지지 않게 합니다.
+      if (store.remote && typeof store.remote.flushNow === 'function') {
+        await store.remote.flushNow().catch(() => null);
+      }
+      toast(
+        amount
+          ? `${monthTitleOf(key)} 목표 매출 ${fmtWon(amount)}(으)로 저장했습니다.`
+          : `${monthTitleOf(key)} 목표 매출을 지웠습니다.`,
+      );
+      await render();
+    } catch (error) {
+      toast(error.message || '목표 매출을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.', { tone: 'error' });
     }
   }
 
@@ -5484,6 +5540,32 @@ export function createAdminView(container) {  const state = {
       state.drive.manual.rows = manualFilePlan(state.drive.manual.files);
     }
 
+    // v2.29.0 — 3번: 경영 대시보드(KPI · 차트 · 업무 흐름) · 기기 잠금
+    let dashModel = null;
+    let deviceState = null;
+    if (SITE_MODE === 'admin' && isCeoNow()) {
+      const savedTargets = await store.getSetting('revenueTarget', null).catch(() => null);
+      state.dashTargets =
+        savedTargets && savedTargets.months && typeof savedTargets.months === 'object' ? savedTargets.months : {};
+      const dashMonth = state.dashMonth || monthKeyOf();
+      state.dashMonth = dashMonth;
+      const allReportRows = await store.listReports({}, { actor: session }).catch(() => []);
+      dashModel = buildDashboardModel({
+        sites: allSites,
+        accounts,
+        staffContracts,
+        quotes,
+        billing,
+        invoices,
+        payouts,
+        reports: allReportRows,
+        schedule: monthSchedule,
+        targets: state.dashTargets,
+        month: dashMonth,
+      });
+      deviceState = await loadDevicePanelState().catch(() => null);
+    }
+
     return withFolds(`
       <div class="leader-bar">
         <div class="leader-bar__who">
@@ -5503,7 +5585,13 @@ export function createAdminView(container) {  const state = {
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal, pending: waitingSites.length } })}
 
+      <div class="admin-group" id="admin-group-dashboard" data-admin-group="dashboard" ${state.adminGroup !== 'dashboard' ? 'hidden' : ''}>
+      ${dashModel ? dashboardPanelTemplate(dashModel) : ''}
+      </div>
+
       <div class="admin-group" id="admin-group-summary" data-admin-group="summary" ${state.adminGroup !== 'summary' ? 'hidden' : ''}>
+      ${/* v2.29.0 — 3번에서는 업장 목록을 첫 화면(대시보드) 뒤 [전체 · 요약]으로 옮겼습니다. */ ''}
+      ${SITE_MODE === 'admin' && isCeoNow() ? siteAdminPanelTemplate(sites) : ''}
       ${operationsDashboardTemplate({ schedule, pendingReports, returnedReports, issues, complaints, billing, payouts })}
 
       <section class="panel">
@@ -5700,6 +5788,14 @@ export function createAdminView(container) {  const state = {
       ${permissionPanelTemplate({ session, accounts, permissions })}
       </div>
 
+      ${
+        SITE_MODE === 'admin'
+          ? `<div class="admin-group" id="admin-group-devices" data-admin-group="devices" ${state.adminGroup !== 'devices' ? 'hidden' : ''}>
+      ${deviceState ? devicePanelTemplate({ ...deviceState, state }) : '<p class="tiny muted">기기 목록을 읽지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.</p>'}
+      </div>`
+          : ''
+      }
+
       <div class="admin-group" id="admin-group-tools" data-admin-group="tools" ${state.adminGroup !== 'tools' ? 'hidden' : ''}>
       <section>
         <div class="section-head">
@@ -5743,7 +5839,7 @@ export function createAdminView(container) {  const state = {
     mount();
     if (options && options.staffDetail !== undefined) state.staffDetail = options.staffDetail;
     if (options && options.group) state.adminGroup = options.group;
-    if (!adminGroups().some((group) => group.key === state.adminGroup)) state.adminGroup = 'summary';
+    if (!adminGroups().some((group) => group.key === state.adminGroup)) state.adminGroup = SITE_MODE === 'admin' ? 'dashboard' : 'summary';
     const session = await getSession();
     if (token !== renderToken) return;
 
@@ -6650,6 +6746,13 @@ export function createAdminView(container) {  const state = {
   /* ---------------- events ---------------- */
 
   async function onSubmit(event) {
+    // v2.29.0 — 경영 대시보드 목표 매출 · 기기 별칭 저장
+    if (event.target.matches('[data-dash-target-form]')) {
+      event.preventDefault();
+      await submitDashTarget(event.target);
+      return;
+    }
+    if (await handleDeviceSubmit(event, { state, render })) return;
     // v2.28.0 — 직원관리 7종 저장은 가장 먼저 받습니다(다른 처리로 새기 전에).
     if (event.target.matches('[data-staff-profile-form]')) {
       event.preventDefault();
@@ -6798,6 +6901,8 @@ export function createAdminView(container) {  const state = {
           ? await loginCeoOnly({
               phone: $('#a-phone', container)?.value || '',
               password: $('#a-password', container)?.value || '',
+              // v2.29.0 — 새 폰·PC 는 등록된 기기에서 받은 1회용 등록 코드로 넣습니다.
+              deviceCode: $('#a-device-code', container)?.value || '',
             })
           : await loginAdmin({
               phone: $('#a-phone', container)?.value || '',
@@ -6826,6 +6931,15 @@ export function createAdminView(container) {  const state = {
   }
 
   async function onClick(event) {
+    // v2.29.0 — 경영 대시보드 기준 월 이동 · 기기 잠금 관리(코드 발급 · 승인 · 해제)
+    const dashMonthButton = event.target.closest('[data-dash-month]');
+    if (dashMonthButton) {
+      const delta = Number(dashMonthButton.dataset.dashMonth) || 0;
+      state.dashMonth = delta === 0 ? monthKeyOf() : shiftMonthKey(state.dashMonth || monthKeyOf(), delta);
+      await render();
+      return;
+    }
+    if (SITE_MODE === 'admin' && (await handleDeviceClick(event, { state, render }))) return;
     // v2.27.0 — 신규 계약 접수 카드 · 청소 매뉴얼 편집기(대표 전용)
     if (isCeoNow() && (await handlePipelineClick(event, { container, state, session: state.session, render, setGroup: setAdminGroup }))) return;
     if (isCeoNow() && (await handleManualClick(event, { container, state, session: state.session, render }))) return;

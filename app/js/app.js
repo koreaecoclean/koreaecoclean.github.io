@@ -15,6 +15,8 @@ import { createAdminView } from './views/admin.js';
 import { visibleFolders, folderAllowed, denyText, FOLDER_LABELS } from './access.js';
 // v2.27.0 — 같은 코드로 세 사이트(/quote/ · /app/ · /admin/)를 엽니다.
 import { SITE_MODE } from './site-mode.js';
+// v2.29.0 — 3번(/manage/)은 등록된 폰·PC 에서만 열립니다.
+import { enforceDeviceLock } from './device-lock.js';
 
 const TAB_NAMES = ['home', 'customer', 'leader', 'admin'];
 const TAB_TITLES = {
@@ -139,6 +141,55 @@ function renderAdminSiteDenied(session) {
     window.location.reload();
   });
   document.body.dataset.appReady = 'true';
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.29.0 — 등록된 폰·PC 가 아닐 때 보여 주는 화면                     */
+/* ------------------------------------------------------------------ */
+
+function renderDeviceBlocked(gate = {}) {
+  const section = $('#view-admin');
+  if (!section) return;
+  const tabbar = document.querySelector('.tabbar');
+  if (tabbar) tabbar.hidden = true;
+  section.hidden = false;
+  section.innerHTML = `
+    <section class="panel folder-denied" data-device-blocked>
+      <span class="folder-denied__badge">기기 잠금</span>
+      <h2>이 기기에서는 접속할 수 없습니다</h2>
+      <p>${escapeText(gate.message || '미등록 기기입니다. 등록된 대표 폰·PC에서만 접속할 수 있습니다.')}</p>
+      <p class="tiny muted">
+        새 폰·PC는 <strong>등록된 기기</strong>에서 [기기 잠금] → 1회용 등록 코드를 받거나,
+        대기 기기로 올린 뒤 승인하면 들어올 수 있습니다.
+      </p>
+      <button class="btn btn--quiet btn--sm" type="button" data-device-blocked-reload>로그인 화면으로</button>
+    </section>`;
+  section.querySelector('[data-device-blocked-reload]')?.addEventListener('click', () => {
+    logout()
+      .catch(() => null)
+      .then(() => window.location.reload());
+  });
+  document.body.dataset.appReady = 'true';
+}
+
+function escapeText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** 지금 로그인한 대표의 기기가 아직 허용 목록에 있는지 다시 봅니다. */
+async function recheckDeviceLock() {
+  if (SITE_MODE !== 'admin') return true;
+  const who = await getSession().catch(() => null);
+  if (!who || who.role !== 'admin') return true;
+  const gate = await enforceDeviceLock().catch(() => ({ ok: true }));
+  if (gate.ok) return true;
+  await logout().catch(() => null);
+  renderDeviceBlocked(gate);
+  return false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -457,8 +508,14 @@ async function boot() {
     }
   };
   setInterval(keepSessionFresh, 20 * 60 * 1000);
+  setInterval(() => {
+    recheckDeviceLock().catch(() => null);
+  }, 20 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') keepSessionFresh();
+    if (document.visibilityState === 'visible') {
+      keepSessionFresh();
+      recheckDeviceLock().catch(() => null);
+    }
   });
 
   // v2.27.0 — 3번 관리자 사이트: 대표가 아닌 계정이 열면 안내만 보여 줍니다.
@@ -467,6 +524,15 @@ async function boot() {
     if (who && who.role !== 'admin') {
       renderAdminSiteDenied(who);
       return;
+    }
+    // v2.29.0 — 등록된 폰·PC 가 아니면 세션을 끝내고 안내만 보여 줍니다.
+    if (who && who.role === 'admin') {
+      const gate = await enforceDeviceLock().catch(() => ({ ok: true }));
+      if (!gate.ok) {
+        await logout().catch(() => null);
+        renderDeviceBlocked(gate);
+        return;
+      }
     }
   }
 
