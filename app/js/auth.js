@@ -383,6 +383,44 @@ export async function loginStaff({ phone, password, leaderCode }) {
   return startSession(account);
 }
 
+/**
+ * v2.27.0 — 3번 관리자 사이트(/manage/) 로그인.
+ *  · 최고관리자(대표) 계정만 통과합니다. 부관리자 · 관리팀 · 고객사는 서버 로그인까지 갔다가
+ *    바로 로그아웃시키고 안내합니다(그 사이트는 대표만 쓰는 곳이라).
+ *  · 로그인 전 기기에는 계정 표가 없으므로, 비밀번호 확인은 서버(Supabase Auth)에 맡깁니다.
+ */
+export async function loginCeoOnly({ phone, password }) {
+  const digits = normalizePhone(phone);
+  if (!digits) throw new AuthError('phone-empty', '전화번호를 입력해 주세요.');
+  const secret = String(password || '').trim();
+  if (!secret) throw new AuthError('password-empty', '비밀번호를 입력해 주세요.');
+  const onlyCeo = '이 주소는 최고관리자(대표)만 사용할 수 있습니다. 부관리자 · 관리팀은 고객사 · 관리팀 어플에서 관리자 폴더를 써 주세요.';
+
+  if (syncAuth()) {
+    await signInWithPasswordServer(digits, secret);
+    await store.syncAfterLogin();
+    const account = await store.findAccountByPhone(digits, null, { unscoped: true });
+    if (!account || account.role !== 'admin') {
+      try {
+        await syncAuth().signOut();
+      } catch (error) {
+        /* 로그아웃 실패해도 아래에서 세션을 만들지 않습니다. */
+      }
+      throw new AuthError('ceo-only', onlyCeo);
+    }
+    await requireActive(account);
+    return startSession(account);
+  }
+
+  const account = await store.findAccountByPhone(digits, null, { unscoped: true });
+  if (!account || account.role !== 'admin') throw new AuthError('ceo-only', onlyCeo);
+  await requireActive(account);
+  if (!verifyPassword(account, secret)) {
+    throw new AuthError('bad-password', `${prettyPhone(digits)} 계정의 비밀번호가 맞지 않습니다.`);
+  }
+  return startSession(account);
+}
+
 export async function loginAdmin({ phone, password, leaderCode = '' }) {
   const digits = normalizePhone(phone);
   if (!digits) throw new AuthError('phone-empty', '전화번호를 입력해 주세요.');

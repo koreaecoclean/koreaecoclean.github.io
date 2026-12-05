@@ -11,7 +11,7 @@ import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countR
 import { openReportSheet, reportSheetHtml } from './report-sheet.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import { preparePhoto, downloadFiles } from '../photos.js';
-import { getSession, loginAdmin, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
+import { getSession, loginAdmin, loginCeoOnly, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
 import {
   quotePanelTemplate,
   staffPanelTemplate,
@@ -6698,21 +6698,18 @@ export function createAdminView(container) {  const state = {
     state.loginPhone = $('#a-phone', container)?.value || '';
     state.loginCode = $('#a-code', container)?.value || '';
     try {
-      // v2.27.0 — 3번 관리자 사이트: 부관리자 · 관리팀은 서버 로그인 전에 막습니다.
-      if (SITE_MODE === 'admin') {
-        const phone = $('#a-phone', container)?.value || '';
-        const known = await store.findAccountByPhone(phone, null, { unscoped: true }).catch(() => null);
-        if (!known || known.role !== 'admin') {
-          state.loginError = '이 주소는 최고관리자(대표)만 사용할 수 있습니다. 부관리자 · 관리팀은 고객사 · 관리팀 어플에서 관리자 폴더를 써 주세요.';
-          await render();
-          return;
-        }
-      }
-      const session = await loginAdmin({
-        phone: $('#a-phone', container)?.value || '',
-        password: $('#a-password', container)?.value || '',
-        leaderCode: $('#a-code', container)?.value || '',
-      });
+      // v2.27.0 — 3번 관리자 사이트는 대표 계정만. 부관리자·관리팀은 서버 로그인 뒤 바로 되돌립니다.
+      const session =
+        SITE_MODE === 'admin'
+          ? await loginCeoOnly({
+              phone: $('#a-phone', container)?.value || '',
+              password: $('#a-password', container)?.value || '',
+            })
+          : await loginAdmin({
+              phone: $('#a-phone', container)?.value || '',
+              password: $('#a-password', container)?.value || '',
+              leaderCode: $('#a-code', container)?.value || '',
+            });
       // v2.27.0 — 3번 관리자 사이트는 최고관리자(대표)만. 부관리자는 2번 어플 관리자 폴더를 씁니다.
       if (SITE_MODE === 'admin' && session.role !== 'admin') {
         await logout();
