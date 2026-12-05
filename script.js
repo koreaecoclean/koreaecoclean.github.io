@@ -227,20 +227,20 @@
       var n = items.length;
       var w = cardWidth();
       var s = w * 0.62;
-      var maxSide = viewport.clientWidth < 700 ? 2 : 3;
+      var maxSide = 2;
       items.forEach(function (el, i) {
         var off = i - index;
         if (off > n / 2) off -= n;
         if (off < -n / 2) off += n;
         var abs = Math.abs(off);
         var visible = abs <= maxSide;
-        var scale = abs === 0 ? 1 : Math.max(0.6, 1 - abs * 0.14);
+        var scale = abs === 0 ? 1 : Math.max(0.56, 1 - abs * 0.2);
         var x = off * s;
         var rot = off * -9;
         var z = -abs * 70;
         el.style.transform =
           'translate(-50%, -50%) translateX(' + x + 'px) translateZ(' + z + 'px) rotateY(' + rot + 'deg) scale(' + scale + ')';
-        el.style.opacity = visible ? String(abs === 0 ? 1 : Math.max(0.34, 0.84 - abs * 0.2)) : '0';
+        el.style.opacity = visible ? String(abs === 0 ? 1 : (abs === 1 ? 0.9 : 0.55)) : '0';
         el.style.zIndex = String(30 - abs);
         el.classList.toggle('is-active', abs === 0);
         el.classList.toggle('is-far', !visible);
