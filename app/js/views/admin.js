@@ -7,7 +7,7 @@
  */
 
 import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtDateTimeLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
-import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor } from '../store.js';
+import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor, siteVisibleInApp } from '../store.js';
 import { openReportSheet, reportSheetHtml } from './report-sheet.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import { preparePhoto, downloadFiles } from '../photos.js';
@@ -90,6 +90,15 @@ import {
   handleManualChange,
 } from './admin-pipeline.js';
 import { SITE_MODE } from '../site-mode.js';
+// v2.28.0 — 2번 관리자 폴더 직원관리 7종 (민원 · 스킬북 · 성격 · 연락처 · 차량 · 장비 · 매출현황)
+import { staffProfilePanelTemplate, readStaffProfileForm, equipmentRowHtml } from './staff-profiles.js';
+// v2.28.0 — 매출 장부: 2번 현장 매출현황 · 3번 실제 계약 리스트 · 회사 총매출 관리
+import {
+  siteRevenuePanelTemplate,
+  contractLedgerTemplate,
+  companyRevenuePanelTemplate,
+  applyLedgerView,
+} from './admin-ledger.js';
 
 /**
  * 초대 링크를 보낸다는 것은 곧 발송이라는 뜻입니다.
@@ -204,6 +213,9 @@ export function createAdminView(container) {  const state = {
     // v2.17.0 — 상단 빠른 실행 [− 업장 제거] · [− 팀장 · 직원 제거] 목록
     adminRemovePicker: '',
     folded: {},
+    // v2.28.0 — 직원관리 7종에서 펼쳐 둔 사람 · 3번 계약 리스트의 검색 · 정렬 상태
+    staffProfileOpen: '',
+    ledger: { q: '', status: 'all', vat: 'all', sort: 'name', dir: 'asc' },
     // v2.16.5 — 오늘자 사진 구글 드라이브 업로드 (대표 전용)
     drive: {
       date: '',
@@ -4319,6 +4331,35 @@ export function createAdminView(container) {  const state = {
     }
   }
 
+  async function submitStaffProfile(form) {
+    const id = form.dataset.staffProfileForm || '';
+    const values = readStaffProfileForm(form);
+    if (!id || !values) return;
+    const actor = state.session;
+    const who = actor ? actor.name : '대표';
+    state.staffProfileOpen = id;
+    try {
+      const current = await store.getAccount(id);
+      if (!current) throw new Error('계정을 찾을 수 없어요.');
+      // ④ 연락처 — 전화번호가 바뀌었으면 로그인 번호도 함께 바꿉니다.
+      const digits = (value) => String(value || '').replace(/\D/g, '');
+      if (values.phone && digits(values.phone) !== digits(current.phone)) {
+        await store.updateStaffAccount(id, { phone: values.phone, actor: who }, { actor });
+      }
+      // 메모는 새로 쓴 것만 앞에 붙입니다(기존 이력은 그대로).
+      const before = current.staffProfile && Array.isArray(current.staffProfile.memos) ? current.staffProfile.memos : [];
+      const fresh = (values.memos || []).map((memo) => ({ ...memo, at: new Date().toISOString(), by: who }));
+      const patch = { ...values, memos: [...fresh, ...before] };
+      delete patch.phone;
+      await store.saveStaffProfile(id, patch, { actor });
+      await render();
+      toast(`${current.name} ${current.title || '직원'} 직원관리 7종을 저장했어요.`);
+    } catch (error) {
+      await render();
+      toast(error.message || '직원관리를 저장하지 못했습니다.', { tone: 'error' });
+    }
+  }
+
   async function submitSurvey(form) {
     const editId = form.dataset.surveyForm || state.survey.editQuoteId || '';
     const values = readSurveyForm(form);
@@ -4951,21 +4992,36 @@ export function createAdminView(container) {  const state = {
   /* ---------------- 대표 패널 접기 · 대시보드 이동 ---------------- */
 
   /** 관리 화면 묶음 — 긴 세로 스크롤 대신 관련 패널만 모아 봅니다(v2.16.2). */
-  const ADMIN_GROUPS = [
+  const ADMIN_GROUPS_APP = [
     { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
-    // v2.27.0 — 1번 견적서·계약서에서 체결된 신규 계약을 2번 어플에 등록합니다(대표 전용).
-    { key: 'pipeline', label: '신규 계약 · 2번 등록', hint: '계약 접수 · 도급가 · 2번 어플 등록', badge: 'pending' },
-    // v2.27.0 — 업장별 · 요일별 · 구역별 청소 매뉴얼 수정.
-    { key: 'manual', label: '청소 매뉴얼 수정', hint: '요일 · 구역 · 작업 항목 고치기' },
+    // v2.28.0 — 2번 관리자 폴더: 현장 매출현황 · 직원관리(7종)
+    { key: 'revenue', label: '현장 매출현황 관리', hint: '계약금 · 도급가 · 수수료 · 청구 · 입금' },
     { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
-    { key: 'money', label: '매출 · 청구 · 정산', hint: '계약금 · 청구 · 도급', badge: 'unpaid' },
-    { key: 'staff', label: '직원 · 계약 · 평가', hint: '계약서 · 100점 평가 · 팀장 코드' },
+    { key: 'staff', label: '직원관리', hint: '민원 · 스킬북 · 성격 · 연락처 · 차량 · 장비 · 매출' },
     { key: 'customers', label: '고객 · 컴플레인 · 특이사항', hint: '견적 · 계약 · 불편 사항', badge: 'customers' },
-    // v2.22.0 — 관리자 폴더 안의 두 메뉴: 드라이브 자동 백업 / 권한 관리
     { key: 'drive', label: '구글 드라이브 백업', hint: '자동 백업 · 연결 테스트 · 덮어쓰기' },
     { key: 'perm', label: '권한 관리', hint: '최고관리자 · 부관리자' },
     { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
   ];
+
+  // 3번(/manage/) — 회사 계약 · 총매출 · 매뉴얼만. 직원관리는 두지 않습니다(2번 관리자 폴더).
+  const ADMIN_GROUPS_ADMIN = [
+    { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
+    { key: 'pipeline', label: '신규 계약 · 2번 등록', hint: '계약 접수 · 도급가 · 2번 어플 등록', badge: 'pending' },
+    { key: 'manual', label: '청소 매뉴얼 수정', hint: '요일 · 구역 · 작업 항목 고치기' },
+    { key: 'contracts', label: '실제 계약 및 매출 리스트', hint: '계약 전체 · 검색 · 정렬 · 필터' },
+    { key: 'revenue', label: '회사 총매출 관리', hint: '총계약금 · 도급 · 청구 · 미수금' },
+    { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
+    { key: 'customers', label: '고객 · 컴플레인 · 특이사항', hint: '견적 · 계약 · 불편 사항', badge: 'customers' },
+    { key: 'drive', label: '구글 드라이브 백업', hint: '자동 백업 · 연결 테스트 · 덮어쓰기' },
+    { key: 'perm', label: '권한 관리', hint: '최고관리자 · 부관리자' },
+    { key: 'tools', label: '코드 · 용품 · 설정', hint: '1회용 코드 · 영수증 · 단가', badge: 'codes' },
+  ];
+
+  /** 지금 사이트의 묶음 목록 — 2번은 현장 운영 · 직원관리, 3번은 계약 · 총매출 · 매뉴얼. */
+  function adminGroups() {
+    return SITE_MODE === 'admin' ? ADMIN_GROUPS_ADMIN : ADMIN_GROUPS_APP;
+  }
 
   /** 대표가 어느 묶음을 보든 한 번에 추가 · 제거하는 빠른 실행 (v2.16.2 · v2.17.0 제거 짝) */
   function adminQuickActionsTemplate({ driveCount = 0, driveReady = false, sites = [], accounts = [], unusedTotal = 0 } = {}) {
@@ -4980,10 +5036,14 @@ export function createAdminView(container) {  const state = {
                </span>`
             : ''
         }
-        <span class="admin-quick__pair">
+        ${
+          SITE_MODE === 'admin'
+            ? ''
+            : `<span class="admin-quick__pair">
           <button class="btn btn--ghost btn--sm" type="button" data-quick-add="staff">＋ 팀장 · 직원 추가</button>
           ${isCeoNow() ? `<button class="btn btn--danger btn--sm" type="button" data-quick-remove="staff">− 팀장 · 직원 제거</button>` : ''}
-        </span>
+        </span>`
+        }
         ${
           isCeoNow()
             ? `<button class="btn btn--edit btn--sm" type="button" data-open-invite-codes>
@@ -5001,7 +5061,7 @@ export function createAdminView(container) {  const state = {
                }</span>`
             : ''
         }
-        <span class="tiny muted">${isCeoNow() ? '고객사(업장) · 팀장 추가와 제거를 어느 묶음에서든 바로 합니다.' : '고객사(업장) 추가·제거는 대표(최고관리자) 전용입니다. 부관리자는 현장 · 보고 · 일정을 맡습니다.'}</span>
+        <span class="tiny muted">${SITE_MODE === 'admin' ? '직원 계정 · 평가는 2번 어플 관리자 폴더 [직원관리]에서 합니다.' : isCeoNow() ? '고객사(업장) · 팀장 추가와 제거를 어느 묶음에서든 바로 합니다.' : '고객사(업장) 추가·제거는 대표(최고관리자) 전용입니다. 부관리자는 현장 · 보고 · 일정을 맡습니다.'}</span>
       </div>
       ${isCeoNow() ? siteAdminPanelTemplate(sites) : ''}
       ${picker ? adminRemovePickerTemplate(picker, { sites, accounts }) : ''}`;
@@ -5189,10 +5249,10 @@ export function createAdminView(container) {  const state = {
   }
 
   function adminGroupsTemplate({ active, counts = {} }) {
-    const current = ADMIN_GROUPS.some((group) => group.key === active) ? active : 'summary';
+    const current = adminGroups().some((group) => group.key === active) ? active : 'summary';
     return `
       <nav class="admin-groups" data-admin-groups role="tablist" aria-label="관리 화면 묶음">
-        ${ADMIN_GROUPS.map((group) => {
+        ${adminGroups().map((group) => {
           const count = group.badge ? Number(counts[group.badge] || 0) : 0;
           return `
           <button class="admin-group-tab" type="button" role="tab" id="admin-group-tab-${group.key}"
@@ -5206,7 +5266,7 @@ export function createAdminView(container) {  const state = {
   }
 
   function setAdminGroup(key, { scroll = false } = {}) {
-    const valid = ADMIN_GROUPS.some((group) => group.key === key) ? key : 'summary';
+    const valid = adminGroups().some((group) => group.key === key) ? key : 'summary';
     state.adminGroup = valid;
     Array.from(container.querySelectorAll('[data-admin-group]')).forEach((node) => {
       node.hidden = node.dataset.adminGroup !== valid;
@@ -5294,7 +5354,9 @@ export function createAdminView(container) {  const state = {
 
   async function dashboardTemplate(session) {
     const actor = { actor: session };
-    const sites = await store.listSites();
+    // v2.28.0 — 2번 관리자 폴더는 2번에 등록(active)된 업장만 다룹니다(등록 전은 3번에서).
+    const allSites = await store.listSites();
+    const sites = SITE_MODE === 'admin' ? allSites : allSites.filter((site) => siteVisibleInApp(site));
     const codes = await store.listRoomCodes({}, actor);
     const accounts = await store.listAccounts({}, actor);
     const leaders = accounts.filter((account) => account.role === 'leader');
@@ -5428,7 +5490,7 @@ export function createAdminView(container) {  const state = {
           <span class="avatar" aria-hidden="true">${esc(session.name.slice(0, 1))}</span>
           <div>
             <strong>${esc(session.name)} 최고관리자(대표)</strong>
-            <span>${esc(session.phone || '')} · 코드 발급 권한</span>
+            <span>${esc(session.phone || '')} · ${SITE_MODE === 'admin' ? '계약 · 총매출 · 매뉴얼' : '현장 매출현황 · 직원관리 · 현장 운영'}</span>
           </div>
         </div>
         <button class="btn btn--sm btn--quiet" type="button" data-action="logout">로그아웃</button>
@@ -5459,7 +5521,7 @@ export function createAdminView(container) {  const state = {
           <p>위 탭에서 골라 보세요</p>
         </div>
         <div class="steps">
-          ${ADMIN_GROUPS.filter((group) => group.key !== 'summary').map((group, index) => `
+          ${adminGroups().filter((group) => group.key !== 'summary').map((group, index) => `
             <div class="step">
               <span class="step__num">${index + 1}</span>
               <div><strong>${esc(group.label)}</strong><span>${esc(group.hint)}</span></div>
@@ -5472,13 +5534,21 @@ export function createAdminView(container) {  const state = {
 
       </div>
 
-      <div class="admin-group" id="admin-group-pipeline" data-admin-group="pipeline" ${state.adminGroup !== 'pipeline' ? 'hidden' : ''}>
+      ${
+        SITE_MODE === 'admin'
+          ? `<div class="admin-group" id="admin-group-pipeline" data-admin-group="pipeline" ${state.adminGroup !== 'pipeline' ? 'hidden' : ''}>
       ${pipelinePanelTemplate({ sites, leaders, state })}
       </div>
 
       <div class="admin-group" id="admin-group-manual" data-admin-group="manual" ${state.adminGroup !== 'manual' ? 'hidden' : ''}>
       ${manualPanelTemplate({ sites, state })}
       </div>
+
+      <div class="admin-group" id="admin-group-contracts" data-admin-group="contracts" ${state.adminGroup !== 'contracts' ? 'hidden' : ''}>
+      ${contractLedgerTemplate({ sites, accounts, staffContracts, state })}
+      </div>`
+          : ''
+      }
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
       ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
@@ -5503,8 +5573,12 @@ export function createAdminView(container) {  const state = {
 
       </div>
 
-      <div class="admin-group" id="admin-group-money" data-admin-group="money" ${state.adminGroup !== 'money' ? 'hidden' : ''}>
-      ${revenueSummaryTemplate(revenue, billing)}
+      <div class="admin-group" id="admin-group-revenue" data-admin-group="revenue" ${state.adminGroup !== 'revenue' ? 'hidden' : ''}>
+      ${
+        SITE_MODE === 'admin'
+          ? companyRevenuePanelTemplate({ sites, billing, month: billingMonth, accounts, staffContracts })
+          : siteRevenuePanelTemplate({ sites: sites.filter((site) => site.active !== false), accounts, staffContracts, invoices, month: billingMonth })
+      }
 
       ${billingPanelTemplate({ summary: billing, invoices, payouts, quotes, sites })}
 
@@ -5512,7 +5586,12 @@ export function createAdminView(container) {  const state = {
 
       </div>
 
-      <div class="admin-group" id="admin-group-staff" data-admin-group="staff" ${state.adminGroup !== 'staff' ? 'hidden' : ''}>
+      ${
+        SITE_MODE === 'admin'
+          ? ''
+          : `<div class="admin-group" id="admin-group-staff" data-admin-group="staff" ${state.adminGroup !== 'staff' ? 'hidden' : ''}>
+      ${staffProfilePanelTemplate({ accounts, sites, complaints, staffContracts, state })}
+
       ${staffPanelTemplate({ staffContracts, staffChecks, sites, state })}
 
       ${evaluationPanelTemplate({ staffContracts, sites, month: evalMonth, monthEvaluations, allEvaluations, metrics: evalMetrics })}
@@ -5530,7 +5609,8 @@ export function createAdminView(container) {  const state = {
         <p class="hint">코드를 재발급하면 이전 코드는 즉시 사용할 수 없습니다. 팀장에게 새 코드를 전달해 주세요.</p>
       </section>
 
-      </div>
+      </div>`
+      }
 
       <div class="admin-group" id="admin-group-customers" data-admin-group="customers" ${state.adminGroup !== 'customers' ? 'hidden' : ''}>
       ${customerInvitePanelTemplate({ quotes })}
@@ -5663,7 +5743,7 @@ export function createAdminView(container) {  const state = {
     mount();
     if (options && options.staffDetail !== undefined) state.staffDetail = options.staffDetail;
     if (options && options.group) state.adminGroup = options.group;
-    if (!ADMIN_GROUPS.some((group) => group.key === state.adminGroup)) state.adminGroup = 'summary';
+    if (!adminGroups().some((group) => group.key === state.adminGroup)) state.adminGroup = 'summary';
     const session = await getSession();
     if (token !== renderToken) return;
 
@@ -5846,6 +5926,8 @@ export function createAdminView(container) {  const state = {
     }
 
     container.innerHTML = await dashboardTemplate(session);
+    // v2.28.0 — 3번 계약 리스트는 처음 그릴 때도 저장된 정렬 · 필터를 적용합니다.
+    applyLedgerView(container);
     paintSyncNotice();
   }
 
@@ -6493,6 +6575,12 @@ export function createAdminView(container) {  const state = {
 
   function onInput(event) {
     if (isCeoNow() && handlePipelineInput(event)) return;
+    // v2.28.0 — 3번 실제 계약 리스트 검색 (화면 안에서 바로 거릅니다).
+    if (event.target.matches('[data-ledger-q]')) {
+      state.ledger.q = event.target.value;
+      applyLedgerView(container);
+      return;
+    }
     const evalInput = event.target.closest('[data-eval-item]');
     if (evalInput) {
       const form = evalInput.closest('[data-eval-form]');
@@ -6562,6 +6650,12 @@ export function createAdminView(container) {  const state = {
   /* ---------------- events ---------------- */
 
   async function onSubmit(event) {
+    // v2.28.0 — 직원관리 7종 저장은 가장 먼저 받습니다(다른 처리로 새기 전에).
+    if (event.target.matches('[data-staff-profile-form]')) {
+      event.preventDefault();
+      await submitStaffProfile(event.target);
+      return;
+    }
     if (await handleSupplyNeedsSubmit(event, { actor: state.session, after: render })) return;
     if (event.target.matches('[data-schedule-form]')) {
       event.preventDefault();
@@ -7418,6 +7512,70 @@ export function createAdminView(container) {  const state = {
       return;
     }
 
+    /* ---------------- v2.28.0 — 계약 리스트 필터 · 정렬 / 직원관리 장비 ---------------- */
+    const ledgerStatus = event.target.closest('[data-ledger-status]');
+    if (ledgerStatus) {
+      state.ledger.status = ledgerStatus.dataset.ledgerStatus || 'all';
+      const table = container.querySelector('[data-ledger-table]');
+      if (table) table.dataset.viewStatus = state.ledger.status;
+      container.querySelectorAll('[data-ledger-status]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.ledgerStatus === state.ledger.status));
+      });
+      applyLedgerView(container);
+      return;
+    }
+
+    const ledgerVat = event.target.closest('[data-ledger-vat]');
+    if (ledgerVat) {
+      state.ledger.vat = ledgerVat.dataset.ledgerVat || 'all';
+      const table = container.querySelector('[data-ledger-table]');
+      if (table) table.dataset.viewVat = state.ledger.vat;
+      container.querySelectorAll('[data-ledger-vat]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.ledgerVat === state.ledger.vat));
+      });
+      applyLedgerView(container);
+      return;
+    }
+
+    const ledgerSort = event.target.closest('[data-ledger-sort-key]');
+    if (ledgerSort) {
+      const key = ledgerSort.dataset.ledgerSortKey || 'name';
+      const table = container.querySelector('[data-ledger-table]');
+      const same = state.ledger.sort === key;
+      state.ledger.dir = same && state.ledger.dir === 'asc' ? 'desc' : 'asc';
+      state.ledger.sort = key;
+      if (table) {
+        table.dataset.viewSort = state.ledger.sort;
+        table.dataset.viewDir = state.ledger.dir;
+      }
+      applyLedgerView(container);
+      return;
+    }
+
+    const addEquipment = event.target.closest('[data-add-equipment]');
+    if (addEquipment) {
+      const form = addEquipment.closest('form');
+      const list = form ? form.querySelector('[data-equipment-list]') : null;
+      if (list) {
+        list.insertAdjacentHTML('beforeend', equipmentRowHtml());
+        const rows = list.querySelectorAll('[data-equipment-row]');
+        const last = rows[rows.length - 1];
+        const input = last ? last.querySelector('[data-equipment-name]') : null;
+        if (input) input.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const removeEquipment = event.target.closest('[data-remove-equipment]');
+    if (removeEquipment) {
+      const row = removeEquipment.closest('[data-equipment-row]');
+      const list = row ? row.parentElement : null;
+      if (row) row.remove();
+      // 모두 지워도 빈 줄 하나는 남겨 둡니다(다시 적기 쉽게).
+      if (list && !list.querySelector('[data-equipment-row]')) list.insertAdjacentHTML('beforeend', equipmentRowHtml());
+      return;
+    }
+
     const dashGo = event.target.closest('[data-dash-go]');
     if (dashGo) {
       const target = DASH_TARGETS[dashGo.dataset.dashGo];
@@ -7984,6 +8142,12 @@ export function createAdminView(container) {  const state = {
         if (event.target.matches && event.target.matches('[data-code-fold]')) {
           state.codeOpen = state.codeOpen || {};
           state.codeOpen[event.target.dataset.codeFold] = !!event.target.open;
+        }
+        // v2.28.0 — 직원관리에서 펼쳐 둔 사람을 기억합니다(저장 뒤 다시 그려도 열려 있게).
+        if (event.target.matches && event.target.matches('[data-staff-file]')) {
+          const id = event.target.dataset.staffFile || '';
+          if (event.target.open) state.staffProfileOpen = id;
+          else if (state.staffProfileOpen === id) state.staffProfileOpen = '';
         }
       },
       true,

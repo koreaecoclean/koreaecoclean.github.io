@@ -7,7 +7,7 @@
    Bump CACHE_VERSION whenever shell files change.
    ============================================================ */
 
-const CACHE_VERSION = 'v2.27.0';
+const CACHE_VERSION = 'v2.28.0';
 const CACHE_NAME = `kec-shell-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -54,6 +54,8 @@ const PRECACHE = [
   './js/views/region-picker.js',
   './js/views/coord-picker.js',
   './js/views/admin-pipeline.js',
+  './js/views/admin-ledger.js',
+  './js/views/staff-profiles.js',
   './js/views/quote-site.js',
   './assets/vendor/leaflet/leaflet.js',
   './assets/vendor/leaflet/leaflet.css',

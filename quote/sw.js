@@ -3,7 +3,7 @@
    이 폴더 안의 화면(quote/)만 다룹니다. 코드·사진은 /app/ 에서 그때그때 받아 옵니다.
    HTML · JS · CSS 는 network first — 배포가 바로 닿게. 사진·아이콘만 cache first.
 */
-const CACHE_VERSION = 'v2.27.0-quote';
+const CACHE_VERSION = 'v2.28.0-quote';
 const CACHE_NAME = `kec-quote-${CACHE_VERSION}`;
 const PRECACHE = ['./', './index.html', './quote.js', './quote.css', './manifest.json'];
 

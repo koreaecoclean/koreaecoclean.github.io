@@ -3922,6 +3922,82 @@ export function siteVisibleInApp(site) {
   return siteRegistrationStatus(site) === 'active';
 }
 
+/* ------------------------------------------------------------------ */
+/* v2.28.0 — 직원관리 7종 (민원 · 스킬북 · 성격 · 연락처 · 차량 · 장비) */
+/*  · 사람별 기록은 accounts 행 안 staffProfile 한 칸에만 모읍니다.     */
+/*  · 매출현황은 저장하지 않고 담당 업장 계약에서 그때그때 집계합니다.  */
+/* ------------------------------------------------------------------ */
+
+/** 스킬북 빠른 선택 — 직접 입력도 함께 받습니다. */
+export const STAFF_SKILL_OPTIONS = Object.freeze([
+  '왁스',
+  '유리창',
+  '고압세척',
+  '카펫',
+  '계단',
+  '화장실',
+  '학원',
+  '병원',
+  '사무실',
+  '상가',
+  '헬스장',
+  '어린이집',
+  '공유오피스',
+  '건물관리',
+]);
+
+export const STAFF_PROFILE_LIMITS = Object.freeze({
+  skills: 30,
+  equipment: 40,
+  memos: 60,
+  text: 400,
+  short: 80,
+});
+
+/** 직원관리 기록을 저장할 수 있는 모양으로 정리합니다 — 빈 칸 · 긴 글 · 중복을 잘라 냅니다. */
+export function normalizeStaffProfile(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const clip = (value, max) => toText(value).slice(0, max || STAFF_PROFILE_LIMITS.text);
+  const skills = [];
+  (Array.isArray(source.skills) ? source.skills : [])
+    .map((row) => clip(row, 24))
+    .filter(Boolean)
+    .forEach((row) => {
+      if (!skills.includes(row) && skills.length < STAFF_PROFILE_LIMITS.skills) skills.push(row);
+    });
+  const equipment = [];
+  (Array.isArray(source.equipment) ? source.equipment : [])
+    .slice(0, STAFF_PROFILE_LIMITS.equipment)
+    .forEach((raw) => {
+      const row = raw && typeof raw === 'object' ? raw : {};
+      const name = clip(row.name, STAFF_PROFILE_LIMITS.short);
+      if (!name) return;
+      equipment.push({ id: toText(row.id) || uid('eqp'), name, note: clip(row.note, STAFF_PROFILE_LIMITS.short) });
+    });
+  const memos = (Array.isArray(source.memos) ? source.memos : [])
+    .slice(0, STAFF_PROFILE_LIMITS.memos)
+    .map((raw) => {
+      const row = raw && typeof raw === 'object' ? raw : {};
+      return { id: toText(row.id) || uid('memo'), at: toText(row.at), by: toText(row.by), text: clip(row.text) };
+    })
+    .filter((row) => row.text);
+  return {
+    skills,
+    skillNote: clip(source.skillNote),
+    personality: clip(source.personality),
+    workStyle: clip(source.workStyle),
+    customerNote: clip(source.customerNote),
+    emergencyName: clip(source.emergencyName, STAFF_PROFILE_LIMITS.short),
+    emergencyPhone: toText(source.emergencyPhone).slice(0, 30),
+    vehicleNumber: clip(source.vehicleNumber, 30),
+    vehicleNote: clip(source.vehicleNote, STAFF_PROFILE_LIMITS.short),
+    equipment,
+    memos,
+    updatedAt: toText(source.updatedAt),
+    updatedBy: toText(source.updatedBy),
+  };
+}
+
 /* v2.27.0 — 청소 매뉴얼 저장 모양 (3번 관리자 사이트 편집기) */
 export const MANUAL_DAY_KEYS = ['daily', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export const MANUAL_LIMITS = Object.freeze({ days: 8, areas: 20, items: 40, label: 40, floors: 40, item: 80 });
@@ -13736,6 +13812,49 @@ export class Store {
       makeHistoryEntry({ actor: who, action: '직원 계정 수정', changes }),
       ...(Array.isArray(account.history) ? account.history : []),
     ].slice(0, 50);
+    await this.adapter.put('accounts', next);
+    this._notify();
+    return next;
+  }
+
+  /**
+   * v2.28.0 — 직원관리 7종(민원 · 스킬북 · 성격 · 연락처 · 차량 · 장비 · 매출현황)의
+   * 사람별 기록을 저장합니다. `accounts` 행 안 `staffProfile` 한 칸에만 쓰고,
+   * 이름 · 전화번호 · 비밀번호 · 고유코드 같은 기존 칸은 건드리지 않습니다.
+   * (비밀번호는 서버가 해시로만 보관하므로 이 저장으로 바뀌지 않습니다.)
+   */
+  async saveStaffProfile(accountId, patch = {}, { actor = null } = {}) {
+    requireAccountEditor(actor);
+    const account = await this.getAccount(accountId);
+    if (!account) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
+    if (account.role !== 'leader') {
+      throw new StoreError('wrong-role', '직원(관리팀장 · 부관리자) 계정만 기록할 수 있습니다.');
+    }
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || '대표';
+    const before = normalizeStaffProfile(account.staffProfile);
+    const profile = normalizeStaffProfile({
+      ...before,
+      ...(patch && typeof patch === 'object' ? patch : {}),
+      updatedAt: now,
+      updatedBy: who,
+    });
+    const changed = [];
+    if (before.skills.join(',') !== profile.skills.join(',') || before.skillNote !== profile.skillNote) changed.push('스킬북');
+    if (before.personality !== profile.personality || before.workStyle !== profile.workStyle || before.customerNote !== profile.customerNote) changed.push('성격');
+    if (before.emergencyName !== profile.emergencyName || before.emergencyPhone !== profile.emergencyPhone) changed.push('연락처');
+    if (before.vehicleNumber !== profile.vehicleNumber || before.vehicleNote !== profile.vehicleNote) changed.push('차량');
+    if (JSON.stringify(before.equipment) !== JSON.stringify(profile.equipment)) changed.push('장비');
+    if (before.memos.length !== profile.memos.length) changed.push('민원 메모');
+    const next = {
+      ...account,
+      staffProfile: profile,
+      updatedAt: now,
+      history: [
+        makeHistoryEntry({ actor: who, action: '직원관리 기록 저장', changes: changed.map((field) => ({ field, from: '', to: '수정' })) }),
+        ...(Array.isArray(account.history) ? account.history : []),
+      ].slice(0, 50),
+    };
     await this.adapter.put('accounts', next);
     this._notify();
     return next;

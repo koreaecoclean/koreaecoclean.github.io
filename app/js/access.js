@@ -49,8 +49,9 @@ export function canSeeAdminFolder(session) {
 
 /**
  * v2.27.0 — 사이트별 폴더
- *  · app  : 2번 고객사·관리팀 어플. 관리자 폴더는 부관리자(본부장)에게만 열립니다
- *           (대표의 매출·도급가·매뉴얼은 3번 관리자 사이트로 분리).
+ *  · app  : 2번 고객사·관리팀 어플. v2.28.0부터 대표도 관리자 폴더(4번째 탭)를 씁니다
+ *           — 현장 매출현황 관리 · 직원관리 · 현장 운영. 부관리자(본부장) 권한은 그대로입니다.
+ *           (신규 계약 접수 · 매뉴얼 수정은 3번 관리자 사이트 전용)
  *  · admin: 3번 관리자 사이트 — 최고관리자(대표)만. 대표는 고객사·담당팀 화면도 함께 봅니다.
  *  · quote: 견적서·계약서 사이트는 이 폴더들을 쓰지 않습니다.
  */
@@ -63,9 +64,10 @@ export function visibleFolders(session, mode = 'app') {
   const folders = ['home'];
   if (canSeeCustomerFolder(session)) folders.push('customer');
   if (canSeeStaffFolder(session)) folders.push('leader');
-  // 관리자 하단 탭은 로그인한 부관리자에게만 — 대표는 3번 관리자 사이트에서 관리합니다.
+  // v2.28.0 — 관리자 하단 탭은 로그인한 관리자(대표 · 부관리자)에게 엽니다.
+  //  대표는 2번에서 현장 매출현황 · 직원관리를 보고, 계약 접수·매뉴얼은 3번에서 합니다.
   //  로그인 전에는 입구(로그인 화면)만 열어 둡니다(예전과 같이).
-  if (canSeeAdminFolder(session) && (!session || !isCeoSession(session))) folders.push('admin');
+  if (canSeeAdminFolder(session)) folders.push('admin');
   return folders;
 }
 
