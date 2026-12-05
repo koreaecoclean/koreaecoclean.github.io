@@ -5581,7 +5581,7 @@ export function createAdminView(container) {  const state = {
 
       ${syncNoticeTemplate()}
 
-      ${adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal })}
+      ${SITE_MODE === 'admin' ? '' : adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal })}
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal, pending: waitingSites.length } })}
 
@@ -5590,7 +5590,8 @@ export function createAdminView(container) {  const state = {
       </div>
 
       <div class="admin-group" id="admin-group-summary" data-admin-group="summary" ${state.adminGroup !== 'summary' ? 'hidden' : ''}>
-      ${/* v2.29.0 — 3번에서는 업장 목록을 첫 화면(대시보드) 뒤 [전체 · 요약]으로 옮겼습니다. */ ''}
+      ${/* v2.29.0 — 3번에서는 빠른 실행 · 업장 목록을 첫 화면(대시보드) 뒤 [전체 · 요약]으로 옮겼습니다. */ ''}
+      ${SITE_MODE === 'admin' ? adminQuickActionsTemplate({ driveCount: driveSummary.total, driveReady: isAppsScriptUrl((state.drive.settings && state.drive.settings.url) || ''), sites, accounts, unusedTotal }) : ''}
       ${SITE_MODE === 'admin' && isCeoNow() ? siteAdminPanelTemplate(sites) : ''}
       ${operationsDashboardTemplate({ schedule, pendingReports, returnedReports, issues, complaints, billing, payouts })}
 

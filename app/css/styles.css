@@ -6144,3 +6144,30 @@ body.coord-picker-open { overflow: hidden; }
 .dbx-rank .dbx-rank__txt strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .dbx-rank .dbx-rank__txt em { font-style: normal; font-size: 9.5px; color: var(--muted); }
 .device-refresh-row { display: flex; justify-content: flex-end; margin: -2px 0 0; }
+
+/* v2.29.0 — 3번(/manage/) 좁은 화면: 묶음 탭을 한 줄 가로 스크롤로(대시보드가 첫 화면에 오게) */
+@media (max-width: 719px) {
+  html[data-site-mode="admin"] .admin-groups {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 7px;
+  }
+  html[data-site-mode="admin"] .admin-groups::-webkit-scrollbar { display: none; }
+  html[data-site-mode="admin"] .admin-group-tab {
+    flex: 0 0 auto;
+    min-width: 112px;
+    max-width: 148px;
+    align-items: flex-start;
+    text-align: left;
+    padding: 8px 10px;
+  }
+  html[data-site-mode="admin"] .admin-group-tab__label { justify-content: flex-start; }
+  html[data-site-mode="admin"] .admin-group-tab small {
+    max-width: 128px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
