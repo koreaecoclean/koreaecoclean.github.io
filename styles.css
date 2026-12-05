@@ -932,6 +932,44 @@ button { font-family: inherit; }
   line-height: 1.7;
 }
 
+
+/* 업종 카드 — 제목 1줄 · 내용 2줄 · 더보기.. */
+.service-card h3 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.service-card > p.service-lead {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.service-card > p.service-lead.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+.service-more {
+  display: block;
+  width: max-content;
+  margin: 0 0 14px auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green-600);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.service-more:hover { color: var(--green-800); text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------------- Special (차별성) ---------------- */
 
 .special-head {
@@ -1092,122 +1130,87 @@ button { font-family: inherit; }
 .process h3 { font-size: 1.04rem; margin-bottom: 7px; }
 .process p { font-size: .92rem; color: var(--body); line-height: 1.7; }
 
-/* ---------------- Gallery ---------------- */
+/* ---------------- Gallery — 사진 전용 커버플로우 ---------------- */
 
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 28px;
-}
-.filter {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  background: #fff;
-  border: 1px solid var(--line-strong);
-  padding: 9px 18px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all .22s ease;
-}
-.filter:hover { border-color: var(--green-500); color: var(--green-700); }
-.filter.is-active {
-  background: var(--green-800);
-  border-color: var(--green-800);
-  color: #fff;
-  box-shadow: 0 10px 22px -14px rgba(18, 58, 107, .8);
-}
-
-.gallery {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.shot {
-  margin: 0;
+.coverflow {
+  --cf-w: min(72vw, 340px);
   position: relative;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background: #e9eef7;
-  box-shadow: var(--shadow-sm);
-  aspect-ratio: 4 / 4.6;
-  transition: transform .4s var(--ease), box-shadow .4s ease, opacity .3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
 }
-.shot.is-hidden {
-  display: none;
-}
-.shot:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
 
-.shot-btn {
-  display: block;
+.cf-viewport {
+  position: relative;
   width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: zoom-in;
+  height: calc(var(--cf-w) * 1.15 + 68px);
+  perspective: 1300px;
+  touch-action: pan-y;
+  overflow: hidden;
+  cursor: grab;
+  outline: none;
+}
+.cf-viewport.is-dragging { cursor: grabbing; }
+.cf-viewport:focus-visible { outline: 2px solid var(--green-500); outline-offset: 4px; border-radius: 24px; }
+
+.cf-track {
   position: absolute;
   inset: 0;
+  transform-style: preserve-3d;
+  transition: transform .42s var(--ease);
 }
-.shot-btn img {
+.cf-track.is-dragging { transition: none; }
+
+.cf-item {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--cf-w);
+  aspect-ratio: 4 / 4.6;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #e9eef7;
+  box-shadow: 0 24px 54px -30px rgba(11, 36, 71, .5);
+  transform: translate(-50%, -50%);
+  transition: transform .5s var(--ease), opacity .4s ease, box-shadow .4s ease;
+  will-change: transform, opacity;
+  outline: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.cf-item img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform .7s var(--ease);
+  -webkit-user-drag: none;
 }
-.shot:hover .shot-btn img { transform: scale(1.05); }
-.shot-btn::after {
-  content: "";
+.cf-item.is-active { box-shadow: 0 40px 80px -34px rgba(11, 36, 71, .62); }
+.cf-item.is-far { pointer-events: none; }
+
+.cf-nav {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(6, 24, 48, 0) 46%, rgba(6, 24, 48, .62) 100%);
-  opacity: .9;
-  transition: opacity .3s ease;
-}
-.shot-btn::before {
-  content: "＋";
-  position: absolute;
-  z-index: 2;
-  right: 14px;
-  top: 14px;
-  width: 32px;
-  height: 32px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .9);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .94);
   color: var(--green-800);
-  font-size: 17px;
-  font-weight: 700;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity .3s ease, transform .3s ease;
+  box-shadow: 0 14px 30px -18px rgba(11, 36, 71, .55);
+  cursor: pointer;
+  transition: transform .2s ease, background .2s ease, color .2s ease;
 }
-.shot:hover .shot-btn::before { opacity: 1; transform: translateY(0); }
-
-.shot figcaption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 34px 18px 15px;
-  z-index: 2;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  pointer-events: none;
-}
-.shot figcaption span {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  color: rgba(255, 255, 255, .72);
-  margin-bottom: 2px;
-}
+.cf-nav svg { width: 20px; height: 20px; }
+.cf-nav:hover { background: var(--green-800); border-color: var(--green-800); color: #fff; }
+.cf-nav:active { transform: translateY(-50%) scale(.94); }
+.cf-prev { left: 2px; }
+.cf-next { right: 2px; }
 
 .gallery-note {
   margin-top: 22px;
@@ -1215,10 +1218,6 @@ button { font-family: inherit; }
   font-size: .86rem;
   color: var(--muted);
 }
-
-/* 마지막 줄에 사진이 하나만 남을 때 가운데로 (3열 그리드)
-   필터로 일부만 보이는 경우에는 왼쪽부터 채우도록 '전체' 보기에서만 적용 */
-.gallery:not(:has(.shot.is-hidden)) .shot:last-child:nth-child(3n + 1) { grid-column: 2; }
 
 /* ---------------- Area ---------------- */
 
@@ -2133,7 +2132,6 @@ button { font-family: inherit; }
   .process li::after { display: none; }
 
   /* 현장 사진은 태블릿·모바일에서도 3열 유지 */
-  .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
@@ -2216,12 +2214,6 @@ button { font-family: inherit; }
 
   .process { grid-template-columns: 1fr; gap: 12px; }
 
-  .gallery { gap: 9px; }
-  .shot { aspect-ratio: 4 / 5; border-radius: 16px; }
-  .shot figcaption { font-size: 11.5px; padding: 22px 9px 9px; line-height: 1.35; }
-  .shot figcaption span { font-size: 9.5px; letter-spacing: .02em; margin-bottom: 1px; }
-  .shot-btn::before { display: none; }
-  .filter { font-size: 13px; padding: 8px 14px; }
 
   .area-tags li { font-size: 13px; padding: 8px 13px; }
   .area-actions .btn { width: auto; flex: 1 1 140px; }
@@ -2263,10 +2255,6 @@ button { font-family: inherit; }
   .header-cta .cta-short { display: inline; }
   .header-cta { padding: 10px 16px; font-size: 14px; }
   .hero-strip li:nth-child(n+4) { display: none; }
-  .gallery { gap: 8px; }
-  .shot { aspect-ratio: 4 / 5.2; border-radius: 14px; }
-  .shot figcaption { font-size: 10.5px; padding: 20px 7px 8px; }
-  .shot figcaption span { font-size: 8.5px; }
 
   /* 정기청소 카드: 360~430px에서는 한 칸이 150~190px로 좁아진다 */
   .services-grid { gap: 10px; }
@@ -3806,6 +3794,48 @@ button { font-family: inherit; }
   .client-card { min-height: 84px; padding: 14px 14px; }
   .client-card img { max-height: 30px; }
   .client-card.is-plate img { max-height: 34px; }
+}
+
+
+.clients-rail {
+  width: 100%;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 28px;
+  overflow: hidden;
+}
+
+/* 모바일 — 한 줄 무한 루프 */
+@keyframes clientLoop {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (max-width: 768px) {
+  .clients-rail { padding: 0; }
+  .clients-grid.is-loop {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0;
+    width: max-content;
+    animation: clientLoop 46s linear infinite;
+    will-change: transform;
+  }
+  .clients-grid.is-loop .client-card {
+    flex: 0 0 auto;
+    width: 128px;
+    min-height: 74px;
+    padding: 12px 12px;
+    margin-right: 10px;
+    border-radius: 14px;
+  }
+  .clients-grid.is-loop .client-card img { max-height: 26px; }
+  .clients-grid.is-loop .client-card.is-plate img { max-height: 30px; }
+  .clients-rail:hover .clients-grid.is-loop,
+  .clients-grid.is-loop:focus-within { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clients-grid.is-loop { animation: none; }
 }
 
 /* ---------------- 히어로 소리 켜기 버튼 ---------------- */

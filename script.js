@@ -181,103 +181,181 @@
     });
   });
 
-  /* ---------- 현장 사진 필터 ---------- */
-  var filterBtns = Array.prototype.slice.call(doc.querySelectorAll('.filter'));
-  var shots = Array.prototype.slice.call(doc.querySelectorAll('.shot'));
-
-  filterBtns.forEach(function (btn) {
+  /* ---------- 업종 카드 더보기(내용 펼침) ---------- */
+  Array.prototype.forEach.call(doc.querySelectorAll('.service-more'), function (btn) {
     btn.addEventListener('click', function () {
-      var key = btn.getAttribute('data-filter');
-      filterBtns.forEach(function (b) {
-        var active = b === btn;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-      });
-      shots.forEach(function (shot) {
-        var show = key === 'all' || shot.getAttribute('data-cat') === key;
-        shot.classList.toggle('is-hidden', !show);
-      });
+      var target = doc.getElementById(btn.getAttribute('data-target'));
+      if (!target) return;
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      target.classList.toggle('is-expanded', !open);
+      var label = btn.querySelector('span');
+      if (label) label.textContent = open ? '더보기..' : '접기';
     });
   });
 
-  /* ---------- 라이트박스 ---------- */
-  var lightbox = doc.getElementById('lightbox');
-  var lbImage = doc.getElementById('lbImage');
-  var lbCaption = doc.getElementById('lbCaption');
-  var lbClose = doc.getElementById('lbClose');
-  var lbPrev = doc.getElementById('lbPrev');
-  var lbNext = doc.getElementById('lbNext');
-  var lastFocus = null;
-  var lbIndex = 0;
+  /* ---------- 현장 사진 커버플로우 (사진만 · 가운데 확대) ---------- */
+  (function () {
+    var wrap = doc.getElementById('coverflow');
+    if (!wrap) return;
+    var viewport = doc.getElementById('cfViewport');
+    var track = doc.getElementById('cfTrack');
+    if (!viewport || !track) return;
 
-  function visibleShots() {
-    return shots.filter(function (s) { return !s.classList.contains('is-hidden'); });
-  }
+    var items = Array.prototype.slice.call(track.children);
+    if (!items.length) return;
 
-  function showSlide(i) {
-    var list = visibleShots();
-    if (!list.length) return;
-    lbIndex = (i + list.length) % list.length;
-    var shot = list[lbIndex];
-    var img = shot.querySelector('img');
-    var cap = shot.querySelector('figcaption');
-    lbImage.src = img.getAttribute('src');
-    lbImage.alt = img.getAttribute('alt') || '';
-    if (cap) {
-      var cat = cap.querySelector('span');
-      var catText = cat ? cat.textContent.trim() : '';
-      var restText = cap.textContent.replace(cat ? cat.textContent : '', '').trim();
-      lbCaption.textContent = catText && restText ? catText + ' · ' + restText : (restText || catText);
-    } else {
-      lbCaption.textContent = '';
+    items.forEach(function (el) {
+      var img = el.querySelector('img');
+      if (img) img.setAttribute('draggable', 'false');
+      /* 앵커는 기본적으로 드래그가 가능해 마우스로 끌면 pointercancel이 나므로 막는다 */
+      el.setAttribute('draggable', 'false');
+    });
+
+    var index = 0;
+    var dragging = false;
+    var startX = 0;
+    var dragX = 0;
+    var moved = false;
+    var activePointer = null;
+
+    function cardWidth() {
+      return items[0].getBoundingClientRect().width || 300;
     }
-  }
 
-  function openLightbox(shot) {
-    var list = visibleShots();
-    lbIndex = list.indexOf(shot);
-    lastFocus = doc.activeElement;
-    showSlide(lbIndex);
-    lightbox.hidden = false;
-    doc.body.style.overflow = 'hidden';
-    lbClose.focus();
-  }
+    function layout() {
+      var n = items.length;
+      var w = cardWidth();
+      var s = w * 0.62;
+      var maxSide = viewport.clientWidth < 700 ? 2 : 3;
+      items.forEach(function (el, i) {
+        var off = i - index;
+        if (off > n / 2) off -= n;
+        if (off < -n / 2) off += n;
+        var abs = Math.abs(off);
+        var visible = abs <= maxSide;
+        var scale = abs === 0 ? 1 : Math.max(0.6, 1 - abs * 0.14);
+        var x = off * s;
+        var rot = off * -9;
+        var z = -abs * 70;
+        el.style.transform =
+          'translate(-50%, -50%) translateX(' + x + 'px) translateZ(' + z + 'px) rotateY(' + rot + 'deg) scale(' + scale + ')';
+        el.style.opacity = visible ? String(abs === 0 ? 1 : Math.max(0.34, 0.84 - abs * 0.2)) : '0';
+        el.style.zIndex = String(30 - abs);
+        el.classList.toggle('is-active', abs === 0);
+        el.classList.toggle('is-far', !visible);
+        el.setAttribute('aria-hidden', abs === 0 ? 'false' : 'true');
+        el.tabIndex = abs === 0 ? 0 : -1;
+      });
+    }
 
-  function closeLightbox() {
-    lightbox.hidden = true;
-    doc.body.style.overflow = '';
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
-  }
+    function go(delta) {
+      var n = items.length;
+      index = (index + delta + n) % n;
+      layout();
+    }
 
-  shots.forEach(function (shot) {
-    var btn = shot.querySelector('.shot-btn');
-    if (!btn) return;
-    btn.addEventListener('click', function () { openLightbox(shot); });
-  });
-
-  if (lightbox) {
-    lbClose.addEventListener('click', closeLightbox);
-    lbPrev.addEventListener('click', function () { showSlide(lbIndex - 1); });
-    lbNext.addEventListener('click', function () { showSlide(lbIndex + 1); });
-
-    lightbox.addEventListener('click', function (e) {
-      if (e.target === lightbox) closeLightbox();
+    Array.prototype.forEach.call(wrap.querySelectorAll('.cf-nav'), function (btn) {
+      btn.addEventListener('click', function () {
+        go(btn.getAttribute('data-cf') === 'prev' ? -1 : 1);
+      });
     });
 
-    doc.addEventListener('keydown', function (e) {
-      if (lightbox.hidden) return;
-      if (e.key === 'Escape') closeLightbox();
-      else if (e.key === 'ArrowLeft') showSlide(lbIndex - 1);
-      else if (e.key === 'ArrowRight') showSlide(lbIndex + 1);
-      else if (e.key === 'Tab') {
-        var focusables = [lbClose, lbPrev, lbNext];
-        var idx = focusables.indexOf(doc.activeElement);
-        e.preventDefault();
-        var next = (idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
-        focusables[next].focus();
+    viewport.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    });
+
+    viewport.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      dragX = 0;
+      activePointer = e.pointerId;
+      viewport.classList.add('is-dragging');
+      track.classList.add('is-dragging');
+      track.style.transform = 'translateX(0px)';
+    });
+
+    viewport.addEventListener('pointermove', function (e) {
+      if (!dragging || e.pointerId !== activePointer) return;
+      dragX = e.clientX - startX;
+      if (Math.abs(dragX) > 6) moved = true;
+      track.style.transform = 'translateX(' + dragX + 'px)';
+    });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      activePointer = null;
+      viewport.classList.remove('is-dragging');
+      track.classList.remove('is-dragging');
+      track.style.transform = '';
+      if (dragX <= -38) go(1);
+      else if (dragX >= 38) go(-1);
+      /* 끌기 직후 클릭 1회를 막은 뒤 플래그를 스스로 풀어 둔다 */
+      window.setTimeout(function () { moved = false; }, 320);
+    }
+
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    doc.addEventListener('pointerup', function () { if (dragging) endDrag(); });
+
+    /* 끌어서 넘긴 직후의 클릭은 링크 이동으로 처리하지 않는다 */
+    viewport.addEventListener('click', function (e) {
+      if (!moved) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(layout, 120);
+    });
+
+    layout();
+    window.addEventListener('load', layout);
+  })();
+
+  /* ---------- 주요 고객사 — 모바일 한 줄 무한 루프 ---------- */
+  (function () {
+    var list = doc.getElementById('clientsTrack');
+    if (!list || !window.matchMedia) return;
+    var originals = Array.prototype.slice.call(list.children);
+    if (!originals.length) return;
+
+    var mq = window.matchMedia('(max-width: 768px)');
+    var clones = [];
+    var animating = false;
+
+    function sync() {
+      if (mq.matches) {
+        if (animating) return;
+        originals.forEach(function (li) {
+          var copy = li.cloneNode(true);
+          copy.setAttribute('aria-hidden', 'true');
+          copy.classList.add('is-clone');
+          list.appendChild(copy);
+          clones.push(copy);
+        });
+        list.classList.add('is-loop');
+        animating = true;
+      } else if (animating) {
+        clones.forEach(function (c) {
+          if (c.parentNode) c.parentNode.removeChild(c);
+        });
+        clones = [];
+        list.classList.remove('is-loop');
+        animating = false;
       }
-    });
-  }
+    }
+
+    sync();
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+    else if (mq.addListener) mq.addListener(sync);
+  })();
 
   /* ---------- 예약 상담 폼 ---------- */
   var form = doc.getElementById('bookingForm');
