@@ -5940,3 +5940,16 @@ body.coord-picker-open { overflow: hidden; }
   .staff-file__stats { grid-template-columns: repeat(6, 1fr); }
   .revenue-hero { grid-template-columns: 1.6fr 1fr; }
 }
+
+/* 좁은 화면에서 표를 밀어 볼 때 업장 이름은 왼쪽에 붙여 둡니다. */
+.table-scroll .ledger-table th:first-child,
+.table-scroll .ledger-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--line);
+}
+.table-scroll .ledger-table thead th:first-child { background: #f2f7f1; z-index: 3; }
+.table-scroll .ledger-table tbody tr:nth-child(even) td:first-child { background: #fbfdfb; }
+.table-scroll .ledger-table tfoot td:first-child { background: #f2f7f1; }
