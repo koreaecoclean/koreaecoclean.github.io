@@ -620,6 +620,9 @@ button { font-family: inherit; }
   line-height: 1.8;
 }
 .section-desc b { color: var(--green-700); }
+/* 한 문장 한 줄 — 문장마다 정확히 한 줄로 떨어지게 */
+.sd-lineup span { display: block; }
+.sd-lineup span + span { margin-top: .1em; }
 
 .section-head { margin-bottom: clamp(38px, 4.4vw, 60px); max-width: 720px; }
 .section-head.center { text-align: center; margin-left: auto; margin-right: auto; }
@@ -839,11 +842,13 @@ button { font-family: inherit; }
 
 .service-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 7px;
   margin-bottom: 18px;
 }
 .service-chips li {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--green-800);
@@ -2266,7 +2271,7 @@ button { font-family: inherit; }
   .service-card h3 { font-size: .97rem; line-height: 1.4; margin-bottom: 7px; letter-spacing: -0.035em; }
   .service-card > p { font-size: .81rem; line-height: 1.62; margin-bottom: 12px; }
   .service-chips { gap: 4px; margin-bottom: 12px; }
-  .service-chips li { font-size: 10.5px; padding: 3px 7px; border-radius: 6px; }
+  .service-chips li { font-size: 10px; padding: 2px 5px; border-radius: 6px; letter-spacing: -0.01em; }
   .service-toggle { font-size: 12px; padding-top: 11px; gap: 5px; }
   .toggle-plus { width: 18px; height: 18px; }
   .toggle-plus::before { width: 8px; }
@@ -2899,7 +2904,11 @@ button { font-family: inherit; }
   font-weight: 600;
   color: var(--body);
   font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
+.cred-num-label,
+.cred-num-value { display: block; }
+.cred-num-value { white-space: nowrap; }
 .cred-org { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .cred-view {
   display: inline-flex;
@@ -4474,4 +4483,39 @@ button { font-family: inherit; }
   .iq-title { font-size: 14px; }
   .iq-reply { font-size: 11.5px; }
   .iq-name, .iq-tel { font-size: 12.5px; }
+}
+
+/* ===== 업종 카드 청소범위 태그 — 좁은 카드에서도 3개가 한 줄에 (2026-12-06) ===== */
+@media (max-width: 560px) {
+  .service-chips { gap: 0; margin-bottom: 12px; }
+  .service-chips li {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--green-700);
+    background: none;
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+    letter-spacing: -0.01em;
+  }
+  .service-chips li + li::before {
+    content: "·";
+    margin: 0 3px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+}
+@media (max-width: 430px) {
+  .service-chips li { font-size: 9.5px; }
+}
+@media (max-width: 340px) {
+  .service-chips li { font-size: 8.8px; }
+}
+
+/* 아주 좁은 화면(320~340px)에서도 청소범위가 한 줄에 남도록 */
+@media (max-width: 345px) {
+  .services-grid { gap: 8px; }
+  .service-card { padding: 16px 9px 14px; }
+  .service-chips li { font-size: 8.8px; }
+  .sd-lineup { font-size: .86rem; }
 }
