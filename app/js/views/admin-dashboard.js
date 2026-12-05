@@ -289,7 +289,7 @@ export function buildDashboardModel(input = {}) {
     alerts.push({
       tone: 'warn',
       title: `계약금 미입력 ${missing.length}곳`,
-      detail: `매출 · 이익률 계산에서 빠져 있습니다. 도급 ${fmtWon(missingSubcontract)} 은(는) 도급지출에만 잡혀 있습니다.`,
+      detail: `매출 · 이익률 계산에서 빠졌습니다. 도급 ${fmtWon(missingSubcontract)}은(는) 도급지출에만 잡혔습니다.`,
     });
   }
 
