@@ -152,6 +152,10 @@ function renderDeviceBlocked(gate = {}) {
   if (!section) return;
   const tabbar = document.querySelector('.tabbar');
   if (tabbar) tabbar.hidden = true;
+  // 다른 화면(홈 등)이 남아 빈 판처럼 보이지 않게 이 안내만 보여 줍니다.
+  document.querySelectorAll('.view').forEach((node) => {
+    if (node.id !== 'view-admin') node.hidden = true;
+  });
   section.hidden = false;
   section.innerHTML = `
     <section class="panel folder-denied" data-device-blocked>

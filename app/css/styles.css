@@ -6182,3 +6182,4 @@ body.coord-picker-open { overflow: hidden; }
   .dbx-rank__no { width: 17px; height: 17px; font-size: 9px; }
   .dbx-rank .dbx-badge { padding: 1px 5px; font-size: 9px; }
 }
+.folder-denied__badge { white-space: nowrap; }
