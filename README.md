@@ -11,6 +11,12 @@
 index.html            메인 페이지 (히어로 영상·회사 소개·연혁·자격증·서비스·차별성·현장 영상/사진·현장 소식(블로그/인스타)·지역·FAQ·예약 상담·이벤트)
 styles.css            스타일시트 (화이트/소프트그레이 + 딥그린, 스크롤 등장 애니메이션)
 script.js             인터랙션 (스크롤 진행 바·등장 애니메이션·카운트업·사진 필터/라이트박스·자격증 확대·히어로/현장 영상 재생·예약 폼)
+site-sync.js          설정·유입 통계 어댑터 (data/site-config.json + 구글 시트 Apps Script)
+data/site-config.json 홈페이지 기본 설정 (이벤트 띠·첫 화면 제목 위치·소개 문구·연락처·저장소 주소)
+admin/                관리자 페이지 (/admin/) — PIN 잠금·일일/주간/월간 통계·홈페이지 편집
+  index.html · admin.css · admin.js
+docs/google-sheets-admin.gs   구글 시트에 붙여넣는 Apps Script (설정·통계로그·견적문의)
+docs/구글시트-연결-가이드.md   연결 순서 안내
 404.html              없는 페이지 안내
 robots.txt            검색 로봇 정책 + sitemap 위치
 sitemap.xml           사이트맵
@@ -38,6 +44,16 @@ assets/
 5. 예약 상담 폼은 정적 페이지라 서버 저장 없이, 입력 내용을 문자(`sms:`)·전화(`tel:`)·복사로 넘기는 방식입니다.
 6. 자격증 이미지를 새로 넣을 때는 생년월일 부분을 반드시 가림 처리한 사본을 `assets/certs/`에 넣습니다.
 7. `sitemap.xml`의 `lastmod`를 고친 날짜로 바꿉니다.
+
+## 관리자 페이지 (/admin/)
+
+- 주소: <https://koreaecoclean.github.io/admin/> · 검색 노출 차단(`robots.txt`, `noindex`)
+- 로그인: PIN(처음 `8369`, [설정] 탭에서 변경) — `sessionStorage` 12시간 유지
+- **통계**: 일일·주간·월간으로 방문 / 영상 재생 / 소리 켜기 / 카톡 / 전화 / 문자 / 견적문의 접수 확인, 시간대·일자 막대와 채널 비중, 상세 기록표(위치·공간유형·지역·기기)
+- **홈페이지 편집**: 이벤트 띠, 첫 화면 제목(문구·위치 `--hero-title-bottom`·정렬·크기), 소개 문구, 연락처·카톡 링크를 실시간 미리보기와 함께 수정, JSON 내보내기/불러오기
+- **저장 위치**: 구글 시트(Apps Script) → 브라우저(localStorage) → `data/site-config.json` → 기본값 순서로 읽고, 시트가 연결되어 있으면 시트에 씁니다.
+- 시트 연결은 `admin/docs/구글시트-연결-가이드.md` 참고. 웹 앱 주소는 `data/site-config.json`의 `sync.endpoint`에 넣으면 모든 방문자에게 적용됩니다.
+- 이벤트 이름: `page_view` · `video_play` · `video_sound` · `kakao_click` · `call_click` · `sms_click` · `booking_submit`
 
 ## 현장 소식(블로그 · 인스타그램) 갱신 방법
 

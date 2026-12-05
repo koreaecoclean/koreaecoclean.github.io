@@ -5,14 +5,14 @@
  *
  *   quote : 1번 견적서 · 계약서      /quote/    대표(최고관리자) + 고객사 미팅용
  *   app   : 2번 고객사 · 관리팀 어플  /app/      대표 · 부관리자 · 관리팀 · 고객사
- *   admin : 3번 관리자 · 매출 · 매뉴얼 /admin/    최고관리자(대표) 전용
+ *   admin : 3번 관리자 · 매출 · 매뉴얼 /manage/   최고관리자(대표) 전용
  *
  * 각 사이트의 index.html 이 <html data-site-mode="…"> 로 알려 줍니다.
  * 주소로도 한 번 더 판단합니다(파일을 직접 열거나 data 속성이 빠졌을 때).
  */
 
 const PATH_MODES = [
-  { mode: 'admin', test: /\/admin(\/|$)/ },
+  { mode: 'admin', test: /\/(?:manage|admin-app)(\/|$)/ },
   { mode: 'quote', test: /\/quote(\/|$)/ },
   { mode: 'app', test: /\/app(\/|$)/ },
 ];
@@ -43,7 +43,7 @@ export const SITE_LABELS = {
 export const SITE_URLS = {
   quote: '../quote/',
   app: '../app/',
-  admin: '../admin/',
+  admin: '../manage/',
   homepage: 'https://koreaecoclean.github.io/',
 };
 

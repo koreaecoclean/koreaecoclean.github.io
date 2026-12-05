@@ -1,128 +1,346 @@
 <!DOCTYPE html>
-<html lang="ko" data-site-mode="admin">
+<html lang="ko" data-kec-context="admin">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>코리아 에코크린 · 관리자 (매출 · 매뉴얼)</title>
-  <meta name="description" content="코리아 에코크린 관리자 — 신규 계약 접수, 도급가·매출, 청소 매뉴얼 수정. 최고관리자(대표) 전용.">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#14532d">
-  <meta name="color-scheme" content="light">
-  <meta name="format-detection" content="telephone=no">
-
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="에코크린 관리자">
-
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="/app/assets/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/app/assets/icon-192.png" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="/app/css/styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="theme-color" content="#06152a">
+<title>코리아 에코크린 | 홈페이지 관리자</title>
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="admin.css?v=20261205e">
 </head>
-<body>
-  <a class="skip-link" href="#main">본문으로 바로가기</a>
+<body class="locked">
 
-  <div class="app">
-    <header class="app-header">
-      <div class="brand">
-        <img class="brand__logo" src="/app/assets/logo.png" alt="" width="34" height="34" decoding="async">
-        <div class="brand__text">
-          <strong>코리아 에코크린</strong>
-          <span>관리자 · 매출 · 매뉴얼</span>
+<!-- ============ 로그인 잠금 ============ -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="gate-brand">
+      <img src="../assets/logo.png" alt="" width="52" height="52">
+      <div>
+        <strong>코리아 에코크린</strong>
+        <span>홈페이지 관리자</span>
+      </div>
+    </div>
+
+    <h1>관리자 비밀번호</h1>
+    <p class="gate-desc">홈페이지 통계 확인과 내용 수정은 비밀번호를 넣어야 열립니다.</p>
+
+    <form id="gateForm" autocomplete="off">
+      <label class="sr-only" for="gatePin">관리자 비밀번호</label>
+      <input id="gatePin" class="gate-input" type="password" inputmode="numeric" autocomplete="current-password"
+             placeholder="비밀번호" maxlength="12" required>
+      <p class="gate-error" id="gateError" hidden></p>
+      <button class="btn btn-primary btn-block" type="submit" id="gateBtn">열기</button>
+    </form>
+
+    <p class="gate-hint" id="gateHint">처음이시면 초기 비밀번호 <b>8369</b> 를 넣어 주세요. 연 뒤 [설정]에서 바꿀 수 있습니다.</p>
+    <p class="gate-foot">이 페이지는 검색에 나오지 않도록 막아 두었습니다.</p>
+  </div>
+</div>
+
+<!-- ============ 관리자 본문 ============ -->
+<div class="app" id="app" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../" target="_blank" rel="noopener" title="홈페이지 새 창으로 열기">
+        <img src="../assets/logo.png" alt="" width="34" height="34">
+        <span class="brand-name">코리아 에코크린</span>
+        <span class="brand-tag">관리자</span>
+      </a>
+
+      <nav class="tabs" role="tablist" aria-label="관리자 메뉴">
+        <button class="tab is-active" type="button" role="tab" data-tab="stats" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <span>통계</span>
+        </button>
+        <button class="tab" type="button" role="tab" data-tab="edit" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          <span>홈페이지 편집</span>
+        </button>
+        <button class="tab" type="button" role="tab" data-tab="settings" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+          <span>설정</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="sync-badge" id="syncBadge" title="기록 저장 위치">이 브라우저</span>
+        <button class="icon-btn" type="button" id="logoutBtn" title="로그아웃" aria-label="로그아웃">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- ================= 탭 1 · 통계 ================= -->
+    <section class="panel is-active" id="panel-stats" role="tabpanel" aria-label="통계">
+      <div class="stats-head">
+        <div>
+          <h2 class="page-title">유입 · 견적문의 통계</h2>
+          <p class="page-desc" id="statsRangeText">오늘</p>
+        </div>
+        <div class="stats-tools">
+          <div class="segmented" role="group" aria-label="기간 단위">
+            <button class="seg is-active" type="button" data-period="day">일일</button>
+            <button class="seg" type="button" data-period="week">주간</button>
+            <button class="seg" type="button" data-period="month">월간</button>
+          </div>
+          <div class="date-nav">
+            <button class="icon-btn" type="button" id="prevBtn" aria-label="이전 기간">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <input class="date-input" type="date" id="dateInput" aria-label="기준 날짜">
+            <button class="icon-btn" type="button" id="nextBtn" aria-label="다음 기간">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-ghost" type="button" id="refreshBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+            새로고침
+          </button>
         </div>
       </div>
-      <div class="header__actions">
-        <span class="net-pill" id="net-pill" hidden>오프라인</span>
-        <span class="net-pill sync-pill" id="sync-pill" hidden>서버 동기화</span>
-        <button class="icon-btn" id="install-btn" type="button" hidden>앱 설치</button>
+
+      <div class="data-note" id="dataNote" hidden></div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="chart-grid">
+        <div class="card chart-card">
+          <div class="card-head">
+            <h3>기간별 문의 유입</h3>
+            <span class="legend" id="chartLegend"></span>
+          </div>
+          <div class="chart" id="chartBars"><p class="chart-empty">아직 기록이 없습니다.</p></div>
+        </div>
+
+        <div class="card channel-card">
+          <div class="card-head"><h3>채널 비중</h3><span class="muted" id="channelTotal">0건</span></div>
+          <div class="channel-list" id="channelList"></div>
+        </div>
       </div>
-    </header>
 
-    <main class="main" id="main">
-      <section class="view" id="view-home" role="tabpanel" aria-labelledby="tab-home" aria-label="홈">
-        <div class="skeleton"></div>
-      </section>
-      <section class="view" id="view-customer" role="tabpanel" aria-labelledby="tab-customer" aria-label="고객사" hidden>
-        <div class="skeleton"></div>
-      </section>
-      <section class="view" id="view-leader" role="tabpanel" aria-labelledby="tab-leader" aria-label="담당팀" hidden>
-        <div class="skeleton"></div>
-      </section>
-      <section class="view" id="view-admin" role="tabpanel" aria-labelledby="tab-admin" aria-label="관리자" hidden>
-        <div class="skeleton"></div>
-      </section>
-    </main>
-
-    <nav class="tabbar" role="tablist" aria-label="주요 메뉴">
-      <button class="tab" type="button" role="tab" id="tab-home" aria-controls="view-home" data-tab="home" aria-selected="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 10.5 12 3.8l8.5 6.7"/><path d="M5.6 9.6V20h12.8V9.6"/><path d="M9.7 20v-5.3h4.6V20"/>
-        </svg>
-        <span>홈</span>
-      </button>
-      <!-- v2.24.0 (#5425) — 폴더는 역할에 열린 것만 app.js 가 보여 줍니다(처음에는 감춤). -->
-      <button class="tab" type="button" role="tab" id="tab-customer" aria-controls="view-customer" data-tab="customer" aria-selected="false" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="5" y="4.5" width="14" height="16" rx="2.4"/><path d="M9 4.5V3.4h6v1.1"/><path d="M8.7 11h6.6M8.7 15h4.4"/>
-        </svg>
-        <span>고객사</span>
-      </button>
-      <button class="tab" type="button" role="tab" id="tab-leader" aria-controls="view-leader" data-tab="leader" aria-selected="false" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 8.5h3l1.4-2.2h8.2L17.5 8.5h3v10.2h-17z"/><circle cx="12" cy="13.4" r="3.4"/>
-        </svg>
-        <span>담당팀</span>
-      </button>
-      <button class="tab" type="button" role="tab" id="tab-admin" aria-controls="view-admin" data-tab="admin" aria-selected="false" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3.4 5 6.2v5.1c0 4.2 2.9 7.6 7 8.4 4.1-.8 7-4.2 7-8.4V6.2z"/><path d="M9.2 12.1l2 2 3.6-3.9"/>
-        </svg>
-        <span>관리자</span>
-      </button>
-    </nav>
-  </div>
-
-  <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
-
-  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="현장 사진 크게 보기">
-    <div class="lightbox__bar">
-      <span id="lightbox-counter">1 / 1</span>
-      <button class="lightbox__close" id="lightbox-close" type="button" data-lb="close" aria-label="사진 닫기">×</button>
-    </div>
-    <div class="lightbox__stage" id="lightbox-stage" data-lb="stage">
-      <img id="lightbox-img" src="" alt="">
-    </div>
-    <div class="lightbox__foot">
-      <p class="lightbox__caption" id="lightbox-caption"></p>
-      <div class="lightbox__nav">
-        <button class="lightbox__download" type="button" data-lb="download" id="lightbox-download" hidden>원본 내려받기</button>
-        <button type="button" data-lb="prev" id="lightbox-prev" aria-label="이전 사진">‹</button>
-        <button type="button" data-lb="next" id="lightbox-next" aria-label="다음 사진">›</button>
+      <div class="card log-card">
+        <div class="card-head">
+          <h3>최근 기록</h3>
+          <div class="chips" id="logFilter" role="group" aria-label="기록 종류">
+            <button class="chip is-active" type="button" data-filter="all">전체</button>
+            <button class="chip" type="button" data-filter="kakao_click">카톡</button>
+            <button class="chip" type="button" data-filter="call_click">전화</button>
+            <button class="chip" type="button" data-filter="sms_click">문자</button>
+            <button class="chip" type="button" data-filter="booking_submit">견적</button>
+            <button class="chip" type="button" data-filter="video">영상</button>
+            <button class="chip" type="button" data-filter="page_view">방문</button>
+          </div>
+          <span class="muted" id="logCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr><th>일시</th><th>구분</th><th>위치</th><th>상세 내용</th><th>기기</th></tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <div class="dialog" id="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <div class="dialog__card">
-      <h3 id="dialog-title">확인</h3>
-      <p id="dialog-message"></p>
-      <div class="dialog__actions">
-        <button class="btn btn--quiet" id="dialog-cancel" type="button" data-dialog="cancel">취소</button>
-        <button class="btn btn--primary" id="dialog-ok" type="button" data-dialog="ok">확인</button>
+    <!-- ================= 탭 2 · 홈페이지 편집 ================= -->
+    <section class="panel" id="panel-edit" role="tabpanel" aria-label="홈페이지 편집" hidden>
+      <div class="edit-head">
+        <div>
+          <h2 class="page-title">홈페이지 위치 · 내용 수정</h2>
+          <p class="page-desc">고치면 오른쪽 미리보기에 바로 보입니다. <b>[저장]</b>을 눌러야 방문자 화면에 적용됩니다.</p>
+        </div>
+        <div class="edit-actions">
+          <button class="btn btn-ghost" type="button" id="defaultBtn">기본값</button>
+          <button class="btn btn-ghost" type="button" id="exportBtn">JSON 내보내기</button>
+          <button class="btn btn-ghost" type="button" id="importBtn">JSON 불러오기</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+          <button class="btn btn-primary" type="button" id="saveBtn">저장</button>
+        </div>
       </div>
-    </div>
-  </div>
 
-  <noscript>
-    <div style="padding:24px;font-family:sans-serif;line-height:1.7">
-      <h1 style="font-size:18px">코리아 에코크린</h1>
-      <p>이 앱을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</p>
-      <p>상담 전화 <a href="tel:050713178369">0507-1317-8369</a> · 이메일 koreaecoclean@naver.com</p>
-    </div>
-  </noscript>
+      <div class="edit-grid">
+        <div class="edit-forms">
 
-  <script type="module" src="/app/js/app.js"></script>
+          <section class="card form-card">
+            <h3><span class="num">1</span> 상단 이벤트 띠</h3>
+            <label class="switch-row">
+              <input type="checkbox" id="evEnabled" checked>
+              <span>이벤트 띠 보이기</span>
+            </label>
+            <div class="field-row">
+              <label class="field"><span>띠 이름(작은 글씨)</span><input type="text" id="evTag" maxlength="24"></label>
+              <label class="field"><span>버튼 글씨</span><input type="text" id="evMore" maxlength="24"></label>
+            </div>
+            <label class="field"><span>띠 문구</span>
+              <input type="text" id="evText" maxlength="160">
+              <em class="hint">굵게 표시하려면 &lt;b&gt;글자&lt;/b&gt; 처럼 감싸 주세요.</em>
+            </label>
+            <label class="field"><span>버튼이 이동할 곳</span><input type="text" id="evHref" maxlength="120" placeholder="#booking"></label>
+          </section>
+
+          <section class="card form-card">
+            <h3><span class="num">2</span> 첫 화면 제목</h3>
+            <label class="field"><span>첫째 줄</span><input type="text" id="ttLine1" maxlength="40" placeholder="매일의 공간을,"></label>
+            <div class="field-row">
+              <label class="field"><span>둘째 줄 (강조 색)</span><input type="text" id="ttLine2" maxlength="40" placeholder="17년의 기준"></label>
+              <label class="field"><span>둘째 줄 뒤에 붙는 말</span><input type="text" id="ttSuffix" maxlength="16" placeholder="으로."></label>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head"><span>제목 위아래 위치</span><b id="ttBottomValue">0px</b></div>
+              <input type="range" id="ttBottom" min="0" max="240" step="4" value="0">
+              <div class="slider-scale"><span>아래</span><span>위로 올림</span></div>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head"><span>글자 크기</span><b id="ttScaleValue">100%</b></div>
+              <input type="range" id="ttScale" min="0.7" max="1.5" step="0.05" value="1">
+              <div class="slider-scale"><span>작게</span><span>크게</span></div>
+            </div>
+
+            <div class="field-row">
+              <label class="field"><span>글자 정렬</span>
+                <select id="ttAlign">
+                  <option value="left">왼쪽</option>
+                  <option value="center">가운데</option>
+                </select>
+              </label>
+              <div class="field preview-mini">
+                <span>예시</span>
+                <div class="mini-hero" id="miniHero">
+                  <b id="miniLine1">매일의 공간을,</b>
+                  <em id="miniLine2">17년의 기준</em><span id="miniSuffix">으로.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card form-card">
+            <h3><span class="num">3</span> 첫 화면 아래 소개 문구</h3>
+            <label class="field">
+              <textarea id="heroLead" rows="4" maxlength="400"></textarea>
+              <em class="hint"><span id="leadCount">0</span> / 400자 · 줄바꿈 없이 한 문단으로 들어갑니다.</em>
+            </label>
+          </section>
+
+          <section class="card form-card">
+            <h3><span class="num">4</span> 연락처 · 카톡 링크</h3>
+            <div class="field-row">
+              <label class="field"><span>보이는 전화번호</span><input type="text" id="cPhoneDisplay" maxlength="24"></label>
+              <label class="field"><span>전화 걸 때 번호</span><input type="text" id="cPhoneTel" maxlength="24"></label>
+            </div>
+            <div class="field-row">
+              <label class="field"><span>문자 받는 번호</span><input type="text" id="cSms" maxlength="24" inputmode="numeric"></label>
+              <label class="field"><span>카톡 상담 주소</span><input type="url" id="cKakao" maxlength="300"></label>
+            </div>
+            <em class="hint">전화·문자·카톡 버튼이 모두 이 값으로 바뀝니다. 사이트 전체에 한 번에 적용됩니다.</em>
+          </section>
+
+          <div class="save-bar">
+            <span class="save-state" id="saveState">저장된 내용과 같습니다.</span>
+            <button class="btn btn-primary" type="button" id="saveBtn2">저장</button>
+          </div>
+        </div>
+
+        <aside class="preview-card card">
+          <div class="card-head">
+            <h3>실시간 미리보기</h3>
+            <div class="preview-tools">
+              <button class="icon-btn" type="button" id="previewReload" title="미리보기 새로고침" aria-label="미리보기 새로고침">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+              <a class="icon-btn" href="../" target="_blank" rel="noopener" title="홈페이지 새 창" aria-label="홈페이지 새 창">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </a>
+            </div>
+          </div>
+          <div class="preview-frame">
+            <iframe id="previewFrame" src="../index.html?kec_preview=1" title="홈페이지 미리보기" loading="lazy"></iframe>
+          </div>
+          <p class="preview-note">첫 화면이 보이도록 위쪽만 담았습니다. 아래로 내려가며 보시려면 <b>새 창</b>을 눌러 주세요.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= 탭 3 · 설정 ================= -->
+    <section class="panel" id="panel-settings" role="tabpanel" aria-label="설정" hidden>
+      <h2 class="page-title">설정</h2>
+      <p class="page-desc">구글 시트를 연결하면 모든 방문자의 클릭·문의가 시트에 쌓이고, 수정한 내용이 모든 기기에 반영됩니다.</p>
+
+      <div class="settings-grid">
+        <section class="card form-card">
+          <h3><span class="num">A</span> 구글 시트 연결 (Google Apps Script)</h3>
+          <p class="muted small">준비된 시트: <a href="https://docs.google.com/spreadsheets/d/1bkbF2Ld6MKUtMWtx6loQjfA2NbPSLpzL012GecWNGVA/edit" target="_blank" rel="noopener">코리아 에코크린 홈페이지 관리자</a></p>
+
+          <label class="field">
+            <span>Apps Script 웹 앱 URL</span>
+            <input type="url" id="endpointInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+            <em class="hint">…/exec 로 끝나는 주소입니다. 시트 → 확장 프로그램 → Apps Script → 배포 → 새 배포 → 웹 앱(모든 사용자) 순서로 만들 수 있습니다.</em>
+          </label>
+
+          <div class="connect-row">
+            <button class="btn btn-primary" type="button" id="endpointSave">연결 저장</button>
+            <button class="btn btn-ghost" type="button" id="endpointTest">연결 테스트</button>
+            <button class="btn btn-ghost" type="button" id="endpointClear">연결 해제</button>
+          </div>
+          <p class="connect-status" id="endpointStatus">아직 연결하지 않았습니다.</p>
+
+          <p class="hint">연결 저장은 <b>지금 쓰는 브라우저</b>에 먼저 적용됩니다. 다른 고객분들의 휴대폰에서 누른 기록까지 모으려면 이 주소를 홈페이지 기본 설정에도 넣어야 합니다. [홈페이지 편집] → [JSON 내보내기]로 받은 파일을 이아름에게 보내 주시면 바로 반영해 드립니다.</p>
+
+          <ol class="steps">
+            <li>준비된 시트를 열고 <b>확장 프로그램 → Apps Script</b>를 누릅니다.</li>
+            <li><b>admin/docs/google-sheets-admin.gs</b> 내용을 붙여넣고 저장합니다.</li>
+            <li><b>배포 → 새 배포 → 웹 앱</b>, 실행 ‘나’, 액세스 ‘모든 사용자’로 배포합니다.</li>
+            <li>나온 <b>웹 앱 URL</b>을 위 칸에 붙여넣고 <b>[연결 저장]</b>을 누릅니다.</li>
+          </ol>
+        </section>
+
+        <section class="card form-card">
+          <h3><span class="num">B</span> 관리자 비밀번호</h3>
+          <div class="field-row">
+            <label class="field"><span>지금 비밀번호</span><input type="password" id="pinCurrent" autocomplete="off" maxlength="12"></label>
+            <label class="field"><span>새 비밀번호</span><input type="password" id="pinNew" autocomplete="off" maxlength="12"></label>
+          </div>
+          <label class="field"><span>새 비밀번호 확인</span><input type="password" id="pinConfirm" autocomplete="off" maxlength="12"></label>
+          <button class="btn btn-ghost" type="button" id="pinSave">비밀번호 바꾸기</button>
+          <p class="connect-status" id="pinStatus"></p>
+          <em class="hint">구글 시트에 저장할 때도 같은 비밀번호를 씁니다. 시트 스크립트의 ADMIN_PIN 값과 같아야 합니다(처음 값 8369).</em>
+        </section>
+
+        <section class="card form-card">
+          <h3><span class="num">C</span> 이 브라우저에 쌓인 기록</h3>
+          <p class="muted small">구글 시트를 연결하기 전에는 클릭 기록이 이 브라우저에만 쌓입니다.</p>
+          <div class="connect-row">
+            <button class="btn btn-ghost" type="button" id="clearEventsBtn">기록 비우기</button>
+            <button class="btn btn-ghost" type="button" id="clearConfigBtn">저장한 설정 지우기</button>
+          </div>
+          <p class="connect-status" id="localStatus"></p>
+        </section>
+
+        <section class="card form-card">
+          <h3><span class="num">D</span> 보안 · 노출</h3>
+          <ul class="plain-list">
+            <li>이 관리자 페이지는 <b>검색에 나오지 않도록</b> 막아 두었습니다(robots.txt + noindex).</li>
+            <li>비밀번호는 이 브라우저에만 암호화되어 저장됩니다. 실제 잠금은 구글 시트 연결 시 함께 강화됩니다.</li>
+            <li>관리자 주소는 <b>koreaecoclean.github.io/admin/</b> 입니다. 즐겨찾기에 넣어 두세요.</li>
+          </ul>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../site-sync.js?v=20261205c" defer></script>
+<script src="admin.js?v=20261205e" defer></script>
 </body>
 </html>
