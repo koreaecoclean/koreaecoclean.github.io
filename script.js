@@ -309,7 +309,8 @@
     /* iOS는 ?body, 그 외는 ?body — 하이픈 없는 번호를 사용합니다 */
     function smsHref(text) {
       var sep = isIOSDevice ? '&' : '?';
-      return 'sms:050713178369' + sep + 'body=' + encodeURIComponent(text);
+      var number = (window.KEC && KEC.config && KEC.config.contact && KEC.config.contact.smsNumber) || '050713178369';
+      return 'sms:' + number + sep + 'body=' + encodeURIComponent(text);
     }
 
     function copyText(text, done) {
@@ -410,6 +411,8 @@
           detail: {
             area: areaInput.value.trim(),
             space: currentSpace(),
+            cycle: cycleInput ? cycleInput.value : '',
+            memo: memoInput ? memoInput.value.trim() : '',
             tel: telInput.value.replace(/[^0-9]/g, '')
           }
         }));

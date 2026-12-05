@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "savedAt": 0,
+  "updatedBy": "default",
+  "eventBar": {
+    "enabled": true,
+    "tag": "SPECIAL EVENT",
+    "text": "무료 상담 후 <b>1년 정기청소 계약</b> 체결 시 <strong>대청소 무료 진행</strong>",
+    "more": "예약 상담하기",
+    "href": "#booking"
+  },
+  "heroTitle": {
+    "line1": "매일의 공간을,",
+    "line2": "17년의 기준",
+    "line2Suffix": "으로.",
+    "bottom": 0,
+    "align": "left",
+    "scale": 1
+  },
+  "heroLead": "사무실과 병원, 상가와 헬스장. 사람이 하루의 대부분을 보내는 공간을 정기적으로 관리합니다. 현장을 먼저 살피고, 그 공간에 맞는 순서와 약품을 정합니다.",
+  "contact": {
+    "phoneDisplay": "0507-1317-8369",
+    "phoneTel": "0507-1317-8369",
+    "smsNumber": "050713178369",
+    "kakaoUrl": "https://pf.kakao.com/_lzxoKb/chat"
+  },
+  "sync": {
+    "endpoint": "",
+    "type": "auto"
+  }
+}
