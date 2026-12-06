@@ -1,0 +1,18 @@
+{
+  "name": "코리아 에코크린 사진방",
+  "short_name": "에코크린 사진방",
+  "description": "업체명 시작·종료 기록과 사진, 카톡 1탭 공유, 익일 일정 확인.",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#f2f5f2",
+  "theme_color": "#14532d",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

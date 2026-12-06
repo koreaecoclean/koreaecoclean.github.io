@@ -1,0 +1,107 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-06T18:02:38+09:00",
+ "sites": [
+  {
+   "id": "site_mx3717rwzovbcu",
+   "name": "(주)영일",
+   "code": "EC-5420",
+   "category": "office",
+   "manager": "박희승",
+   "managerTitle": "팀장",
+   "time": "20:30 ~ 07:00"
+  },
+  {
+   "id": "site_mx1gp65xkylmr9",
+   "name": "목동 PGA학원 (5개층)",
+   "code": "EC-2929",
+   "category": "academy",
+   "manager": "김미경",
+   "managerTitle": "팀장",
+   "time": "23:00 ~ 06:00 (PM 11시 ~ AM 6시)"
+  },
+  {
+   "id": "site_ethome_bamboo",
+   "name": "엣홈 밤부",
+   "code": "EC-6790",
+   "category": "office",
+   "manager": "",
+   "managerTitle": "팀장",
+   "time": ""
+  },
+  {
+   "id": "site_ignis10f",
+   "name": "이그니스 10층",
+   "code": "EC-4107",
+   "category": "office",
+   "manager": "",
+   "managerTitle": "팀장",
+   "time": ""
+  },
+  {
+   "id": "site_cheongnyangni_dongbang",
+   "name": "청량리 동방노보펌빌딩 (사무실)",
+   "code": "EC-5824",
+   "category": "office",
+   "manager": "이용구",
+   "managerTitle": "부장",
+   "time": "20:00 ~ 07:00"
+  },
+  {
+   "id": "site_cheongnyangni_marugame",
+   "name": "청량리 롯데몰 마루가메우동 (식당)",
+   "code": "EC-7149",
+   "category": "retail",
+   "manager": "이용구",
+   "managerTitle": "부장",
+   "time": "22:30 ~ 05:30"
+  },
+  {
+   "id": "site_fastfive_gangnam3",
+   "name": "패스트파이브 강남3호점",
+   "code": "EC-8362",
+   "category": "office",
+   "manager": "이아름",
+   "managerTitle": "팀장",
+   "time": ""
+  }
+ ],
+ "staff": [
+  {
+   "id": "acc_leader_park",
+   "name": "박희승",
+   "title": "본부장",
+   "role": "leader"
+  },
+  {
+   "id": "acc_leader_younggu",
+   "name": "이용구",
+   "title": "부장",
+   "role": "leader"
+  },
+  {
+   "id": "acc_mx1whi3sn1xdll",
+   "name": "김미경",
+   "title": "실장",
+   "role": "leader"
+  },
+  {
+   "id": "acc_mx3x6b48j24zl7",
+   "name": "이건호",
+   "title": "팀장",
+   "role": "leader"
+  },
+  {
+   "id": "acc_leader_areum",
+   "name": "이아름",
+   "title": "팀장",
+   "role": "leader"
+  },
+  {
+   "id": "acc_admin_ceo",
+   "name": "채종병",
+   "title": "대표",
+   "role": "admin"
+  }
+ ]
+}
