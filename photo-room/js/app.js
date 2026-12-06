@@ -7,7 +7,7 @@
  *  ④ 업체명 오타 감지 → 등록 업체 추천 → 한 번에 교정
  */
 import { CATEGORY_LABEL } from './config.js';
-import { findExactSite, suggestSites, normalizeName } from './korean.js';
+import { findExactSite, suggestSites, normalizeName, toChosung } from './korean.js';
 import * as store from './store.js';
 import { compressAll, kb, downloadBlob } from './photos.js';
 import { shareText, shareFiles, shareToast, toast, copyText } from './share.js';
@@ -420,10 +420,48 @@ function drawTypo() {
 /* ------------------------------------------------------------------ */
 /* ① 시작                                                             */
 /* ------------------------------------------------------------------ */
+/** 입력칸 아래에 등록 업체를 눌러 넣는 칩 목록 (datalist 를 지원하지 않는 폰에서도 동작) */
+function attachSuggest(inputId, boxId, hintId) {
+  const input = $(inputId);
+  const box = $(boxId);
+  if (!input || !box) return;
+  const draw = () => {
+    const raw = input.value.trim();
+    const q = normalizeName(raw);
+    const qc = toChosung(q);
+    const list = app.catalog.sites
+      .filter((s) => {
+        if (!q) return true;
+        const n = normalizeName(s.name);
+        return n.includes(q) || q.includes(n) || (qc && toChosung(n).replace(/\s/g, '').includes(qc));
+      })
+      .slice(0, 8);
+    box.innerHTML = list
+      .map((s) => `<button type="button" data-site="${esc(s.id)}">${esc(s.name)}</button>`)
+      .join('');
+    box.hidden = !list.length;
+    for (const btn of $$('[data-site]', box)) {
+      btn.onmousedown = (e) => e.preventDefault();
+      btn.onclick = () => {
+        input.value = btn.textContent;
+        box.hidden = true;
+        liveHint(inputId, hintId);
+      };
+    }
+  };
+  input.addEventListener('focus', draw);
+  input.addEventListener('input', draw);
+  input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 180));
+}
+
+let saving = false;
+
 function submitStart() {
+  if (saving) return;
   const staff = staffById($('#start-staff').value) || meStaff();
   const input = $('#start-site').value.trim();
   resolveSite(input, (site, manualName) => {
+    saving = true;
     const now = new Date();
     const record = {
       id: `r_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -445,9 +483,11 @@ function submitStart() {
     app.lastFiles = [];
     store.saveRow('record', record.id, record);
     $('#start-site').value = '';
+    $('#start-sugg').hidden = true;
     $('#start-hint').hidden = true;
     renderAll();
     openShare(record);
+    saving = false;
   });
 }
 
@@ -547,10 +587,12 @@ async function submitEnd() {
 /* ③ 익일 일정 등록                                                    */
 /* ------------------------------------------------------------------ */
 function submitPlan() {
+  if (saving) return;
   const staff = staffById($('#plan-staff').value) || meStaff();
   const input = $('#plan-site').value.trim();
   const time = $('#plan-time').value;
   resolveSite(input, (site, manualName) => {
+    saving = true;
     const dateKey = ymd(tomorrow());
     const id = `${dateKey}__${staff.id}`;
     const data = {
@@ -565,8 +607,10 @@ function submitPlan() {
     };
     store.saveRow('schedule', id, data);
     if (staff.id === app.me) app.me = staff.id;
+    $('#plan-sugg').hidden = true;
     renderAll();
     toast(`${dateLabel(dateKey)} ${data.siteName} 일정을 등록했습니다.`);
+    saving = false;
   });
 }
 
@@ -738,6 +782,9 @@ function bind() {
   $('#start-site').addEventListener('input', () => liveHint('#start-site', '#start-hint'));
   $('#end-site').addEventListener('input', () => liveHint('#end-site', '#end-hint'));
   $('#plan-site').addEventListener('input', () => liveHint('#plan-site', '#plan-hint'));
+  attachSuggest('#start-site', '#start-sugg', '#start-hint');
+  attachSuggest('#end-site', '#end-sugg', '#end-hint');
+  attachSuggest('#plan-site', '#plan-sugg', '#plan-hint');
   $('#plan-staff').addEventListener('change', prefillPlan);
 
   $('#end-photos').addEventListener('change', async (e) => {

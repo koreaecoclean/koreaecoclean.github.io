@@ -51,6 +51,7 @@
           <input id="start-site" type="text" list="site-names" placeholder="업체명을 입력하세요" autocomplete="off" enterkeyhint="done" />
           <datalist id="site-names"></datalist>
         </label>
+        <div id="start-sugg" class="sugg" hidden></div>
         <p id="start-hint" class="hint" hidden></p>
         <button id="start-submit" class="btn btn-primary btn-lg" type="button">시작</button>
       </div>
@@ -70,6 +71,7 @@
           <span>업체명</span>
           <input id="end-site" type="text" list="site-names" placeholder="업체명을 입력하세요" autocomplete="off" enterkeyhint="done" />
         </label>
+        <div id="end-sugg" class="sugg" hidden></div>
         <p id="end-hint" class="hint" hidden></p>
         <div class="field">
           <span>사진 <em id="end-photo-count">0장</em></span>
@@ -100,6 +102,7 @@
           <span>업체명</span>
           <input id="plan-site" type="text" list="site-names" placeholder="업체명을 입력하세요" autocomplete="off" enterkeyhint="done" />
         </label>
+        <div id="plan-sugg" class="sugg" hidden></div>
         <p id="plan-hint" class="hint" hidden></p>
         <label class="field">
           <span>방문 시간 <em>선택</em></span>

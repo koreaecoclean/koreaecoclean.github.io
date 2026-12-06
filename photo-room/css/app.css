@@ -159,6 +159,18 @@ main {
 }
 .hint b { color: #7c4a07; }
 
+.sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: -8px 0 14px; }
+.sugg button {
+  border: 1px solid #d8e0d8;
+  background: #f8faf8;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 13px;
+  color: #2f4a39;
+  cursor: pointer;
+}
+.sugg button:active { background: var(--brand-50); border-color: var(--brand-2); }
+
 .btn {
   display: inline-flex;
   align-items: center;
