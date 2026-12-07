@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#FAF7F2">
+<meta name="description" content="내 손안의 화장품 가이드 — 바르는 순서, 화장품 종류·성분 사전, 내 화장대, 제품 비교">
+<title>내 손안의 화장품 가이드</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧴</text></svg>">
+<style>
+  :root {
+    --bg: #FAF7F2;
+    --surface: #FFFFFF;
+    --surface-soft: #F3EDE3;
+    --ink: #222423;
+    --ink-muted: #656B66;
+    --line: #E6DFD3;
+    --brand: #2F6F5E;
+    --brand-soft: #E5F1EC;
+    --accent: #D96B52;
+    --accent-soft: #FCECE7;
+    --warn: #B86B11;
+    --warn-soft: #FDF3E1;
+    --good: #2A7A4B;
+    --good-soft: #E7F5EC;
+    --shadow: 0 6px 20px rgba(34, 36, 35, 0.06);
+    --radius: 18px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151816;
+      --surface: #1F2421;
+      --surface-soft: #282E2A;
+      --ink: #F2F0EB;
+      --ink-muted: #A6ACA7;
+      --line: #323934;
+      --brand: #6CC4AA;
+      --brand-soft: #1F3931;
+      --accent: #F08B73;
+      --accent-soft: #3B2520;
+      --warn: #F0A94E;
+      --warn-soft: #382A18;
+      --good: #68C98D;
+      --good-soft: #1D3526;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    line-height: 1.5; overflow-x: hidden;
+  }
+  body { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 16px 16px 24px; }
+
+  header.hero {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 22px; padding: 18px 18px 16px;
+    box-shadow: var(--shadow); margin-bottom: 14px;
+  }
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 700; color: var(--brand);
+    background: var(--brand-soft); padding: 4px 10px; border-radius: 999px;
+  }
+  h1 {
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 23px; line-height: 1.25; margin: 8px 0 4px; letter-spacing: -0.01em;
+  }
+  .hero-sub { font-size: 13.5px; color: var(--ink-muted); margin: 0; }
+  .skin-bar { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .skin-label {
+    font-size: 12px; font-weight: 700; color: var(--ink-muted);
+    margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .chip-row { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface-soft);
+    color: var(--ink); font-size: 13px; font-weight: 600;
+    padding: 7px 12px; border-radius: 999px; cursor: pointer; transition: all 0.15s ease;
+  }
+  .chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  @media (prefers-color-scheme: dark) { .chip.active { color: #111614; } }
+
+  nav.bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    background: var(--surface); border-top: 1px solid var(--line);
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center; gap: 4px;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06);
+  }
+  .nav-btn {
+    flex: 1; max-width: 160px; border: none; background: transparent;
+    color: var(--ink-muted); padding: 7px 2px; border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
+  }
+  .nav-btn .ico { font-size: 18px; line-height: 1; }
+  .nav-btn.active { color: var(--brand); background: var(--brand-soft); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .routine-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .ampm-switch {
+    display: inline-flex; background: var(--surface-soft); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px; gap: 3px;
+  }
+  .ampm-btn {
+    border: none; background: transparent; color: var(--ink-muted);
+    font-size: 13.5px; font-weight: 700; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .ampm-btn.active { background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .progress-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 700;
+  }
+  .progress-bar-wrap { width: 64px; height: 8px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: var(--brand); border-radius: 999px; transition: width 0.25s ease; }
+  .reset-mini {
+    border: none; background: transparent; color: var(--ink-muted);
+    font-size: 12px; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 4px;
+  }
+
+  .grid-cards { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 700px) { .grid-cards.two-col { grid-template-columns: 1fr 1fr; } }
+
+  .step-card {
+    background: var(--surface); border: 1.5px solid var(--line);
+    border-radius: var(--radius); padding: 15px; box-shadow: var(--shadow);
+  }
+  .step-card.done {
+    border-color: var(--brand);
+    background: linear-gradient(180deg, var(--brand-soft) 0%, var(--surface) 42%);
+  }
+  .step-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px; height: 28px; border-radius: 10px;
+    background: var(--surface-soft); color: var(--ink); font-size: 13px; font-weight: 800;
+  }
+  .step-card.done .step-num { background: var(--brand); color: #fff; }
+  @media (prefers-color-scheme: dark) { .step-card.done .step-num { color: #111614; } }
+  .step-title-box { flex: 1; min-width: 0; }
+  .step-title { font-size: 16.5px; font-weight: 800; margin: 0; }
+  .step-role { font-size: 13px; color: var(--ink-muted); margin: 2px 0 0; }
+  .stamp-btn {
+    flex: 0 0 auto; border: 1.5px solid var(--line); background: var(--surface-soft);
+    color: var(--ink-muted); font-size: 12.5px; font-weight: 800;
+    padding: 7px 11px; border-radius: 12px; cursor: pointer;
+  }
+  .step-card.done .stamp-btn { background: var(--brand); border-color: var(--brand); color: #fff; }
+  @media (prefers-color-scheme: dark) { .step-card.done .stamp-btn { color: #111614; } }
+  .howto-box {
+    margin-top: 12px; background: var(--surface-soft); border-radius: 13px;
+    padding: 11px 12px; display: flex; gap: 11px; align-items: center;
+  }
+  .howto-svg {
+    flex: 0 0 44px; width: 44px; height: 44px; background: var(--surface);
+    border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line);
+  }
+  .howto-text { font-size: 13px; min-width: 0; }
+  .howto-amount { font-weight: 800; color: var(--accent); display: block; margin-bottom: 2px; }
+  .tip-pill {
+    margin-top: 9px; font-size: 12.5px; padding: 7px 10px;
+    border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-weight: 600;
+  }
+  .my-prod-tag {
+    margin-top: 8px; font-size: 12.5px; padding: 6px 10px;
+    border-radius: 10px; background: var(--good-soft); color: var(--good);
+    font-weight: 700; display: flex; align-items: center; gap: 6px;
+  }
+
+  .search-box { position: relative; margin-bottom: 10px; }
+  .search-input {
+    width: 100%; padding: 12px 14px 12px 38px; border-radius: 14px;
+    border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14.5px; outline: none;
+  }
+  .search-input:focus { border-color: var(--brand); }
+  .search-ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); font-size: 16px; pointer-events: none; }
+  .sub-tabs { display: flex; gap: 7px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
+  .sub-tab {
+    flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface);
+    color: var(--ink-muted); font-size: 13px; font-weight: 700; padding: 8px 13px; border-radius: 12px; cursor: pointer;
+  }
+  .sub-tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .dict-card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 15px; box-shadow: var(--shadow);
+  }
+  .dict-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .dict-title { font-size: 16px; font-weight: 800; margin: 0; }
+  .tag { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+  .tag.warn { background: var(--accent-soft); color: var(--accent); }
+  .dict-desc { font-size: 13.5px; margin: 0 0 8px; }
+  .dict-meta {
+    font-size: 12.5px; color: var(--ink-muted); background: var(--surface-soft);
+    padding: 9px 11px; border-radius: 11px; line-height: 1.55;
+  }
+
+  .cabinet-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .btn-primary {
+    border: none; background: var(--brand); color: #fff;
+    font-size: 13.5px; font-weight: 800; padding: 10px 15px; border-radius: 13px; cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) { .btn-primary { color: #111614; } }
+  .btn-ghost {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 11px; cursor: pointer;
+  }
+  .btn-danger {
+    border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent);
+    font-size: 12.5px; font-weight: 800; padding: 7px 11px; border-radius: 10px; cursor: pointer;
+  }
+  .add-form, .card-box {
+    background: var(--surface); border: 1.5px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+  }
+  .add-form { border-color: var(--brand); display: none; }
+  .add-form.open { display: block; }
+  .form-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 640px) { .form-grid { grid-template-columns: 1fr 1fr; } }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--ink-muted); margin-bottom: 4px; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 10px 11px; border-radius: 11px;
+    border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink); font-size: 14px; font-family: inherit;
+  }
+  .field textarea { min-height: 68px; resize: vertical; }
+  .cab-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; box-shadow: var(--shadow);
+  }
+  .cab-order {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800;
+    color: var(--brand); background: var(--brand-soft); padding: 3px 9px; border-radius: 999px; margin-bottom: 5px;
+  }
+  .cab-name { font-size: 15.5px; font-weight: 800; margin: 0 0 3px; }
+  .cab-info { font-size: 12.5px; color: var(--ink-muted); margin: 0; }
+  .del-btn {
+    border: 1px solid var(--line); background: var(--surface-soft); color: var(--accent);
+    font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 10px; cursor: pointer; flex: 0 0 auto;
+  }
+
+  .cmp-selectors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .cmp-select-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+  .cmp-select-box label { display: block; font-size: 11.5px; font-weight: 800; color: var(--ink-muted); margin-bottom: 5px; }
+  .cmp-select-box select {
+    width: 100%; padding: 8px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--surface-soft); color: var(--ink); font-size: 13.5px; font-weight: 700;
+  }
+  .cmp-board { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 15px; box-shadow: var(--shadow); }
+  .cmp-row { padding: 11px 0; border-bottom: 1px dashed var(--line); }
+  .cmp-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .cmp-row-title { font-size: 12.5px; font-weight: 800; color: var(--ink-muted); margin-bottom: 7px; }
+  .cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cmp-cell { background: var(--surface-soft); border-radius: 12px; padding: 10px; font-size: 13px; }
+  .meter { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .meter > span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+  .meter.right > span { background: var(--accent); }
+
+  /* Admin styles */
+  .login-card { max-width: 420px; margin: 12px auto; }
+  .msg-bar {
+    font-size: 13px; font-weight: 700; padding: 9px 12px; border-radius: 11px; margin-top: 10px; display: none;
+  }
+  .msg-bar.err { display: block; background: var(--accent-soft); color: var(--accent); }
+  .msg-bar.ok { display: block; background: var(--good-soft); color: var(--good); }
+  .msg-bar.info { display: block; background: var(--surface-soft); color: var(--ink-muted); }
+  .admin-bar {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 13px 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .admin-item {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 13px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: var(--shadow);
+  }
+  .admin-item-info { min-width: 0; flex: 1; }
+  .admin-item-title { font-size: 15px; font-weight: 800; margin: 0 0 2px; }
+  .admin-item-sub { font-size: 12.5px; color: var(--ink-muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .admin-item-btns { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
+  .order-btn {
+    border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink);
+    font-size: 13px; font-weight: 800; width: 30px; height: 30px; border-radius: 9px; cursor: pointer; line-height: 1;
+  }
+  .order-btn[disabled] { opacity: 0.35; cursor: default; }
+  .confirm-bar {
+    display: none; margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+    background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 700;
+    align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .confirm-bar.open { display: flex; }
+  .confirm-bar .btns { display: flex; gap: 6px; }
+  .toolbar {
+    display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+
+  .prompt-footer { margin-top: 18px; text-align: center; }
+  .prompt-note {
+    display: inline-block; font-size: 12.5px; font-weight: 600; color: var(--ink-muted);
+    background: var(--surface-soft); padding: 9px 14px; border-radius: 999px; margin: 0;
+  }
+  .empty-state {
+    text-align: center; padding: 28px 16px; color: var(--ink-muted);
+    background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top">
+      <span class="hero-badge">🧴 4가지 앱 장점 모음</span>
+      <span id="skinSummary" style="font-size:12px;font-weight:700;color:var(--ink-muted);"></span>
+    </div>
+    <h1>내 손안의 화장품 가이드</h1>
+    <p class="hero-sub">바르는 순서부터 쉬운 성분 풀이, 내 화장대 정리, 제품 비교까지 한 번에 보세요.</p>
+    <div class="skin-bar">
+      <div class="skin-label">
+        <span>내 피부 타입 고르기</span>
+        <span style="font-weight:600;">고르면 맞춤 팁이 떠요</span>
+      </div>
+      <div class="chip-row" id="skinChips"></div>
+    </div>
+  </header>
+
+  <!-- 1. 오늘 순서 -->
+  <section id="panel-routine" class="panel active">
+    <div class="routine-head">
+      <div class="ampm-switch">
+        <button class="ampm-btn active" data-ampm="am" type="button">☀️ 아침 순서</button>
+        <button class="ampm-btn" data-ampm="pm" type="button">🌙 저녁 순서</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="progress-pill">
+          <span id="progressText">0 / 0</span>
+          <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBar" style="width:0%"></div></div>
+        </div>
+        <button class="reset-mini" id="resetRoutineBtn" type="button">초기화</button>
+      </div>
+    </div>
+    <div class="grid-cards two-col" id="routineList"></div>
+  </section>
+
+  <!-- 2. 종류·성분 사전 -->
+  <section id="panel-dict" class="panel">
+    <div class="search-box">
+      <span class="search-ico">🔍</span>
+      <input class="search-input" id="dictSearch" type="search" placeholder="예: 토너, 보습, 레티놀, 선크림, 각질...">
+    </div>
+    <div class="sub-tabs" id="dictTabs">
+      <button class="sub-tab active" data-sub="types" type="button">화장품 종류</button>
+      <button class="sub-tab" data-sub="ingredients" type="button">핵심 성분</button>
+      <button class="sub-tab" data-sub="compat" type="button">궁합 주의표</button>
+    </div>
+    <div class="grid-cards two-col" id="dictList"></div>
+  </section>
+
+  <!-- 3. 내 화장대 -->
+  <section id="panel-cabinet" class="panel">
+    <div class="cabinet-actions">
+      <div>
+        <strong style="font-size:15px;">내 화장품 목록</strong>
+        <div style="font-size:12px;color:var(--ink-muted);">등록하면 바르는 순서대로 자동 정렬돼요</div>
+      </div>
+      <button class="btn-primary" id="toggleAddBtn" type="button">+ 제품 추가</button>
+    </div>
+    <div class="add-form" id="addForm">
+      <div class="form-grid">
+        <div class="field"><label for="prodName">제품 이름</label><input id="prodName" type="text" placeholder="예: 닥터지 수분크림"></div>
+        <div class="field"><label for="prodCat">화장품 종류 (순서 자동 지정)</label><select id="prodCat"></select></div>
+        <div class="field">
+          <label for="prodTime">언제 바르나요?</label>
+          <select id="prodTime">
+            <option value="both">아침 · 저녁 모두</option>
+            <option value="am">아침만</option>
+            <option value="pm">저녁만</option>
+          </select>
+        </div>
+        <div class="field"><label for="prodOpen">개봉한 달 (선택)</label><input id="prodOpen" type="month"></div>
+      </div>
+      <div class="field" style="margin-top:10px;"><label for="prodMemo">한 줄 메모 (선택)</label><input id="prodMemo" type="text" placeholder="예: 안 끈적여서 좋음 / 겨울용"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button class="btn-ghost" id="cancelAddBtn" type="button">닫기</button>
+        <button class="btn-primary" id="saveProdBtn" type="button">화장대에 저장</button>
+      </div>
+    </div>
+    <div class="grid-cards" id="cabinetList"></div>
+  </section>
+
+  <!-- 4. 비교하기 -->
+  <section id="panel-compare" class="panel">
+    <div class="cmp-selectors">
+      <div class="cmp-select-box"><label for="cmpLeft">비교 A</label><select id="cmpLeft"></select></div>
+      <div class="cmp-select-box"><label for="cmpRight">비교 B</label><select id="cmpRight"></select></div>
+    </div>
+    <div class="cmp-board" id="cmpBoard"></div>
+  </section>
+
+  <!-- 5. 관리자 폴더 -->
+  <section id="panel-admin" class="panel">
+    <div id="adminLoginView" class="card-box login-card">
+      <h2 style="margin:0 0 6px;font-size:18px;">🔐 관리자 폴더 로그인</h2>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);">
+        로그인하면 앱 안의 모든 순서·종류·성분·궁합·비교 내용을 직접 고칠 수 있어요.<br>
+        처음 아이디는 <b>admin</b>, 비밀번호는 <b>1234</b>예요.
+      </p>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="loginId">아이디</label>
+        <input id="loginId" type="text" autocomplete="username" placeholder="admin">
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="loginPw">비밀번호</label>
+        <input id="loginPw" type="password" autocomplete="current-password" placeholder="••••">
+      </div>
+      <button class="btn-primary" id="loginBtn" type="button" style="width:100%;">로그인</button>
+      <div id="loginMsg" class="msg-bar"></div>
+    </div>
+
+    <div id="adminAppView" style="display:none;">
+      <div class="admin-bar">
+        <div>
+          <strong style="font-size:14.5px;">🔐 관리자 모드 (<span id="adminUserLabel">admin</span>)</strong>
+          <div style="font-size:12px;color:var(--ink-muted);">수정하면 이 브라우저에 바로 저장돼요</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-ghost" id="toggleCredBtn" type="button">아이디·비번 변경</button>
+          <button class="btn-ghost" id="logoutBtn" type="button">로그아웃</button>
+        </div>
+      </div>
+
+      <div id="credBox" class="card-box" style="display:none;border-color:var(--brand);">
+        <strong style="display:block;margin-bottom:10px;font-size:14.5px;">🔑 새 아이디 · 비밀번호 설정</strong>
+        <div class="form-grid">
+          <div class="field"><label for="newAdminId">새 아이디 (2글자 이상)</label><input id="newAdminId" type="text"></div>
+          <div class="field"><label for="newAdminPw">새 비밀번호 (4글자 이상)</label><input id="newAdminPw" type="password"></div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+          <button class="btn-ghost" id="cancelCredBtn" type="button">닫기</button>
+          <button class="btn-primary" id="saveCredBtn" type="button">변경 저장</button>
+        </div>
+        <div id="credMsg" class="msg-bar"></div>
+      </div>
+
+      <div class="toolbar">
+        <button class="btn-ghost" id="exportBtn" type="button">💾 데이터 백업 (JSON 내려받기)</button>
+        <button class="btn-ghost" id="importBtn" type="button">📂 백업 불러오기</button>
+        <button class="btn-ghost" id="resetDataBtn" type="button">↩️ 기본값 복원</button>
+        <input id="importFile" type="file" accept="application/json,.json" style="display:none;">
+      </div>
+      <div class="confirm-bar" id="dataConfirmBar">
+        <span id="dataConfirmText"></span>
+        <div class="btns">
+          <button class="btn-danger" id="dataConfirmOk" type="button">확인</button>
+          <button class="btn-ghost" id="dataConfirmCancel" type="button">취소</button>
+        </div>
+      </div>
+      <div id="dataMsg" class="msg-bar"></div>
+
+      <div class="sub-tabs" id="adminSectionTabs">
+        <button class="sub-tab active" data-sec="routine_am" type="button">☀️ 아침 순서</button>
+        <button class="sub-tab" data-sec="routine_pm" type="button">🌙 저녁 순서</button>
+        <button class="sub-tab" data-sec="dict_types" type="button">📖 화장품 종류</button>
+        <button class="sub-tab" data-sec="dict_ingredients" type="button">🧪 핵심 성분</button>
+        <button class="sub-tab" data-sec="dict_compat" type="button">⚡ 궁합 주의표</button>
+        <button class="sub-tab" data-sec="compare" type="button">⚖️ 비교 제품</button>
+      </div>
+
+      <div class="cabinet-actions">
+        <span style="font-size:13px;color:var(--ink-muted);font-weight:700;" id="adminCountLabel">총 0개</span>
+        <button class="btn-primary" id="adminNewBtn" type="button">+ 새 항목 추가</button>
+      </div>
+
+      <div id="adminEditorBox" class="add-form">
+        <strong id="editorTitle" style="display:block;margin-bottom:10px;font-size:15px;">항목 편집</strong>
+        <div id="editorFields"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+          <button class="btn-ghost" id="editorCancelBtn" type="button">취소</button>
+          <button class="btn-primary" id="editorSaveBtn" type="button">저장하기</button>
+        </div>
+        <div id="editorMsg" class="msg-bar"></div>
+      </div>
+
+      <div class="grid-cards" id="adminList"></div>
+    </div>
+  </section>
+
+  <div class="prompt-footer">
+    <p class="prompt-note">🔒 수정한 내용은 이 브라우저에만 저장돼요 · 관리자 화면에서 백업할 수 있어요</p>
+  </div>
+</div>
+
+<nav class="bottom-nav" aria-label="메뉴">
+  <button class="nav-btn active" data-tab="routine" type="button"><span class="ico">🧴</span>오늘 순서</button>
+  <button class="nav-btn" data-tab="dict" type="button"><span class="ico">📖</span>종류·성분</button>
+  <button class="nav-btn" data-tab="cabinet" type="button"><span class="ico">🪞</span>내 화장대</button>
+  <button class="nav-btn" data-tab="compare" type="button"><span class="ico">⚖️</span>비교하기</button>
+  <button class="nav-btn" data-tab="admin" type="button"><span class="ico">⚙️</span>관리자</button>
+</nav>
+
+<script>
+(function() {
+  "use strict";
+
+  // ── 저장 키 ──────────────────────────────────────────────
+  const KEY_DATA = "cosmetic_site_data_v1";
+  const KEY_AUTH = "cosmetic_admin_auth_v1";
+  const KEY_SESSION = "cosmetic_admin_session_v1";
+  const SECTIONS = ["routine_am", "routine_pm", "dict_types", "dict_ingredients", "dict_compat", "compare"];
+
+  // ── 기본 데이터 (앱 최초 실행값) ──────────────────────────
+  const SEED = {"routine_am": [{"id": "am_1", "catId": "foam", "title": "가벼운 세안", "role": "밤사이 쌓인 기름기와 먼지를 씻어 내요", "amount": "완두콩 1알 크기", "how": "미지근한 물로 거품을 충분히 내서 30초만 살살 문질러 헹궈요.", "icon": "wash", "tips": {"dry": "건성 피부는 아침에 비누 없이 미지근한 물세안만 해도 좋아요!", "oily": "T존(이마·코) 위주로 거품을 굴려 기름기를 정리해 주세요.", "sensitive": "뜨거운 물은 피부를 붉게 만들어요. 꼭 미지근한 물을 쓰세요.", "combo": "코와 이마만 폼으로 씻고 볼은 가볍게 헹구면 좋아요.", "normal": "세안 후 30초 안에 수건으로 톡톡 물기만 닦아 내세요."}}, {"id": "am_2", "catId": "toner", "title": "토너 (스킨)", "role": "세안 직후 마른 피부에 첫 물기를 채워요", "amount": "500원 동전 크기", "how": "손바닥에 덜어 얼굴 안쪽에서 바깥쪽으로 감싸듯 눌러 흡수시켜요.", "icon": "drop", "tips": {"dry": "솜으로 닦아내기보다 손바닥으로 2번 겹쳐 바르면 촉촉해요.", "oily": "화장솜에 묻혀 부드럽게 닦아 내면 개운하고 기름기가 줄어요.", "sensitive": "알코올(에탄올) 없는 순한 토너를 손으로 톡톡 두드리세요.", "combo": "볼엔 손으로 톡톡, 이마·코는 가볍게 한 번만 바르세요.", "normal": "물이 마르기 전에 바로 바르는 게 핵심이에요."}}, {"id": "am_3", "catId": "serum", "title": "에센스 · 세럼", "role": "수분 충전, 톤 정리 등 고민을 해결해 줘요", "amount": "스포이드 2~3방울 (또는 1펌프)", "how": "볼과 이마에 점을 찍듯 올리고 손끝으로 부드럽게 펴 발라요.", "icon": "tap", "tips": {"dry": "히알루론산·판테놀 세럼을 바르면 속당김이 훨씬 덜해요.", "oily": "가벼운 물 타입 수분 세럼 하나만 발라도 충분해요.", "sensitive": "시카(병풀) 진정 세럼이 아침 붉은기 가라앉히는 데 좋아요.", "combo": "건조한 볼 위주로 먼저 바르고 남은 양만 T존에 펴 발라요.", "normal": "아침에는 비타민C처럼 가벼운 세럼이 자외선 방어에 좋아요."}}, {"id": "am_4", "catId": "lotion", "title": "로션 또는 가벼운 크림", "role": "앞에서 넣은 수분이 날아가지 않게 덮어 줘요", "amount": "아몬드 1알 크기", "how": "손바닥에 비빈 뒤 볼→이마→턱 순서로 얇게 펴 발라요.", "icon": "tap", "tips": {"dry": "로션만으로 당긴다면 크림을 덧발라 수분 막을 씌워 주세요.", "oily": "로션이나 젤 크림 중 하나만 골라 얇게 발라야 안 번들거려요.", "sensitive": "성분이 단순한 보습 로션 하나만 얇게 바르세요.", "combo": "볼은 크림, 이마·코는 로션으로 나눠 바르면 딱 맞아요.", "normal": "선크림을 바를 거라 너무 두껍지 않게 바르는 게 좋아요."}}, {"id": "am_5", "catId": "sun", "title": "선크림 (가장 중요!)", "role": "노화·잡티의 80%를 막아 주는 보호막이에요", "amount": "검지·중지 두 마디 길이", "how": "외출 15분 전에 얼굴·목·귀까지 빈틈없이 두드려 발라요.", "icon": "sun", "tips": {"dry": "촉촉한 크림 타입(유기자차) 선크림이 들뜨지 않고 편해요.", "oily": "산뜻하고 보송한 젤/플루이드 타입 선크림을 골라 보세요.", "sensitive": "징크옥사이드 성분의 순한 무기자차 선크림이 덜 따가워요.", "combo": "촉촉한 선크림을 바르고 번들거리는 코만 파우더로 눌러 주세요.", "normal": "흐린 날이나 실내 창가에서도 자외선은 들어오니 꼭 바르세요!"}}], "routine_pm": [{"id": "pm_1", "catId": "oil", "title": "1차 세안 (클렌징 오일·밤)", "role": "선크림과 묵은 피지·블랙헤드를 녹여 내요", "amount": "2~3번 펌핑 (500원 동전)", "how": "물기 없는 마른 손과 얼굴에 30초 문지른 뒤, 물을 묻혀 우유빛이 될 때까지 녹여 헹궈요.", "icon": "wash", "tips": {"dry": "오일이나 밤이 세안 후에도 피부를 덜 당기게 해 줘요.", "oily": "코 옆 블랙헤드 부위를 20초 정도 살살 굴려 주면 깨끗해져요.", "sensitive": "세게 문지르지 말고 미끄러지듯 가볍게 롤링하고 바로 헹구세요.", "combo": "선크림을 발랐다면 꼭 1차 세안을 해야 모공이 안 막혀요.", "normal": "물 묻혀 하얗게 변하는 '유화 과정'이 가장 중요해요!"}}, {"id": "pm_2", "catId": "foam", "title": "2차 세안 (폼 클렌저)", "role": "남은 기름기와 노폐물을 말끔히 씻어 내요", "amount": "완두콩 1알 크기", "how": "손에서 풍성하게 거품을 낸 뒤 거품으로만 얼굴을 씻고 꼼꼼히 헹궈요.", "icon": "wash", "tips": {"dry": "약산성 젤 클렌저를 쓰면 씻고 나서도 피부가 촉촉해요.", "oily": "턱 밑과 헤어라인까지 거품이 남지 않게 깨끗이 헹구세요.", "sensitive": "약산성(pH 5.5) 제품이 피부 장벽을 지켜 줘요.", "combo": "1·2차 세안 합쳐서 2분을 넘기지 않는 게 피부에 좋아요.", "normal": "세안 후 수건으로 문지르지 말고 꾹꾹 눌러 물기를 닦으세요."}}, {"id": "pm_3", "catId": "toner", "title": "토너 (스킨)", "role": "세안 후 흐트러진 피부 결을 정돈해 줘요", "amount": "500원 동전 크기", "how": "손으로 감싸 흡수시키거나 팩처럼 솜에 적셔 5분 올려도 좋아요.", "icon": "drop", "tips": {"dry": "토너를 2~3번 나눠서 톡톡 두드리면 속부터 물이 차올라요.", "oily": "차갑게 둔 토너를 솜에 적셔 열 오른 부위를 식혀 주세요.", "sensitive": "향료가 없는 무향 토너가 밤새 편안해요.", "combo": "피부가 거친 날엔 일주일에 1~2번 닦아내는 토너를 써 보세요.", "normal": "피부가 촉촉할 때 다음 단계를 발라야 흡수가 2배 잘 돼요."}}, {"id": "pm_4", "catId": "serum", "title": "영양 세럼 · 앰플", "role": "밤사이 피부가 회복되도록 영양을 집중 공급해요", "amount": "스포이드 2~3방울", "how": "원하는 고민(주름·진정·미백)에 맞는 세럼 1~2개만 골라 바르세요.", "icon": "tap", "tips": {"dry": "세라마이드나 스쿠알란이 들어간 쫀쫀한 세럼이 좋아요.", "oily": "나이아신아마이드 세럼이 밤사이 과한 유분을 잡아 줘요.", "sensitive": "레티놀·각질제거제처럼 센 성분은 피하고 시카/판테놀을 쓰세요.", "combo": "기능성 세럼은 한 번에 1가지만 써야 피부에 무리가 없어요.", "normal": "주름 케어(레티놀)는 햇빛에 약하니 꼭 저녁에만 바르세요."}}, {"id": "pm_5", "catId": "eye", "title": "아이크림 (선택)", "role": "얇고 건조한 눈가와 팔자 주름을 보호해요", "amount": "쌀알 1~2개 크기", "how": "힘이 가장 약한 약지(네 번째 손가락)로 톡톡 두드려 발라요.", "icon": "tap", "tips": {"dry": "눈가뿐 아니라 입가 팔자 부위에도 같이 발라 주면 좋아요.", "oily": "눈가에도 유분이 많다면 생략하고 가벼운 로션만 발라도 돼요.", "sensitive": "눈에 들어가지 않게 눈 밑 뼈 라인을 따라 바르세요.", "combo": "너무 많이 바르면 좁쌀(비립종)이 생길 수 있으니 쌀알만큼만!", "normal": "문지르면 주름이 생기니 꼭 톡톡 두드려 흡수시키세요."}}, {"id": "pm_6", "catId": "cream", "title": "수분 · 영양 크림", "role": "수분이 밤새 빠져나가지 않도록 튼튼한 뚜껑을 닫아요", "amount": "완두콩 2알 크기", "how": "얼굴 전체에 꼼꼼히 펴 바르고 손바닥 열기로 5초간 지그시 눌러요.", "icon": "tap", "tips": {"dry": "잠들기 전 건조한 볼과 입가에 한 번 더 얇게 덧발라 주세요.", "oily": "무거운 밤 크림 대신 수분 젤 크림을 시원하게 바르세요.", "sensitive": "장벽 회복에 좋은 세라마이드·판테놀 크림이 최고예요.", "combo": "유분이 많은 이마·코는 얇게, 건조한 볼은 넉넉히 바르세요.", "normal": "크림까지 바르면 저녁 스킨케어 끝! 푹 주무세요 🌙"}}], "dict_types": [{"id": "dt_1", "name": "토너 (스킨)", "tag": "물길 열기", "desc": "세안 후 가장 먼저 바르는 물 같은 화장품이에요. 마른 스펀지에 물을 살짝 적셔 다음 영양분이 잘 스며들게 도와줘요.", "meta": "스킨 vs 토너 차이: 거의 같은 말이에요! 요즘은 닦아내는 용도를 토너, 촉촉한 용도를 스킨이라 부르기도 해요."}, {"id": "dt_2", "name": "에센스 · 세럼 · 앰플", "tag": "핵심 영양", "desc": "보습·미백·주름개선 등 딱 원하는 효과를 진하게 담은 화장품이에요.", "meta": "농도 순서: 에센스(가장 가벼움) → 세럼(중간) → 앰플(가장 진함). 셋 다 쓸 필요 없이 고민에 맞는 1개면 충분해요!"}, {"id": "dt_3", "name": "로션 (에멀전)", "tag": "수분+유분 밸런스", "desc": "물과 기름이 적당히 섞인 부드러운 우유 타입이에요. 토너와 크림 사이에서 피부를 촉촉하고 부드럽게 해 줘요.", "meta": "팁: 지성 피부나 더운 여름에는 로션만 바르고 크림을 생략해도 좋아요."}, {"id": "dt_4", "name": "크림 (수분·영양)", "tag": "수분 잠금 뚜껑", "desc": "기초의 마지막에 발라 앞에서 채운 수분이 공기 중으로 날아가지 않게 꽉 막아 주는 뚜껑 역할을 해요.", "meta": "수분크림 vs 영양크림: 수분크림은 가볍고 촉촉하고, 영양크림은 유분이 많아 건조할 때 좋아요."}, {"id": "dt_5", "name": "선크림", "tag": "노화 방패", "desc": "햇빛 속 자외선(UVA·UVB)을 막아 기미·주름·피부 손상을 예방해요. 모든 화장품 중 가장 중요해요.", "meta": "유기자차 vs 무기자차: 유기자차는 발림성이 촉촉하고, 무기자차는 순하지만 살짝 하얗게 뜰 수 있어요."}, {"id": "dt_6", "name": "클렌징 오일 · 밤", "tag": "1차 기름 세안", "desc": "기름은 기름으로 녹인다는 원리로, 선크림·메이크업·코 블랙헤드를 부드럽게 녹여 씻어 내요.", "meta": "주의: 반드시 마른 얼굴에 바른 뒤, 물을 조금 묻혀 우유색으로 변하게 만든 다음 헹궈야 해요."}, {"id": "dt_7", "name": "폼 클렌저", "tag": "2차 거품 세안", "desc": "풍성한 거품으로 얼굴의 먼지와 땀, 남은 기름기를 깔끔하게 씻어 내는 세안제예요.", "meta": "고르는 법: 씻고 나서 얼굴이 뽀득뽀득 당기면 너무 센 거예요. 부드러운 '약산성'이 피부에 좋아요."}, {"id": "dt_8", "name": "아이크림", "tag": "눈가 집중", "desc": "피부가 가장 얇고 피지선이 적은 눈가 전용 크림이에요. 주름이 쉽게 생기는 곳을 촉촉하게 지켜 줘요.", "meta": "사용법: 너무 많이 바르면 좁쌀이 올라올 수 있으니 쌀알 1~2개만큼만 톡톡 두드리세요."}, {"id": "dt_9", "name": "마스크팩 (시트팩)", "tag": "15분 급속 충전", "desc": "시트에 에센스를 듬뿍 적셔 얼굴에 붙이는 집중 보습 팩이에요. 중요한 날 전날이나 건조할 때 좋아요.", "meta": "절대 주의: 20분 이상 붙이고 자면 오히려 시트가 내 피부 수분을 뺏어가요! 10~15분 뒤 꼭 떼세요."}, {"id": "dt_10", "name": "각질제거제 (AHA·BHA)", "tag": "묵은 때 정리", "desc": "피부 표면에 쌓여 화장이 뜨게 만드는 묵은 각질을 부드럽게 녹이거나 밀어내 매끈하게 해 줘요.", "meta": "횟수: 일주일에 1~2번만! 매일 쓰면 피부가 얇아지고 따가워져요."}], "dict_ingredients": [{"id": "di_1", "name": "히알루론산", "tag": "수분 자석", "desc": "자기 무게의 1,000배나 되는 물을 끌어당겨 피부를 촉촉하고 탱탱하게 채워 주는 대표 보습 성분이에요.", "meta": "추천: 모든 피부 (특히 속건조) · 궁합: 세라마이드와 같이 쓰면 수분이 안 날아가요."}, {"id": "di_2", "name": "세라마이드", "tag": "피부 벽돌", "desc": "피부 겉을 지키는 보호막(장벽)의 절반을 차지하는 성분으로, 외부 자극을 막고 수분을 지켜 줘요.", "meta": "추천: 건성·민감성 · 궁합: 판테놀·히알루론산과 찰떡궁합!"}, {"id": "di_3", "name": "판테놀 (비타민 B5)", "tag": "진정·보습", "desc": "피부에 스며들면 비타민 B5로 바뀌어 붉고 예민해진 피부를 달래고 수분을 꽉 잡아 줘요.", "meta": "추천: 민감성·건성 · 특징: 자극이 거의 없어 누구나 쓰기 좋아요."}, {"id": "di_4", "name": "시카 (병풀추출물)", "tag": "응급 진정", "desc": "호랑이가 상처를 치유할 때 뒹굴었다는 풀에서 뽑은 성분으로, 붉은기와 트러블 진정에 탁월해요.", "meta": "추천: 민감성·트러블 피부 · 별명: 마데카소사이드, 아시아티코사이드도 같은 가족이에요."}, {"id": "di_5", "name": "나이아신아마이드", "tag": "미백·모공·기름 조절", "desc": "칙칙한 피부 톤을 환하게 밝히고 과한 유분과 모공 고민까지 한 번에 잡아 주는 만능 성분이에요.", "meta": "추천: 지성·복합성·칙칙한 피부 · 주의: 고농도(10% 이상)는 처음엔 조금 따가울 수 있어요."}, {"id": "di_6", "name": "비타민 C", "tag": "광채·잡티 케어", "desc": "기미·주근깨를 옅게 하고 피부에 생기를 줘요. 아침 선크림 전에 바르면 자외선 방어력이 올라가요.", "meta": "궁합 주의: 레티놀·각질제거제와 동시에 바르면 피부가 따가울 수 있어요!"}, {"id": "di_7", "name": "레티놀 (비타민 A)", "tag": "주름·탄력 끝판왕", "desc": "피부 재생을 도와 잔주름과 모공, 탄력을 개선해 주는 강력한 안티에이징 성분이에요.", "meta": "필수 규칙: 빛에 약해 밤에만 바르고, 처음엔 일주일에 2~3번 쌀알만큼만! 임산부는 피하세요."}, {"id": "di_8", "name": "AHA / BHA / PHA", "tag": "각질·블랙헤드", "desc": "피부 겉 각질(AHA)과 모공 속 피지(BHA)를 녹여 피부를 매끈하게 정리해 줘요. PHA는 가장 순해요.", "meta": "궁합 주의: 레티놀·비타민C와 같은 날 쓰면 자극이 커요."}, {"id": "di_9", "name": "스쿠알란", "tag": "가벼운 보호막", "desc": "우리 피부의 천연 기름막과 아주 비슷해 끈적임 없이 스며들면서 부드러운 보호막을 만들어 줘요.", "meta": "추천: 건성·수부지 · 특징: 모공을 잘 막지 않아 트러블 걱정이 적어요."}, {"id": "di_10", "name": "징크옥사이드", "tag": "순한 자외선 방패", "desc": "피부 위에서 거울처럼 자외선을 튕겨내는 무기자차의 대표 성분이에요. 진정 효과도 있어요.", "meta": "추천: 민감성·아이·눈 시림 있는 분 · 특징: 바른 직후부터 바로 자외선을 막아 줘요."}], "dict_compat": [{"id": "dc_1", "name": "레티놀 ❌ 비타민 C", "tag": "따로 바르세요", "warn": true, "desc": "둘 다 효과가 강하고 피부에 맞는 산도(pH)가 달라, 한 번에 같이 바르면 피부가 빨개지고 따가울 수 있어요.", "meta": "정답: 아침엔 비타민C + 선크림, 저녁엔 레티놀로 시간을 나눠 바르세요!"}, {"id": "dc_2", "name": "레티놀 ❌ 각질제거제(AHA/BHA)", "tag": "따가움 주의", "warn": true, "desc": "각질을 벗기는 상태에서 재생 성분을 올리면 피부 장벽이 손상돼 각질이 일어나고 화끈거려요.", "meta": "정답: 요일을 나눠서(월·목 각질, 화·금 레티놀) 번갈아 사용하세요."}, {"id": "dc_3", "name": "비타민 C ❌ 고농도 각질제거제", "tag": "자극 2배", "warn": true, "desc": "둘 다 산성 성분이라 겹쳐 바르면 민감한 피부는 바로 자극을 받아요.", "meta": "정답: 각질제거를 한 날엔 순한 수분·진정 크림만 바르고 푹 쉬게 해 주세요."}, {"id": "dc_4", "name": "히알루론산 ✅ 세라마이드", "tag": "환상의 짝꿍", "warn": false, "desc": "히알루론산이 피부 속으로 물을 끌어당기고, 세라마이드가 겉에서 뚜껑을 닫아 수분이 안 날아가요.", "meta": "추천: 겨울철 속건조가 심할 때 이 조합으로 바르면 하루 종일 촉촉해요."}, {"id": "dc_5", "name": "비타민 C ✅ 선크림", "tag": "아침 시너지", "warn": false, "desc": "아침에 비타민C 세럼을 바르고 선크림을 얹으면 자외선 차단 효과가 훨씬 더 탄탄해져요.", "meta": "추천: 잡티와 기미가 신경 쓰인다면 최고의 아침 조합이에요."}, {"id": "dc_6", "name": "레티놀 ✅ 판테놀·시카", "tag": "진정 방패", "warn": false, "desc": "레티놀의 따가움과 건조함을 판테놀이나 시카 크림이 부드럽게 감싸 달래 줘요.", "meta": "추천: 레티놀 초보자라면 꼭 진정 크림을 마지막에 넉넉히 발라 주세요."}], "compare": [{"id": "c_toner", "name": "수분 토너 (스킨)", "scores": {"moist": 65, "oil": 10, "mild": 90}, "pros": "가볍고 산뜻하게 첫 수분을 채워 줘요. 겹쳐 바르기도 편해요.", "cons": "이것만 바르면 금방 마르고 당길 수 있어요.", "best": "모든 피부 (기초 첫 단계)"}, {"id": "c_lotion", "name": "보습 로션 (에멀전)", "scores": {"moist": 75, "oil": 40, "mild": 88}, "pros": "수분과 유분 균형이 좋아 사계절 내내 무난하게 쓰기 좋아요.", "cons": "한겨울 악건성에겐 보습력이 조금 부족할 수 있어요.", "best": "중성 · 복합성 · 지성 피부"}, {"id": "c_gelcream", "name": "수분 젤 크림", "scores": {"moist": 82, "oil": 20, "mild": 85}, "pros": "끈적임 없이 시원하게 스며들어 여름이나 지성 피부에 딱이에요.", "cons": "건조한 바람이 불 때는 보습 지속력이 짧아요.", "best": "지성 · 수부지 · 여름철"}, {"id": "c_barrier", "name": "세라마이드 장벽 크림", "scores": {"moist": 92, "oil": 65, "mild": 94}, "pros": "피부 보호막을 탄탄하게 채워 줘서 아침까지 촉촉해요.", "cons": "지성 피부가 많이 바르면 약간 무겁고 번들거릴 수 있어요.", "best": "건성 · 민감성 · 겨울철"}, {"id": "c_cica", "name": "시카 진정 세럼", "scores": {"moist": 78, "oil": 15, "mild": 95}, "pros": "붉어지고 예민해진 피부를 빠르게 가라앉혀 줘요.", "cons": "주름이나 미백 같은 강한 기능성 효과는 약해요.", "best": "민감성 · 트러블 피부"}, {"id": "c_vitc", "name": "비타민 C 세럼", "scores": {"moist": 55, "oil": 15, "mild": 55}, "pros": "피부 톤을 맑게 밝히고 잡티 예방에 효과가 좋아요.", "cons": "민감한 피부엔 따가울 수 있고 보관을 잘해야 해요.", "best": "칙칙한 피부 · 잡티 고민"}, {"id": "c_orgsun", "name": "촉촉 유기자차 선크림", "scores": {"moist": 80, "oil": 35, "mild": 70}, "pros": "로션처럼 부드럽게 발리고 하얗게 뜨는 백탁이 없어요.", "cons": "눈이 시리거나 민감성 피부엔 살짝 따가울 수 있어요.", "best": "건성 · 중성 · 자연스러운 발림"}, {"id": "c_minsun", "name": "순한 무기자차 선크림", "scores": {"moist": 55, "oil": 30, "mild": 94}, "pros": "눈 시림이 거의 없고 민감한 피부도 안심하고 써요.", "cons": "약간 뻑뻑하고 피부 톤이 하얗게 밝아질 수 있어요.", "best": "민감성 · 아이 · 눈 시린 분"}]};
+
+  const SKIN_TYPES = [
+    { id: "normal", label: "중성·무난" },
+    { id: "dry", label: "건성 (당김)" },
+    { id: "oily", label: "지성 (번들)" },
+    { id: "combo", label: "복합성" },
+    { id: "sensitive", label: "민감성" }
+  ];
+
+  const CATEGORIES = [
+    { id: "oil", order: 1, name: "클렌징 오일·밤", life: "12개월" },
+    { id: "foam", order: 2, name: "폼 클렌저 (세안제)", life: "12개월" },
+    { id: "peel", order: 3, name: "각질제거제 (주 1~2회)", life: "12개월" },
+    { id: "toner", order: 4, name: "토너 (스킨)", life: "12개월" },
+    { id: "mask", order: 5, name: "마스크팩", life: "개봉 즉시" },
+    { id: "serum", order: 6, name: "에센스·세럼·앰플", life: "6~12개월" },
+    { id: "eye", order: 7, name: "아이크림", life: "6~12개월" },
+    { id: "lotion", order: 8, name: "로션 (에멀전)", life: "12개월" },
+    { id: "cream", order: 9, name: "수분·영양 크림", life: "12개월" },
+    { id: "sun", order: 10, name: "선크림 (자외선 차단)", life: "6~12개월" }
+  ];
+
+  const SVGS = {
+    wash: '<svg width="28" height="28" viewBox="0 0 28 28" fill="none"><path d="M14 4C14 4 8 11 8 15.5C8 18.8 10.7 21.5 14 21.5C17.3 21.5 20 18.8 20 15.5C20 11 14 4 14 4Z" stroke="#2F6F5E" stroke-width="2" fill="#E5F1EC"/><path d="M11 16C11 17.7 12.3 19 14 19" stroke="#2F6F5E" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    drop: '<svg width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="9" y="8" width="10" height="15" rx="3" stroke="#2F6F5E" stroke-width="2" fill="#E5F1EC"/><path d="M12 8V5H16V8" stroke="#2F6F5E" stroke-width="2"/><circle cx="14" cy="15" r="2" fill="#D96B52"/></svg>',
+    tap: '<svg width="28" height="28" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="8" stroke="#D96B52" stroke-width="2" fill="#FCECE7"/><circle cx="14" cy="14" r="3" fill="#D96B52"/></svg>',
+    sun: '<svg width="28" height="28" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="5" fill="#FDF3E1" stroke="#B86B11" stroke-width="2"/><path d="M14 4V6M14 22V24M4 14H6M22 14H24M7 7L8.5 8.5M19.5 19.5L21 21M21 7L19.5 8.5M8.5 19.5L7 21" stroke="#B86B11" stroke-width="2" stroke-linecap="round"/></svg>'
+  };
+
+  const DEFAULT_CABINET = [
+    { id: "ex1", name: "순한 약산성 폼클렌저", catId: "foam", time: "both", open: "", memo: "아침엔 콩알만큼만 사용" },
+    { id: "ex2", name: "히알루론산 수분 토너", catId: "toner", time: "both", open: "", memo: "세안 후 바로 손으로 톡톡" },
+    { id: "ex3", name: "데일리 수분 선크림", catId: "sun", time: "am", open: "", memo: "외출 15분 전 두 마디 양" }
+  ];
+
+  function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // ── SHA-256 (외부 라이브러리 없이 동작) ───────────────────
+  function sha256hex(ascii) {
+    function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+    const bytes = [];
+    for (let i = 0; i < ascii.length; i++) {
+      let c = ascii.charCodeAt(i);
+      if (c < 128) bytes.push(c);
+      else if (c < 2048) { bytes.push(192 | (c >> 6), 128 | (c & 63)); }
+      else if (c < 55296 || c >= 57344) { bytes.push(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63)); }
+      else { i++; c = 65536 + (((c & 1023) << 10) | (ascii.charCodeAt(i) & 1023)); bytes.push(240 | (c >> 18), 128 | ((c >> 12) & 63), 128 | ((c >> 6) & 63), 128 | (c & 63)); }
+    }
+    const bitLength = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    const hi = Math.floor(bitLength / 4294967296);
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+    bytes.push((bitLength >>> 24) & 255, (bitLength >>> 16) & 255, (bitLength >>> 8) & 255, bitLength & 255);
+
+    let H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const w = new Array(64);
+    for (let i = 0; i < bytes.length; i += 64) {
+      for (let t = 0; t < 16; t++) {
+        w[t] = (bytes[i + t * 4] << 24) | (bytes[i + t * 4 + 1] << 16) | (bytes[i + t * 4 + 2] << 8) | bytes[i + t * 4 + 3];
+      }
+      for (let t = 16; t < 64; t++) {
+        const s0 = rightRotate(w[t - 15], 7) ^ rightRotate(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        const s1 = rightRotate(w[t - 2], 17) ^ rightRotate(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let t = 0; t < 64; t++) {
+        const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+        const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0,
+           (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+    }
+    return H.map(x => ((x >>> 0).toString(16).padStart(8, "0"))).join("");
+  }
+
+  const DEFAULT_SALT = "cosmetic-guide-default-v1";
+
+  function getAuth() {
+    try {
+      const raw = localStorage.getItem(KEY_AUTH);
+      if (raw) {
+        const a = JSON.parse(raw);
+        if (a && a.username && a.hash) return a;
+      }
+    } catch (e) {}
+    return { username: "admin", salt: DEFAULT_SALT, hash: sha256hex(DEFAULT_SALT + ":1234") };
+  }
+  function saveAuth(a) { localStorage.setItem(KEY_AUTH, JSON.stringify(a)); }
+  function randomSalt() {
+    try {
+      const b = new Uint8Array(8);
+      crypto.getRandomValues(b);
+      return Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("");
+    } catch (e) {
+      return String(Date.now()) + Math.random().toString(16).slice(2, 10);
+    }
+  }
+
+  // ── 내용 데이터 (localStorage) ────────────────────────────
+  let appData = loadData();
+
+  function loadData() {
+    const out = {};
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem(KEY_DATA) || "null"); } catch (e) { stored = null; }
+    SECTIONS.forEach(k => {
+      const arr = stored && Array.isArray(stored[k]) ? stored[k] : clone(SEED[k]);
+      out[k] = arr.filter(x => x && typeof x === "object" && x.id);
+    });
+    return out;
+  }
+  function saveData() {
+    try {
+      localStorage.setItem(KEY_DATA, JSON.stringify(appData));
+      return true;
+    } catch (e) { return false; }
+  }
+  function nextId(section) {
+    return section + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  // ── 화면 상태 ────────────────────────────────────────────
+  function getSkin() { return localStorage.getItem("skin_type") || "normal"; }
+  function setSkin(v) { localStorage.setItem("skin_type", v); }
+  function isStepDone(id) { return localStorage.getItem("routine_" + id) === "1"; }
+  function toggleStepDone(id) { localStorage.setItem("routine_" + id, isStepDone(id) ? "0" : "1"); }
+
+  function getCabinetIds() {
+    const raw = localStorage.getItem("cabinet_ids");
+    if (raw === null) return null;
+    try { return JSON.parse(raw); } catch (e) { return []; }
+  }
+  function loadCabinet() {
+    const ids = getCabinetIds();
+    if (ids === null) return DEFAULT_CABINET.slice();
+    const list = [];
+    (ids || []).forEach(id => {
+      const raw = localStorage.getItem("cabinet_item_" + id);
+      if (raw) { try { list.push(JSON.parse(raw)); } catch (e) {} }
+    });
+    return list;
+  }
+  function saveCabinetItem(item) {
+    let ids = getCabinetIds();
+    if (ids === null) {
+      ids = DEFAULT_CABINET.map(d => d.id);
+      DEFAULT_CABINET.forEach(d => localStorage.setItem("cabinet_item_" + d.id, JSON.stringify(d)));
+    }
+    if (!ids.includes(item.id)) ids.push(item.id);
+    localStorage.setItem("cabinet_ids", JSON.stringify(ids));
+    localStorage.setItem("cabinet_item_" + item.id, JSON.stringify(item));
+  }
+  function deleteCabinetItem(id) {
+    let ids = getCabinetIds();
+    if (ids === null) {
+      ids = DEFAULT_CABINET.map(d => d.id);
+      DEFAULT_CABINET.forEach(d => localStorage.setItem("cabinet_item_" + d.id, JSON.stringify(d)));
+    }
+    ids = ids.filter(x => x !== id);
+    localStorage.setItem("cabinet_ids", JSON.stringify(ids));
+    localStorage.removeItem("cabinet_item_" + id);
+  }
+
+  let ampm = sessionStorage.getItem("ampm") || "am";
+  let activeTab = sessionStorage.getItem("active_tab") || "routine";
+  let dictSub = sessionStorage.getItem("dict_sub") || "types";
+  let adminSection = sessionStorage.getItem("admin_sec") || "routine_am";
+  let adminUser = "";
+  let editingItem = null;
+  let pendingDeleteId = null;
+  let pendingDataAction = null;
+
+  try {
+    const s = JSON.parse(sessionStorage.getItem(KEY_SESSION) || "null");
+    if (s && s.username) adminUser = s.username;
+  } catch (e) {}
+
+  const skinChipsEl = document.getElementById("skinChips");
+  const skinSummaryEl = document.getElementById("skinSummary");
+  const routineListEl = document.getElementById("routineList");
+  const progressTextEl = document.getElementById("progressText");
+  const progressBarEl = document.getElementById("progressBar");
+  const dictSearchEl = document.getElementById("dictSearch");
+  const dictListEl = document.getElementById("dictList");
+  const cabinetListEl = document.getElementById("cabinetList");
+  const prodCatEl = document.getElementById("prodCat");
+  const cmpLeftEl = document.getElementById("cmpLeft");
+  const cmpRightEl = document.getElementById("cmpRight");
+  const cmpBoardEl = document.getElementById("cmpBoard");
+
+  function renderSkinChips() {
+    const cur = getSkin();
+    const found = SKIN_TYPES.find(s => s.id === cur) || SKIN_TYPES[0];
+    skinSummaryEl.textContent = "맞춤 기준: " + found.label;
+    skinChipsEl.innerHTML = SKIN_TYPES.map(s =>
+      '<button class="chip ' + (s.id === cur ? "active" : "") + '" data-skin="' + s.id + '" type="button">' + s.label + "</button>"
+    ).join("");
+    skinChipsEl.querySelectorAll(".chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        setSkin(btn.dataset.skin);
+        renderSkinChips();
+        renderRoutine();
+      });
+    });
+  }
+
+  function renderRoutine() {
+    const skin = getSkin();
+    const steps = ampm === "am" ? (appData.routine_am || []) : (appData.routine_pm || []);
+    const cab = loadCabinet();
+    let doneCount = 0;
+    if (!steps.length) {
+      routineListEl.innerHTML = '<div class="empty-state">등록된 순서가 없어요. 관리자 폴더에서 추가할 수 있어요.</div>';
+      progressTextEl.textContent = "0 / 0 완료";
+      progressBarEl.style.width = "0%";
+      return;
+    }
+    routineListEl.innerHTML = steps.map((st, idx) => {
+      const done = isStepDone(st.id);
+      if (done) doneCount++;
+      const matched = cab.filter(item => item.catId === st.catId && (item.time === "both" || item.time === ampm));
+      const matchedHtml = matched.length
+        ? '<div class="my-prod-tag">🪞 내 화장대: ' + matched.map(m => esc(m.name)).join(", ") + "</div>" : "";
+      const tipText = (st.tips && (st.tips[skin] || st.tips.normal)) || st.tip || "";
+      return '\n        <article class="step-card ' + (done ? "done" : "") + '">\n          <div class="step-top">\n            <div class="step-num">' + (idx + 1) + '</div>\n            <div class="step-title-box">\n              <h2 class="step-title">' + esc(st.title) + '</h2>\n              <p class="step-role">' + esc(st.role) + '</p>\n            </div>\n            <button class="stamp-btn" data-step="' + esc(st.id) + '" type="button">' + (done ? "발랐어요 ✓" : "체크") + '</button>\n          </div>\n          <div class="howto-box">\n            <div class="howto-svg">' + (SVGS[st.icon] || SVGS.tap) + '</div>\n            <div class="howto-text">\n              <span class="howto-amount">양: ' + esc(st.amount) + '</span>\n              <span>' + esc(st.how) + '</span>\n            </div>\n          </div>\n          ' + (tipText ? '<div class="tip-pill">💡 맞춤 팁: ' + esc(tipText) + "</div>" : "") + "\n          " + matchedHtml + "\n        </article>\n      ";
+    }).join("");
+    const pct = Math.round((doneCount / steps.length) * 100);
+    progressTextEl.textContent = doneCount + " / " + steps.length + " 완료";
+    progressBarEl.style.width = pct + "%";
+    routineListEl.querySelectorAll(".stamp-btn").forEach(btn => {
+      btn.addEventListener("click", () => { toggleStepDone(btn.dataset.step); renderRoutine(); });
+    });
+  }
+
+  function renderDict() {
+    const q = (dictSearchEl.value || "").trim().toLowerCase();
+    const map = { types: appData.dict_types || [], ingredients: appData.dict_ingredients || [], compat: appData.dict_compat || [] };
+    const items = map[dictSub] || [];
+    const filtered = q
+      ? items.filter(it => ((it.name || "") + " " + (it.tag || "") + " " + (it.desc || "") + " " + (it.meta || "")).toLowerCase().includes(q))
+      : items;
+    if (!filtered.length) {
+      dictListEl.innerHTML = '<div class="empty-state">내용이 없어요. 검색어를 바꾸거나 관리자 폴더에서 추가해 보세요!</div>';
+      return;
+    }
+    dictListEl.innerHTML = filtered.map(it => '\n      <article class="dict-card">\n        <div class="dict-head">\n          <h3 class="dict-title">' + esc(it.name) + '</h3>\n          <span class="tag ' + (it.warn ? "warn" : "") + '">' + esc(it.tag) + '</span>\n        </div>\n        <p class="dict-desc">' + esc(it.desc) + '</p>\n        <div class="dict-meta">' + esc(it.meta) + "</div>\n      </article>\n    ").join("");
+  }
+
+  function renderCabinet() {
+    const cab = loadCabinet();
+    const catMap = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+    cab.sort((a, b) => ((catMap[a.catId] ? catMap[a.catId].order : 99) - (catMap[b.catId] ? catMap[b.catId].order : 99)));
+    if (!cab.length) {
+      cabinetListEl.innerHTML = '<div class="empty-state">화장대가 비어 있어요. 위의 <b>+ 제품 추가</b> 버튼으로 담아 보세요!</div>';
+      return;
+    }
+    const timeLabel = { both: "아침·저녁", am: "아침용", pm: "저녁용" };
+    cabinetListEl.innerHTML = cab.map(item => {
+      const cat = catMap[item.catId] || { order: "-", name: "기타", life: "12개월" };
+      const openTxt = item.open ? " · 개봉 " + item.open + " (권장 " + cat.life + ")" : " · 권장기한 " + cat.life;
+      const memoTxt = item.memo ? '<div style="margin-top:5px;font-size:12.5px;">📝 ' + esc(item.memo) + "</div>" : "";
+      return '\n        <article class="cab-card">\n          <div style="min-width:0;flex:1;">\n            <span class="cab-order">' + cat.order + "단계 · " + esc(cat.name) + '</span>\n            <h3 class="cab-name">' + esc(item.name) + '</h3>\n            <p class="cab-info">' + (timeLabel[item.time] || "아침·저녁") + esc(openTxt) + "</p>\n            " + memoTxt + "\n          </div>\n          <button class=\"del-btn\" data-del=\"" + esc(item.id) + '" type="button">삭제</button>\n        </article>\n      ';
+    }).join("");
+    cabinetListEl.querySelectorAll(".del-btn").forEach(btn => {
+      btn.addEventListener("click", () => { deleteCabinetItem(btn.dataset.del); renderCabinet(); renderRoutine(); });
+    });
+  }
+
+  function renderCompare() {
+    const items = appData.compare || [];
+    if (!items.length) {
+      cmpLeftEl.innerHTML = ""; cmpRightEl.innerHTML = "";
+      cmpBoardEl.innerHTML = '<div class="empty-state">비교할 제품이 없어요. 관리자 폴더에서 추가할 수 있어요.</div>';
+      return;
+    }
+    const opts = items.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>").join("");
+    cmpLeftEl.innerHTML = opts;
+    cmpRightEl.innerHTML = opts;
+    let leftId = localStorage.getItem("compare_left");
+    let rightId = localStorage.getItem("compare_right");
+    if (!items.some(x => x.id === leftId)) leftId = items[0].id;
+    if (!items.some(x => x.id === rightId)) rightId = (items[3] || items[items.length - 1]).id;
+    cmpLeftEl.value = leftId;
+    cmpRightEl.value = rightId;
+    const L = items.find(x => x.id === leftId) || items[0];
+    const R = items.find(x => x.id === rightId) || items[0];
+    const ls = L.scores || { moist: 50, oil: 50, mild: 50 };
+    const rs = R.scores || { moist: 50, oil: 50, mild: 50 };
+    function bar(val, isRight) {
+      const v = Math.max(0, Math.min(100, Number(val) || 0));
+      return '<div class="meter ' + (isRight ? "right" : "") + '"><span style="width:' + v + '%"></span></div>';
+    }
+    cmpBoardEl.innerHTML = '\n      <div class="cmp-row">\n        <div class="cmp-row-title">💧 수분감 / 유분감 / 순함</div>\n        <div class="cmp-cols">\n          <div class="cmp-cell">\n            <div>수분 <b>' + ls.moist + "</b></div>" + bar(ls.moist, false) + '\n            <div style="margin-top:6px;">유분 <b>' + ls.oil + "</b></div>" + bar(ls.oil, false) + '\n            <div style="margin-top:6px;">순함 <b>' + ls.mild + "</b></div>" + bar(ls.mild, false) + '\n          </div>\n          <div class="cmp-cell">\n            <div>수분 <b>' + rs.moist + "</b></div>" + bar(rs.moist, true) + '\n            <div style="margin-top:6px;">유분 <b>' + rs.oil + "</b></div>" + bar(rs.oil, true) + '\n            <div style="margin-top:6px;">순함 <b>' + rs.mild + "</b></div>" + bar(rs.mild, true) + '\n          </div>\n        </div>\n      </div>\n      <div class="cmp-row"><div class="cmp-row-title">👍 좋은 점</div><div class="cmp-cols"><div class="cmp-cell">' + esc(L.pros) + '</div><div class="cmp-cell">' + esc(R.pros) + '</div></div></div>\n      <div class="cmp-row"><div class="cmp-row-title">👎 아쉬운 점</div><div class="cmp-cols"><div class="cmp-cell">' + esc(L.cons) + '</div><div class="cmp-cell">' + esc(R.cons) + '</div></div></div>\n      <div class="cmp-row"><div class="cmp-row-title">🎯 누구에게 잘 맞을까요?</div><div class="cmp-cols"><div class="cmp-cell"><b>' + esc(L.best) + '</b></div><div class="cmp-cell"><b>' + esc(R.best) + "</b></div></div></div>\n    ";
+  }
+
+  function renderAllPublic() {
+    renderRoutine();
+    renderDict();
+    renderCabinet();
+    renderCompare();
+  }
+
+  // ── 관리자 ──────────────────────────────────────────────
+  const adminLoginView = document.getElementById("adminLoginView");
+  const adminAppView = document.getElementById("adminAppView");
+  const loginMsg = document.getElementById("loginMsg");
+  const adminListEl = document.getElementById("adminList");
+  const adminEditorBox = document.getElementById("adminEditorBox");
+  const editorFieldsEl = document.getElementById("editorFields");
+  const editorMsg = document.getElementById("editorMsg");
+  const credBox = document.getElementById("credBox");
+  const credMsg = document.getElementById("credMsg");
+  const dataMsg = document.getElementById("dataMsg");
+  const dataConfirmBar = document.getElementById("dataConfirmBar");
+  const dataConfirmText = document.getElementById("dataConfirmText");
+
+  function showMsg(el, text, kind) {
+    el.textContent = text;
+    el.className = "msg-bar " + (kind === "ok" ? "ok" : kind === "info" ? "info" : "err");
+  }
+  function clearMsg(el) { el.className = "msg-bar"; el.textContent = ""; }
+
+  function updateAdminView() {
+    if (adminUser) {
+      adminLoginView.style.display = "none";
+      adminAppView.style.display = "block";
+      document.getElementById("adminUserLabel").textContent = adminUser;
+      renderAdminList();
+    } else {
+      adminLoginView.style.display = "block";
+      adminAppView.style.display = "none";
+    }
+  }
+
+  document.getElementById("loginBtn").addEventListener("click", () => {
+    clearMsg(loginMsg);
+    const username = document.getElementById("loginId").value.trim();
+    const password = document.getElementById("loginPw").value;
+    const auth = getAuth();
+    const ok = username === auth.username && sha256hex(auth.salt + ":" + password) === auth.hash;
+    if (!ok) { showMsg(loginMsg, "아이디 또는 비밀번호가 맞지 않아요.", "err"); return; }
+    adminUser = username;
+    sessionStorage.setItem(KEY_SESSION, JSON.stringify({ username: username, at: Date.now() }));
+    document.getElementById("loginPw").value = "";
+    updateAdminView();
+  });
+  document.getElementById("loginPw").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("loginBtn").click();
+  });
+
+  document.getElementById("logoutBtn").addEventListener("click", () => {
+    adminUser = "";
+    sessionStorage.removeItem(KEY_SESSION);
+    adminEditorBox.classList.remove("open");
+    credBox.style.display = "none";
+    pendingDeleteId = null;
+    clearMsg(dataMsg);
+    dataConfirmBar.classList.remove("open");
+    updateAdminView();
+  });
+
+  document.getElementById("toggleCredBtn").addEventListener("click", () => {
+    clearMsg(credMsg);
+    document.getElementById("newAdminId").value = getAuth().username;
+    credBox.style.display = credBox.style.display === "none" ? "block" : "none";
+  });
+  document.getElementById("cancelCredBtn").addEventListener("click", () => { credBox.style.display = "none"; });
+  document.getElementById("saveCredBtn").addEventListener("click", () => {
+    clearMsg(credMsg);
+    const username = document.getElementById("newAdminId").value.trim();
+    const password = document.getElementById("newAdminPw").value;
+    if (username.length < 2) { showMsg(credMsg, "아이디는 2글자 이상으로 정해 주세요.", "err"); return; }
+    if (password.length < 4) { showMsg(credMsg, "비밀번호는 4글자 이상으로 정해 주세요.", "err"); return; }
+    const salt = randomSalt();
+    saveAuth({ username: username, salt: salt, hash: sha256hex(salt + ":" + password) });
+    adminUser = username;
+    sessionStorage.setItem(KEY_SESSION, JSON.stringify({ username: username, at: Date.now() }));
+    document.getElementById("adminUserLabel").textContent = adminUser;
+    document.getElementById("newAdminPw").value = "";
+    showMsg(credMsg, "아이디와 비밀번호가 변경됐어요! 다음 로그인부터 이 정보를 쓰세요.", "ok");
+  });
+
+  // 데이터 백업 / 복원
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    const payload = { app: "cosmetic-guide", version: 1, exported_at: new Date().toISOString(), data: appData };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date();
+    const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+    a.href = url;
+    a.download = "화장품-가이드-백업-" + stamp + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showMsg(dataMsg, "백업 파일을 내려받았어요. 새 휴대폰이나 다른 브라우저에서 '불러오기'로 복원하세요.", "ok");
+  });
+
+  document.getElementById("importBtn").addEventListener("click", () => {
+    clearMsg(dataMsg);
+    document.getElementById("importFile").value = "";
+    document.getElementById("importFile").click();
+  });
+  document.getElementById("importFile").addEventListener("change", ev => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let parsed = null;
+      try { parsed = JSON.parse(String(reader.result)); } catch (e) { parsed = null; }
+      const data = parsed && parsed.data ? parsed.data : parsed;
+      const valid = data && SECTIONS.some(k => Array.isArray(data[k]));
+      if (!valid) { showMsg(dataMsg, "이 파일은 화장품 가이드 백업 파일이 아니에요.", "err"); return; }
+      pendingDataAction = { type: "import", data: data };
+      dataConfirmText.textContent = "이 백업 파일로 지금 내용을 덮어쓸까요? (" + (data.routine_am || []).length + "개 순서 등)";
+      dataConfirmBar.classList.add("open");
+      clearMsg(dataMsg);
+    };
+    reader.onerror = () => showMsg(dataMsg, "파일을 읽지 못했어요. 다시 시도해 주세요.", "err");
+    reader.readAsText(file);
+  });
+
+  document.getElementById("resetDataBtn").addEventListener("click", () => {
+    clearMsg(dataMsg);
+    pendingDataAction = { type: "reset" };
+    dataConfirmText.textContent = "모든 수정 내용을 지우고 처음 상태로 되돌릴까요?";
+    dataConfirmBar.classList.add("open");
+  });
+  document.getElementById("dataConfirmCancel").addEventListener("click", () => {
+    pendingDataAction = null;
+    dataConfirmBar.classList.remove("open");
+  });
+  document.getElementById("dataConfirmOk").addEventListener("click", () => {
+    if (!pendingDataAction) return;
+    if (pendingDataAction.type === "reset") {
+      appData = clone(SEED);
+      saveData();
+      showMsg(dataMsg, "처음 상태로 되돌렸어요.", "ok");
+    } else if (pendingDataAction.type === "import") {
+      const src = pendingDataAction.data;
+      const next = {};
+      SECTIONS.forEach(k => {
+        next[k] = Array.isArray(src[k]) ? src[k].filter(x => x && typeof x === "object" && x.id) : clone(SEED[k]);
+      });
+      appData = next;
+      saveData();
+      showMsg(dataMsg, "백업 내용을 불러왔어요.", "ok");
+    }
+    pendingDataAction = null;
+    dataConfirmBar.classList.remove("open");
+    pendingDeleteId = null;
+    adminEditorBox.classList.remove("open");
+    renderAllPublic();
+    renderAdminList();
+  });
+
+  function renderAdminList() {
+    const list = appData[adminSection] || [];
+    document.getElementById("adminCountLabel").textContent = "총 " + list.length + "개 항목";
+    if (!list.length) {
+      adminListEl.innerHTML = '<div class="empty-state">항목이 없어요. 위의 <b>+ 새 항목 추가</b> 버튼을 눌러 보세요.</div>';
+      return;
+    }
+    adminListEl.innerHTML = list.map((it, idx) => {
+      const title = it.title || it.name || "(제목 없음)";
+      const sub = it.role || it.desc || it.pros || "";
+      const isDelConfirm = pendingDeleteId === it.id;
+      return '\n        <article class="admin-item">\n          <div class="admin-item-info">\n            <h3 class="admin-item-title">' + (idx + 1) + ". " + esc(title) + '</h3>\n            <p class="admin-item-sub">' + esc(sub) + '</p>\n          </div>\n          <div class="admin-item-btns">\n            ' + (isDelConfirm
+              ? '<button class="btn-danger" data-adm-del-ok="' + esc(it.id) + '" type="button">삭제 확인</button>\n                 <button class="btn-ghost" data-adm-del-no="1" type="button">취소</button>'
+              : '<button class="order-btn" data-move="up" data-id="' + esc(it.id) + '" type="button" title="위로"' + (idx === 0 ? " disabled" : "") + '>↑</button>\n                 <button class="order-btn" data-move="down" data-id="' + esc(it.id) + '" type="button" title="아래로"' + (idx === list.length - 1 ? " disabled" : "") + '>↓</button>\n                 <button class="btn-ghost" data-adm-edit="' + esc(it.id) + '" type="button">수정</button>\n                 <button class="del-btn" data-adm-del="' + esc(it.id) + '" type="button">삭제</button>') + "\n          </div>\n        </article>\n      ";
+    }).join("");
+
+    adminListEl.querySelectorAll("[data-adm-edit]").forEach(b => {
+      b.addEventListener("click", () => openEditor(appData[adminSection].find(x => x.id === b.dataset.admEdit)));
+    });
+    adminListEl.querySelectorAll("[data-adm-del]").forEach(b => {
+      b.addEventListener("click", () => { pendingDeleteId = b.dataset.admDel; renderAdminList(); });
+    });
+    adminListEl.querySelectorAll("[data-adm-del-no]").forEach(b => {
+      b.addEventListener("click", () => { pendingDeleteId = null; renderAdminList(); });
+    });
+    adminListEl.querySelectorAll("[data-adm-del-ok]").forEach(b => {
+      b.addEventListener("click", () => {
+        const id = b.dataset.admDelOk;
+        appData[adminSection] = appData[adminSection].filter(x => x.id !== id);
+        pendingDeleteId = null;
+        saveData();
+        renderAllPublic();
+        renderAdminList();
+      });
+    });
+    adminListEl.querySelectorAll("[data-move]").forEach(b => {
+      b.addEventListener("click", () => {
+        const list = appData[adminSection];
+        const i = list.findIndex(x => x.id === b.dataset.id);
+        const j = b.dataset.move === "up" ? i - 1 : i + 1;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+        saveData();
+        renderAllPublic();
+        renderAdminList();
+      });
+    });
+  }
+
+  function openEditor(item) {
+    clearMsg(editorMsg);
+    editingItem = item ? JSON.parse(JSON.stringify(item)) : null;
+    document.getElementById("editorTitle").textContent = item ? "항목 수정하기" : "새 항목 추가하기";
+    const sec = adminSection;
+
+    if (sec === "routine_am" || sec === "routine_pm") {
+      const v = item || { title: "", catId: "toner", role: "", amount: "", how: "", icon: "tap", tips: {} };
+      const tips = v.tips || {};
+      const catOpts = CATEGORIES.map(c => '<option value="' + c.id + '"' + (v.catId === c.id ? " selected" : "") + ">" + c.name + "</option>").join("");
+      editorFieldsEl.innerHTML = '\n        <div class="form-grid">\n          <div class="field"><label>단계 제목</label><input id="ed_title" value="' + esc(v.title) + '"></div>\n          <div class="field"><label>연결 화장품 종류</label><select id="ed_cat">' + catOpts + '</select></div>\n          <div class="field"><label>아이콘</label>\n            <select id="ed_icon">\n              <option value="wash"' + (v.icon === "wash" ? " selected" : "") + '>물방울(세안)</option>\n              <option value="drop"' + (v.icon === "drop" ? " selected" : "") + '>병(토너/세럼)</option>\n              <option value="tap"' + (v.icon === "tap" ? " selected" : "") + '>톡톡(크림/일반)</option>\n              <option value="sun"' + (v.icon === "sun" ? " selected" : "") + '>태양(선크림)</option>\n            </select>\n          </div>\n        </div>\n        <div class="field" style="margin-top:8px;"><label>쉬운 역할 설명</label><input id="ed_role" value="' + esc(v.role) + '"></div>\n        <div class="field" style="margin-top:8px;"><label>사용량</label><input id="ed_amount" value="' + esc(v.amount) + '"></div>\n        <div class="field" style="margin-top:8px;"><label>바르는 방법</label><textarea id="ed_how">' + esc(v.how) + '</textarea></div>\n        <div class="form-grid" style="margin-top:8px;">\n          <div class="field"><label>중성 피부 팁</label><input id="ed_tip_normal" value="' + esc(tips.normal || "") + '"></div>\n          <div class="field"><label>건성 피부 팁</label><input id="ed_tip_dry" value="' + esc(tips.dry || "") + '"></div>\n          <div class="field"><label>지성 피부 팁</label><input id="ed_tip_oily" value="' + esc(tips.oily || "") + '"></div>\n          <div class="field"><label>복합성 피부 팁</label><input id="ed_tip_combo" value="' + esc(tips.combo || "") + '"></div>\n          <div class="field"><label>민감성 피부 팁</label><input id="ed_tip_sensitive" value="' + esc(tips.sensitive || "") + '"></div>\n        </div>\n      ';
+    } else if (sec === "dict_types" || sec === "dict_ingredients" || sec === "dict_compat") {
+      const v = item || { name: "", tag: "", desc: "", meta: "", warn: false };
+      editorFieldsEl.innerHTML = '\n        <div class="form-grid">\n          <div class="field"><label>제목</label><input id="ed_name" value="' + esc(v.name) + '"></div>\n          <div class="field"><label>배지 (짧은 키워드)</label><input id="ed_tag" value="' + esc(v.tag) + '"></div>\n          ' + (sec === "dict_compat" ? '<div class="field"><label>주의 표시 색</label><select id="ed_warn"><option value="1"' + (v.warn ? " selected" : "") + '>주의(주황/빨강)</option><option value="0"' + (!v.warn ? " selected" : "") + '>추천(초록)</option></select></div>' : "") + '\n        </div>\n        <div class="field" style="margin-top:8px;"><label>쉬운 설명</label><textarea id="ed_desc">' + esc(v.desc) + '</textarea></div>\n        <div class="field" style="margin-top:8px;"><label>핵심 팁 / 차이점 / 궁합 메모</label><textarea id="ed_meta">' + esc(v.meta) + "</textarea></div>\n      ";
+    } else if (sec === "compare") {
+      const v = item || { name: "", scores: { moist: 70, oil: 30, mild: 80 }, pros: "", cons: "", best: "" };
+      const sc = v.scores || { moist: 70, oil: 30, mild: 80 };
+      editorFieldsEl.innerHTML = '\n        <div class="form-grid">\n          <div class="field"><label>제품 또는 종류 이름</label><input id="ed_name" value="' + esc(v.name) + '"></div>\n          <div class="field"><label>수분감 (0~100)</label><input id="ed_moist" type="number" min="0" max="100" value="' + sc.moist + '"></div>\n          <div class="field"><label>유분감 (0~100)</label><input id="ed_oil" type="number" min="0" max="100" value="' + sc.oil + '"></div>\n          <div class="field"><label>순함 (0~100)</label><input id="ed_mild" type="number" min="0" max="100" value="' + sc.mild + '"></div>\n          <div class="field"><label>추천 피부</label><input id="ed_best" value="' + esc(v.best) + '"></div>\n        </div>\n        <div class="field" style="margin-top:8px;"><label>👍 좋은 점</label><textarea id="ed_pros">' + esc(v.pros) + '</textarea></div>\n        <div class="field" style="margin-top:8px;"><label>👎 아쉬운 점</label><textarea id="ed_cons">' + esc(v.cons) + "</textarea></div>\n      ";
+    }
+    adminEditorBox.classList.add("open");
+    adminEditorBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  document.getElementById("adminNewBtn").addEventListener("click", () => openEditor(null));
+  document.getElementById("editorCancelBtn").addEventListener("click", () => adminEditorBox.classList.remove("open"));
+  document.getElementById("editorSaveBtn").addEventListener("click", () => {
+    clearMsg(editorMsg);
+    const sec = adminSection;
+    let payloadItem = { id: editingItem ? editingItem.id : "" };
+
+    if (sec === "routine_am" || sec === "routine_pm") {
+      const title = document.getElementById("ed_title").value.trim();
+      if (!title) { showMsg(editorMsg, "제목을 입력해 주세요.", "err"); return; }
+      payloadItem = Object.assign(payloadItem, {
+        title: title,
+        catId: document.getElementById("ed_cat").value,
+        icon: document.getElementById("ed_icon").value,
+        role: document.getElementById("ed_role").value.trim(),
+        amount: document.getElementById("ed_amount").value.trim(),
+        how: document.getElementById("ed_how").value.trim(),
+        tips: {
+          normal: document.getElementById("ed_tip_normal").value.trim(),
+          dry: document.getElementById("ed_tip_dry").value.trim(),
+          oily: document.getElementById("ed_tip_oily").value.trim(),
+          combo: document.getElementById("ed_tip_combo").value.trim(),
+          sensitive: document.getElementById("ed_tip_sensitive").value.trim()
+        }
+      });
+    } else if (sec === "dict_types" || sec === "dict_ingredients" || sec === "dict_compat") {
+      const name = document.getElementById("ed_name").value.trim();
+      if (!name) { showMsg(editorMsg, "제목을 입력해 주세요.", "err"); return; }
+      payloadItem = Object.assign(payloadItem, {
+        name: name,
+        tag: document.getElementById("ed_tag").value.trim(),
+        desc: document.getElementById("ed_desc").value.trim(),
+        meta: document.getElementById("ed_meta").value.trim(),
+        warn: sec === "dict_compat" ? document.getElementById("ed_warn").value === "1" : false
+      });
+    } else if (sec === "compare") {
+      const name = document.getElementById("ed_name").value.trim();
+      if (!name) { showMsg(editorMsg, "이름을 입력해 주세요.", "err"); return; }
+      payloadItem = Object.assign(payloadItem, {
+        name: name,
+        scores: {
+          moist: Number(document.getElementById("ed_moist").value) || 0,
+          oil: Number(document.getElementById("ed_oil").value) || 0,
+          mild: Number(document.getElementById("ed_mild").value) || 0
+        },
+        pros: document.getElementById("ed_pros").value.trim(),
+        cons: document.getElementById("ed_cons").value.trim(),
+        best: document.getElementById("ed_best").value.trim()
+      });
+    }
+
+    const list = appData[sec];
+    if (payloadItem.id) {
+      const i = list.findIndex(x => x.id === payloadItem.id);
+      if (i >= 0) list[i] = Object.assign({}, list[i], payloadItem);
+      else list.push(Object.assign({}, payloadItem, { id: nextId(sec) }));
+    } else {
+      payloadItem.id = nextId(sec);
+      list.push(payloadItem);
+    }
+    if (!saveData()) { showMsg(editorMsg, "저장 공간이 부족해 저장하지 못했어요.", "err"); return; }
+    adminEditorBox.classList.remove("open");
+    editingItem = null;
+    renderAllPublic();
+    renderAdminList();
+    showMsg(dataMsg, "저장했어요. 바로 화면에 반영됐습니다.", "ok");
+  });
+
+  document.querySelectorAll("#adminSectionTabs .sub-tab").forEach(b => {
+    b.classList.toggle("active", b.dataset.sec === adminSection);
+    b.addEventListener("click", () => {
+      adminSection = b.dataset.sec;
+      sessionStorage.setItem("admin_sec", adminSection);
+      pendingDeleteId = null;
+      adminEditorBox.classList.remove("open");
+      document.querySelectorAll("#adminSectionTabs .sub-tab").forEach(x => x.classList.toggle("active", x.dataset.sec === adminSection));
+      renderAdminList();
+    });
+  });
+
+  // ── 초기화 & 이벤트 ─────────────────────────────────────
+  prodCatEl.innerHTML = CATEGORIES.map(c => '<option value="' + c.id + '">' + c.order + "단계 · " + c.name + "</option>").join("");
+  cmpLeftEl.addEventListener("change", () => { localStorage.setItem("compare_left", cmpLeftEl.value); renderCompare(); });
+  cmpRightEl.addEventListener("change", () => { localStorage.setItem("compare_right", cmpRightEl.value); renderCompare(); });
+
+  function switchTab(tab) {
+    activeTab = tab;
+    sessionStorage.setItem("active_tab", tab);
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    const panel = document.getElementById("panel-" + tab);
+    if (panel) panel.classList.add("active");
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    window.scrollTo({ top: 0 });
+  }
+  document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+  document.querySelectorAll(".ampm-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.ampm === ampm);
+    b.addEventListener("click", () => {
+      ampm = b.dataset.ampm;
+      sessionStorage.setItem("ampm", ampm);
+      document.querySelectorAll(".ampm-btn").forEach(x => x.classList.toggle("active", x.dataset.ampm === ampm));
+      renderRoutine();
+    });
+  });
+
+  document.getElementById("resetRoutineBtn").addEventListener("click", () => {
+    const steps = ampm === "am" ? (appData.routine_am || []) : (appData.routine_pm || []);
+    steps.forEach(st => localStorage.setItem("routine_" + st.id, "0"));
+    renderRoutine();
+  });
+
+  document.querySelectorAll("#dictTabs .sub-tab").forEach(b => {
+    b.classList.toggle("active", b.dataset.sub === dictSub);
+    b.addEventListener("click", () => {
+      dictSub = b.dataset.sub;
+      sessionStorage.setItem("dict_sub", dictSub);
+      document.querySelectorAll("#dictTabs .sub-tab").forEach(x => x.classList.toggle("active", x.dataset.sub === dictSub));
+      renderDict();
+    });
+  });
+  dictSearchEl.addEventListener("input", renderDict);
+
+  const addFormEl = document.getElementById("addForm");
+  document.getElementById("toggleAddBtn").addEventListener("click", () => addFormEl.classList.toggle("open"));
+  document.getElementById("cancelAddBtn").addEventListener("click", () => addFormEl.classList.remove("open"));
+  document.getElementById("saveProdBtn").addEventListener("click", () => {
+    const nameEl = document.getElementById("prodName");
+    const name = nameEl.value.trim();
+    if (!name) { nameEl.focus(); nameEl.style.borderColor = "var(--accent)"; return; }
+    nameEl.style.borderColor = "";
+    saveCabinetItem({
+      id: "p_" + Date.now(),
+      name: name,
+      catId: prodCatEl.value,
+      time: document.getElementById("prodTime").value,
+      open: document.getElementById("prodOpen").value,
+      memo: document.getElementById("prodMemo").value.trim()
+    });
+    nameEl.value = "";
+    document.getElementById("prodMemo").value = "";
+    addFormEl.classList.remove("open");
+    renderCabinet();
+    renderRoutine();
+  });
+
+  switchTab(activeTab);
+  renderSkinChips();
+  renderAllPublic();
+  updateAdminView();
+})();
+</script>
+</body>
+</html>
