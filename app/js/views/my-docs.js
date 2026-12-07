@@ -117,10 +117,10 @@ function docRowTemplate(input, doc) {
            </div>`
         : `<p class="tiny muted">${esc(doc.empty)}</p>`}
       <div class="my-doc-file__actions">
-        <label class="btn ${row ? 'btn--quiet' : 'btn--primary'} btn--sm">
+        <button class="btn ${row ? 'btn--quiet' : 'btn--primary'} btn--sm" type="button" data-doc-pick="${esc(doc.key)}">
           ${row ? '교체' : '등록'}
-          <input type="file" accept="image/*,application/pdf" hidden data-doc-input="${esc(doc.key)}">
-        </label>
+        </button>
+        <input type="file" accept="image/*,application/pdf" hidden data-doc-input="${esc(doc.key)}">
         ${row ? `<button class="btn btn--sm btn--ghost" type="button" data-doc-view="${esc(doc.key)}">보기</button>` : ''}
         ${row ? `<button class="btn btn--sm btn--danger" type="button" data-doc-remove="${esc(doc.key)}">삭제</button>` : ''}
       </div>
@@ -334,6 +334,13 @@ export function createMyDocs({ onChange = () => {} } = {}) {
     if (event.target.closest('[data-my-docs-close]')) {
       state.open = false;
       onChange();
+      return true;
+    }
+    const pick = event.target.closest('[data-doc-pick]');
+    if (pick) {
+      const key = pick.dataset.docPick;
+      const input = document.querySelector(`[data-doc-input="${key}"]`);
+      if (input) input.click();
       return true;
     }
     const view = event.target.closest('[data-doc-view]');
