@@ -11280,6 +11280,8 @@ export class Store {
       phone: toText(payload.phone) || contract.phone,
       address: toText(payload.address) || contract.address,
       bizNumber: toText(payload.bizNumber) || contract.bizNumber,
+      // v2.32.0 — 사업자등록증이 없는 분은 주민등록번호를 받아 저장합니다(화면 표시는 원본 그대로).
+      residentId: toText(payload.residentId) || contract.residentId,
       birthDate: toText(payload.birthDate) || contract.birthDate,
       bankName: toText(payload.bankName) || contract.bankName,
       bankAccount: toText(payload.bankAccount) || contract.bankAccount,
@@ -11293,9 +11295,33 @@ export class Store {
       history: withHistory(contract.history, makeHistoryEntry({
         actor: contract.name || '직원',
         action: '직원 계약 체결',
-        note: `${contract.no} · 서명 ${toText(payload.signedDate) || todayISO()}`,
+        // v2.32.0 — 동의 체크 후 서명했다는 사실을 이력에 남깁니다.
+        note: `${contract.no} · 서명 ${toText(payload.signedDate) || todayISO()}${toText(payload.consentAt) ? ' · 동의 확인' : ''}`,
       })),
     });
+
+    // v2.32.0 — 화면(quote-contract.js)을 우회해도 빈 계약서가 체결되지 않도록
+    //  저장 직전에 필수 항목을 한 번 더 확인합니다(예전에는 서명 유무만 봤습니다).
+    {
+      const businessSign = contract.settlementType === 'business';
+      const digitsOf = (value) => String(value || '').replace(/[^0-9]/g, '');
+      const missingSign = [];
+      if (!String(next.name || '').trim()) missingSign.push('성명');
+      if (digitsOf(next.phone).length < 9) missingSign.push('연락처');
+      if (!String(next.address || '').trim()) missingSign.push(businessSign ? '사업장 주소' : '주소');
+      if (businessSign) {
+        if (!String(next.companyName || '').trim()) missingSign.push('상호');
+        if (digitsOf(next.bizNumber).length !== 10) missingSign.push('사업자등록번호(10자리)');
+      } else if (digitsOf(next.residentId).length !== 13) {
+        missingSign.push('주민등록번호(13자리)');
+      }
+      if (missingSign.length) {
+        throw new StoreError(
+          'missing-required',
+          `${missingSign.join(' · ')}이(가) 비어 있어 계약을 체결할 수 없습니다.`,
+        );
+      }
+    }
     await this.adapter.put('staffContracts', next);
 
     // 서명한 직원의 계정에 별첨 업장을 배정하고, 업장에도 이 계약 id를 남깁니다.

@@ -1385,9 +1385,16 @@ function staffTerms(contract, siteNames) {
   ];
 }
 
-export function staffSheetHtml(contract, siteNames = []) {
+export function staffSheetHtml(contract, siteNames = [], { editable = false } = {}) {
   const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
   const signed = contract.status === 'signed';
+  // v2.32.0 — 정산 방식에 따라 받아야 하는 번호가 다릅니다.
+  //  사업자(부가세 별도)면 사업자등록번호, 그 외(프리랜서 3.3% · 도급)면 주민등록번호.
+  const business = contract.settlementType === 'business';
+  // 예전 계약서는 한 칸(bizNumber)에 두 번호를 함께 받았습니다 — 그 값을 그대로 보여 줍니다.
+  const numberValue = business
+    ? contract.bizNumber || contract.residentId || ''
+    : contract.residentId || contract.bizNumber || '';
   const total =
     contract.employmentType === 'daily'
       ? contract.dailyAmount
@@ -1419,12 +1426,25 @@ export function staffSheetHtml(contract, siteNames = []) {
         <section>
           <h2>직원 (을)</h2>
           <dl>
-            <dt>성명</dt><dd><strong>${esc(contract.name)}</strong></dd>
+            <dt>성명</dt>${subcontractField('sub-name', '성명', contract.name, editable, { placeholder: '성명', required: true })}
             <dt>직함</dt><dd>${esc(contract.roleTitle || '-')}</dd>
-            <dt>연락처</dt><dd>${esc(contract.phone)}</dd>
+            <dt>연락처</dt>${subcontractField('sub-phone', '연락처', contract.phone, editable, { placeholder: '010-0000-0000', required: true })}
+            <dt>주소</dt>${subcontractField('sub-address', '주소', contract.address, editable, {
+              placeholder: business ? '사업장 주소' : '주소 (사업장이 없으면 자택 주소)',
+              required: true,
+            })}
             <dt>생년월일</dt><dd>${esc(contract.birthDate || '-')}</dd>
-            <dt>${contract.employmentType === 'daily' ? '주민번호' : '사업자등록번호'}</dt><dd>${esc(contract.bizNumber || contract.residentId || '-')}</dd>
-            <dt>계좌</dt><dd>${esc(contract.bankName)} ${esc(contract.bankAccount || '-')} (${esc(contract.accountHolder)})</dd>
+            ${business
+              ? `<dt>상호</dt>${subcontractField('sub-company', '상호', contract.companyName, editable, { placeholder: '상호(사업자명)', required: true })}
+                 <dt>사업자등록번호</dt>${subcontractField('sub-biz', '사업자등록번호', numberValue, editable, { placeholder: '000-00-00000', required: true, inputmode: 'numeric' })}`
+              : `<dt>주민등록번호</dt>${subcontractField('sub-res', '주민등록번호', numberValue, editable, { placeholder: '000000-0000000', required: true, inputmode: 'numeric' })}`}
+            <dt>계좌</dt>${subcontractField(
+              'sub-account',
+              '계좌',
+              `${contract.bankName || ''} ${contract.bankAccount || ''} ${contract.accountHolder ? `(${contract.accountHolder})` : ''}`.trim(),
+              editable,
+              { placeholder: '은행명 계좌번호 / 예금주' },
+            )}
           </dl>
         </section>
       </div>
@@ -1585,12 +1605,19 @@ function subcontractClauses(contract) {
   ];
 }
 
-function subcontractField(id, label, value, editable, { placeholder = '', type = 'text' } = {}) {
-  if (!editable) return `<dd><strong>${esc(value || '미정')}</strong></dd>`;
-  return `<dd><input class="doc-input" id="${id}" type="${type}" value="${esc(value || '')}" placeholder="${esc(placeholder)}"></dd>`;
+function subcontractField(id, label, value, editable, { placeholder = '', type = 'text', required = false, inputmode = '' } = {}) {
+  if (!editable) return `<dd><strong>${esc(String(value || '').trim() || '미정')}</strong></dd>`;
+  return `<dd><input class="doc-input" id="${id}" type="${type}" value="${esc(value || '')}" placeholder="${esc(placeholder)}"${
+    required ? ' data-req="1"' : ''
+  }${inputmode ? ` inputmode="${esc(inputmode)}" autocomplete="off"` : ''} aria-label="${esc(label)}"></dd>`;
 }
 
 function subcontractPartiesHtml(contract, editable) {
+  // v2.32.0 — 정산 방식에 따라 "을"에게 받는 번호가 다릅니다(사업자등록번호 / 주민등록번호).
+  const business = contract.settlementType === 'business';
+  const numberValue = business
+    ? contract.bizNumber || contract.residentId || ''
+    : contract.residentId || contract.bizNumber || '';
   return `
     <div class="sub-parties">
       <section class="sub-party">
@@ -1607,12 +1634,28 @@ function subcontractPartiesHtml(contract, editable) {
       <section class="sub-party sub-party--me">
         <h2>수급인 (이하 "을"이라 한다)</h2>
         <dl>
-          <dt>회사명(상호)</dt>${subcontractField('sub-company', '회사명(상호)', contract.companyName || contract.name, editable, { placeholder: '예: 블링블링크린 / ○○청소 (법인)' })}
-          <dt>대표자</dt>${subcontractField('sub-name', '대표자', contract.name, editable, { placeholder: '성명' })}
-          <dt>사업자등록번호<br>/ 주민등록번호</dt>${subcontractField('sub-biz', '사업자등록번호(주민번호)', contract.bizNumber || contract.residentId, editable, { placeholder: '000-00-00000 (없으면 비워 두세요)' })}
-          <dt>주소</dt>${subcontractField('sub-address', '주소', contract.address, editable, { placeholder: '사업장 또는 거주지 주소' })}
-          <dt>연락처</dt>${subcontractField('sub-phone', '연락처', contract.phone, editable, { placeholder: '010-0000-0000' })}
-          <dt>입금 계좌</dt>${subcontractField('sub-account', '입금 계좌', `${contract.bankName || ''} ${contract.bankAccount || ''}`.trim() ? `${contract.bankName || ''} ${contract.bankAccount || ''} (${contract.accountHolder || ''})`.trim() : '', editable, { placeholder: '은행명 계좌번호 / 예금주' })}
+          ${
+            /* v2.32.0 — 사업자 정산일 때만 상호·사업자등록번호를 받습니다.
+               사업자등록증이 없는 분은 주민등록번호와 주소(사업장이 없으면 자택)를 적습니다. */
+            business
+              ? `<dt>회사명(상호)</dt>${subcontractField('sub-company', '회사명(상호)', contract.companyName, editable, { placeholder: '예: 블링블링크린 / ○○청소 (법인)', required: true })}
+                 <dt>대표자</dt>${subcontractField('sub-name', '대표자', contract.name, editable, { placeholder: '성명', required: true })}
+                 <dt>사업자등록번호</dt>${subcontractField('sub-biz', '사업자등록번호', numberValue, editable, { placeholder: '000-00-00000', required: true, inputmode: 'numeric' })}`
+              : `<dt>대표자</dt>${subcontractField('sub-name', '대표자', contract.name, editable, { placeholder: '성명', required: true })}
+                 <dt>주민등록번호</dt>${subcontractField('sub-res', '주민등록번호', numberValue, editable, { placeholder: '000000-0000000', required: true, inputmode: 'numeric' })}`
+          }
+          <dt>주소</dt>${subcontractField('sub-address', '주소', contract.address, editable, {
+            placeholder: business ? '사업장 주소' : '주소 (사업장이 없으면 자택 주소)',
+            required: true,
+          })}
+          <dt>연락처</dt>${subcontractField('sub-phone', '연락처', contract.phone, editable, { placeholder: '010-0000-0000', required: true })}
+          <dt>입금 계좌</dt>${subcontractField(
+            'sub-account',
+            '입금 계좌',
+            `${contract.bankName || ''} ${contract.bankAccount || ''} ${contract.accountHolder ? `(${contract.accountHolder})` : ''}`.trim(),
+            editable,
+            { placeholder: '은행명 계좌번호 / 예금주' },
+          )}
         </dl>
       </section>
     </div>`;
@@ -1798,7 +1841,11 @@ export function subcontractSheetHtml(contract, { sites = [], editable = false, b
             <strong>을 (수급인)</strong>
             <span>회사명: ${esc(contract.companyName || contract.name || '')}</span>
             <span>대표자: ${esc(contract.name || '')} ${contract.signature ? '<span class="doc__signed">서명 완료</span>' : '<span class="doc__seal-slot">(인)</span>'}</span>
-            <span>사업자등록번호: ${esc(contract.bizNumber || contract.residentId || '')}</span>
+            <span>${contract.settlementType === 'business' ? '사업자등록번호' : '주민등록번호'}: ${esc(
+              contract.settlementType === 'business'
+                ? contract.bizNumber || contract.residentId || ''
+                : contract.residentId || contract.bizNumber || '',
+            )}</span>
           </div>
         </div>
         ${contract.signature ? `<div class="sign-pad sign-pad--done"><div class="sign-pad__head"><span>을 전자서명</span><span>${esc(fmtDateDot(contract.signedDate))}</span></div><img class="sign-pad__image" src="${esc(contract.signature)}" alt="직원 전자서명"></div>` : ''}
@@ -1856,6 +1903,188 @@ function paintAnnexAck(value) {
   });
 }
 
+/**
+ * v2.32.0 — 직원 계약서 서명 전 확인(필수 항목 · 동의).
+ *
+ * 왜 필요한가: 예전에는 [직원 서명 완료]를 누를 때 **성명 하나만** 검사했고,
+ *  사업자등록번호/주민등록번호 칸은 안내문이 “없으면 비워 두세요”였습니다.
+ *  그 결과 주소·번호가 빈 채로 체결된 계약서가 생겼습니다(2026-12-08 S-2026-006 이아름).
+ *  이제는 정산 방식에 맞는 번호와 주소를 받고, 동의에 체크해야 서명·체결로 넘어갑니다.
+ */
+
+/** 숫자만 남깁니다(사업자등록번호 · 주민등록번호 · 연락처 확인용). */
+function onlyDigits(value) {
+  return String(value == null ? '' : value).replace(/[^0-9]/g, '');
+}
+
+/**
+ * “을”(직원)에게 반드시 받아야 하는 칸 — 정산 방식에 따라 달라집니다.
+ *  · 사업자(business)      — 상호 · 사업자등록번호(10자리) · 사업장 주소
+ *  · 그 외(프리랜서 3.3%)  — 주민등록번호(13자리) · 주소(사업장이 없으면 자택)
+ *  · 공통                — 성명 · 연락처
+ */
+function staffRequiredSpecs(contract) {
+  const business = contract.settlementType === 'business';
+  const specs = [];
+  if (business) specs.push({ id: 'sub-company', key: 'companyName', label: '상호(사업자명)', ask: '상호를' });
+  specs.push({ id: 'sub-name', key: 'name', label: '성명', ask: '성명을', minLength: 2 });
+  if (business) {
+    specs.push({ id: 'sub-biz', key: 'bizNumber', label: '사업자등록번호', ask: '사업자등록번호 10자리를', digits: 10 });
+  } else {
+    specs.push({ id: 'sub-res', key: 'residentId', label: '주민등록번호', ask: '주민등록번호 13자리를', digits: 13 });
+  }
+  specs.push({
+    id: 'sub-address',
+    key: 'address',
+    label: business ? '사업장 주소' : '주소(사업장이 없으면 자택)',
+    ask: business ? '사업장 주소를' : '주소(사업장이 없으면 자택 주소)를',
+    minLength: 5,
+  });
+  specs.push({ id: 'sub-phone', key: 'phone', label: '연락처', ask: '연락처를', minDigits: 9 });
+  return specs;
+}
+
+/** 그 칸이 제대로 채워졌는가. */
+function specFilled(spec, value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return false;
+  if (spec.digits) return onlyDigits(text).length === spec.digits;
+  if (spec.minDigits) return onlyDigits(text).length >= spec.minDigits;
+  if (spec.minLength) return text.length >= spec.minLength;
+  return true;
+}
+
+/** 비어 있는(또는 형식이 모자란) 필수 칸 목록 — 정해진 순서대로. */
+function missingStaffSpecs(contract, read) {
+  return staffRequiredSpecs(contract)
+    .map((spec) => ({ spec, value: read(spec) }))
+    .filter((row) => !specFilled(row.spec, row.value));
+}
+
+/** 저장된 계약서 값 기준으로 빈 필수 칸. */
+function missingFromContract(contract) {
+  return missingStaffSpecs(contract, (spec) => contract[spec.key]);
+}
+
+/** 지금 화면에 입력된 값 기준으로 빈 필수 칸(입력칸이 없으면 저장된 값). */
+function missingFromForm(contract) {
+  return missingStaffSpecs(contract, (spec) => {
+    const input = modal ? $(`#${spec.id}`, modal) : null;
+    return input ? input.value : contract[spec.key];
+  });
+}
+
+/** 화면에 보여 줄 짧은 값 — 주민번호·사업자번호는 그대로(계약서이므로 마스킹하지 않음). */
+function gateValueText(contract, spec) {
+  const value = String(contract[spec.key] || '').trim();
+  return value;
+}
+
+/**
+ * 서명 전 확인 카드 — 빈 필수 항목 목록 + (직원 화면에서는) 동의 체크.
+ *  대표 화면에서는 빈 항목을 목록으로만 보여 줍니다.
+ */
+function staffGateHtml(contract, { editable }) {
+  const specs = staffRequiredSpecs(contract);
+  const missing = new Set(missingFromContract(contract).map((row) => row.spec.id));
+  const business = contract.settlementType === 'business';
+  const signed = contract.status === 'signed';
+  const rows = specs
+    .map((spec) => {
+      const empty = missing.has(spec.id);
+      return `
+        <li class="doc-gate__item${empty ? ' is-empty' : ''}" data-gate-item="${esc(spec.id)}">
+          <span class="doc-gate__mark" aria-hidden="true">${empty ? '□' : '☑'}</span>
+          <span class="doc-gate__label">${esc(spec.label)}</span>
+          <span class="doc-gate__value">${empty ? '미입력' : esc(gateValueText(contract, spec))}</span>
+        </li>`;
+    })
+    .join('');
+  const head = editable ? `서명 전 확인 — 필수 ${specs.length}항목` : `필수 항목 ${missing.size}개가 비어 있습니다`;
+  const note = editable
+    ? business
+      ? '사업자 정산입니다. 상호 · 사업자등록번호 · 사업장 주소를 채워 주세요.'
+      : '사업자등록증이 없으면 주민등록번호와 주소(사업장이 없으면 자택 주소)를 적어 주세요.'
+    : signed
+      ? '이미 체결된 계약서인데 아래 항목이 비어 있습니다. 고치려면 대표에게 알려 주세요.'
+      : '직원이 자기 화면에서 서명할 때 이 항목을 채웁니다. 지금은 비어 있어 서명·체결로 넘어가지 않습니다.';
+  return `
+    <section class="doc-gate${missing.size ? ' has-missing' : ''}" data-doc-gate>
+      <h2 class="doc-gate__title">${esc(head)}</h2>
+      <p class="doc-gate__note">${esc(note)}</p>
+      <ul class="doc-gate__list">${rows}</ul>
+      ${
+        editable
+          ? `<label class="doc-gate__consent" for="staff-consent">
+               <input type="checkbox" id="staff-consent" data-staff-consent>
+               <span class="doc-gate__consent-text">
+                 <strong>위 계약 내용을 모두 확인하였으며 이에 동의합니다.</strong>
+                 <em>이 칸을 체크해야 서명·체결할 수 있습니다.</em>
+               </span>
+             </label>`
+          : ''
+      }
+      <p class="doc-gate__alert" data-doc-gate-alert hidden></p>
+    </section>`;
+}
+
+/** 계약서 시트 안에서 빈 칸 표시를 지금 입력값에 맞춰 다시 칠합니다. */
+function paintGate(contract) {
+  const specs = staffRequiredSpecs(contract);
+  const missing = new Set();
+  specs.forEach((spec) => {
+    const input = modal ? $(`#${spec.id}`, modal) : null;
+    const value = input ? input.value : contract[spec.key];
+    const empty = !specFilled(spec, value);
+    if (empty) missing.add(spec.id);
+    const item = modal ? $(`[data-gate-item="${spec.id}"]`, modal) : null;
+    if (!item) return;
+    item.classList.toggle('is-empty', empty);
+    const mark = item.querySelector('.doc-gate__mark');
+    if (mark) mark.textContent = empty ? '□' : '☑';
+    const out = item.querySelector('.doc-gate__value');
+    if (out) out.textContent = empty ? '미입력' : String(value || '').trim();
+  });
+  const gate = modal ? $('[data-doc-gate]', modal) : null;
+  if (gate) gate.classList.toggle('has-missing', missing.size > 0);
+  // 모두 채웠으면 지난번 안내 문구는 지웁니다.
+  if (!missing.size) setGateAlert('');
+  return missing;
+}
+
+/** 안내할 칸을 화면 가운데로 올리고 빨간 테두리 · 포커스를 줍니다. */
+function pointAtField(target) {
+  if (!target || !modal) return;
+  modal.querySelectorAll('.is-need-input').forEach((el) => el.classList.remove('is-need-input'));
+  const field = target.closest('.doc-input') || target;
+  field.classList.add('is-need-input');
+  try {
+    field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } catch (error) {
+    try {
+      field.scrollIntoView();
+    } catch (ignored) {
+      /* 무시 */
+    }
+  }
+  // 서명 창·키보드가 앞을 막아도 위치를 잃지 않게 포커스는 잠시 뒤에 줍니다.
+  setTimeout(() => {
+    try {
+      if (typeof field.focus === 'function') field.focus({ preventScroll: true });
+    } catch (error) {
+      /* 무시 */
+    }
+  }, 260);
+}
+
+/** 카드 안의 안내줄(토스트가 사라진 뒤에도 남는 문구). */
+function setGateAlert(text) {
+  const box = modal ? $('[data-doc-gate-alert]', modal) : null;
+  if (!box) return;
+  box.hidden = !text;
+  box.textContent = text || '';
+}
+
 export async function openStaffContractSheet(staffId, options = {}) {
   const role = options.role || 'admin';
   const reload = options.onChanged || (() => {});
@@ -1887,6 +2116,40 @@ export async function openStaffContractSheet(staffId, options = {}) {
     .map((id) => (sites.find((site) => site.id === id) || {}).name)
     .filter(Boolean);
   const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
+
+  /**
+   * v2.32.0 — 서명·체결 직전 검사.
+   *  ① 비어 있는 필수 칸(정해진 순서) → 그 칸으로 스크롤·포커스 + “OO을 입력해 주세요”
+   *  ② “위 계약 내용에 동의합니다” 체크 → 안 했으면 동의 칸으로 안내
+   *  둘 다 통과해야만 서명·체결로 넘어갑니다.
+   */
+  function checkStaffGate() {
+    const missing = missingFromForm(contract);
+    paintGate(contract);
+    if (missing.length) {
+      const first = missing[0].spec;
+      const labels = missing.map((row) => row.spec.label);
+      const hasValue = String(missing[0].value == null ? '' : missing[0].value).trim() !== '';
+      const head = hasValue ? `${first.ask} 정확히 입력해 주세요.` : `${first.ask} 입력해 주세요.`;
+      setGateAlert(`입력이 필요한 항목 ${missing.length}개 — ${labels.join(', ')}. ${first.ask} 먼저 입력해 주세요.`);
+      toast(
+        missing.length > 1 ? `${head} (비어 있는 항목 ${missing.length}개: ${labels.join(', ')})` : head,
+        { tone: 'error', duration: 8000 },
+      );
+      const input = modal ? $(`#${first.id}`, modal) : null;
+      if (input) pointAtField(input);
+      return false;
+    }
+    const consent = modal ? $('#staff-consent', modal) : null;
+    if (!consent || !consent.checked) {
+      setGateAlert('계약 내용을 확인하신 뒤 동의에 체크해 주세요.');
+      toast('계약 내용을 확인하신 뒤 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      pointAtField(modal ? $('.doc-gate__consent', modal) : consent);
+      return false;
+    }
+    setGateAlert('');
+    return true;
+  }
 
   active = {
     async onAction(action) {
@@ -1924,28 +2187,40 @@ export async function openStaffContractSheet(staffId, options = {}) {
         return;
       }
       if (action === 'sign-staff') {
+        // v2.32.0 — 필수 항목 · 동의 확인 없이는 서명·체결로 넘어가지 않습니다.
+        if (!checkStaffGate()) return;
         const pad = $('[data-signature-pad]', modal);
         if (!pad || !pad.pad || pad.pad.isEmpty()) {
-          toast('서명란에 서명해 주세요.', { tone: 'error' });
+          setGateAlert('서명란에 서명한 뒤 [직원 서명 완료]를 눌러 주세요.');
+          toast('서명란에 서명해 주세요.', { tone: 'error', duration: 6000 });
+          pointAtField(pad || $('[data-signature-pad]', modal));
           return;
         }
-        const profile = {};
-        if (contract.employmentType === 'contract') {
-          profile.companyName = $('#sub-company', modal)?.value.trim() || '';
-          profile.name = $('#sub-name', modal)?.value.trim() || '';
-          profile.bizNumber = $('#sub-biz', modal)?.value.trim() || '';
-          profile.address = $('#sub-address', modal)?.value.trim() || '';
-          profile.phone = $('#sub-phone', modal)?.value.trim() || '';
-          const account = $('#sub-account', modal)?.value.trim() || '';
-          if (account) {
-            profile.bankAccount = account;
-            profile.accountHolder = profile.name || contract.accountHolder;
-          }
-          if (!profile.name) {
-            toast('수급인(을) 성명을 입력해 주세요.', { tone: 'error' });
-            return;
+        const readField = (id) => {
+          const el = $(`#${id}`, modal);
+          return el ? String(el.value || '').trim() : '';
+        };
+        const profile = {
+          name: readField('sub-name') || contract.name,
+          phone: readField('sub-phone') || contract.phone,
+          address: readField('sub-address') || contract.address,
+        };
+        if (contract.settlementType === 'business') {
+          profile.companyName = readField('sub-company') || contract.companyName;
+          profile.bizNumber = readField('sub-biz') || contract.bizNumber;
+        } else {
+          profile.residentId = readField('sub-res') || contract.residentId;
+          if (contract.employmentType === 'contract') {
+            profile.companyName = readField('sub-company') || contract.companyName;
           }
         }
+        const account = readField('sub-account');
+        if (account) {
+          profile.bankAccount = account;
+          profile.accountHolder = profile.name || contract.accountHolder;
+        }
+        // 동의 체크 시각 — 계약 이력에 함께 남깁니다.
+        profile.consentAt = new Date().toISOString();
         // 두 번 눌러 두 번 저장되지 않게 잠급니다.
         const button = modal.querySelector('[data-doc-action="sign-staff"]');
         if (button && button.dataset.busy === '1') return;
@@ -2013,7 +2288,10 @@ export async function openStaffContractSheet(staffId, options = {}) {
               sites: sites.filter((site) => annexSiteIds.has(site.id)),
               editable,
             })
-          : staffSheetHtml(contract, siteNames)) +
+          : staffSheetHtml(contract, siteNames, { editable })) +
+        // v2.32.0 — 서명 전 확인 카드(빈 항목 + 동의). 직원 화면에서는 항상,
+        //  대표 화면에서는 비어 있는 항목이 있을 때만 보여 줍니다.
+        (editable || missingFromContract(contract).length ? staffGateHtml(contract, { editable }) : '') +
         (editable
           ? `<div class="sheet-actions__pad">${signatureFieldTemplate('내 전자서명 (을)', '서명 박스를 누르면 넓은 서명 창이 열립니다.')}</div>`
           : ''),
@@ -2021,6 +2299,15 @@ export async function openStaffContractSheet(staffId, options = {}) {
       afterMount: (box) => {
         const holder = $('[data-signature-pad]', box);
         if (holder) createSignatureField(holder);
+        // 입력하는 대로 체크 표시(□ → ☑)를 바로 바꿉니다.
+        //  (계약서 안의 입력칸은 확인 카드 바깥에 있어서, 시트 전체에서 input 을 받습니다.)
+        if (box.__cvGateInput) {
+          box.removeEventListener('input', box.__cvGateInput);
+          box.removeEventListener('change', box.__cvGateInput);
+        }
+        box.__cvGateInput = () => paintGate(contract);
+        box.addEventListener('input', box.__cvGateInput);
+        box.addEventListener('change', box.__cvGateInput);
       },
     });
   }
