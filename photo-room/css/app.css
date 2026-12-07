@@ -350,7 +350,7 @@ main {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   height: calc(var(--tab-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   background: #fff;
@@ -364,7 +364,9 @@ main {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: 10.5px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   font-weight: 600;
   color: #7b8a80;
   cursor: pointer;
