@@ -4201,9 +4201,14 @@ export function createLeaderView(container) {
       state.editingReport = null;
       state.existingPhotos = null;
       state.issueDraft = { note: '', photos: [] };
-      // v2.23.0 — 업장을 새로 열면 ① [현장도착(GPS)] 부터. 이미 시작한 방문이면 [사진등록] 단계로 이어집니다.
+      // v2.32.0 — 업장을 새로 열면 ① 도착 화면부터. 이미 도착을 기록한 방문이면 그 다음 단계로 이어집니다.
       const openedEntry = scheduleEntryOfDate(pick.dataset.pickSite, toISODate());
-      state.photoStage = !!(openedEntry && openedEntry.actualStart && !openedEntry.actualEnd);
+      state.reportStep = openedEntry && openedEntry.actualStart
+        ? (openedEntry.actualEnd ? 'report' : 'process')
+        : 'arrive';
+      state.areaIndex = 0;
+      state.arriveProbe = { state: 'idle', detail: '', distance: null, at: '' };
+      state.photoStage = state.reportStep !== 'arrive';
       state.staffLicense = { busy: false, error: '' };
       const site = await store.getSiteFor(state.session, state.siteId);
       if (site && state.session) startDraft(state.session, site);
