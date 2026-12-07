@@ -7994,47 +7994,12 @@ export class Store {
     if (targetId !== meId && !isCeoActor(actor)) {
       throw new StoreError('permission-denied', '내 사업자등록번호만 올릴 수 있습니다. 다른 직원 것은 대표만 등록합니다.');
     }
-    const account = await (this._baseAdapter || this.adapter).get('accounts', targetId);
-    if (!account) throw new StoreError('no-account', '계정을 찾을 수 없습니다.');
-    const kind = contractFileKind(file.type, file.name);
-    if (!kind) throw new StoreError('bad-file', '사업자등록증은 이미지(JPG · PNG) 또는 PDF 만 올릴 수 있습니다.');
-    const blob = file.blob || null;
-    const size = Math.round(Number(file.size || (blob && blob.size) || 0));
-    if (size && size > STAFF_LICENSE_MAX_BYTES) {
-      throw new StoreError('too-large', '사업자등록증은 한 개 10MB까지 올릴 수 있습니다.');
-    }
-    let url = toText(file.url);
-    let storage = !!url;
-    if (!url && blob) {
-      url = await this.uploadDocument(blob, {
-        folder: 'staff-license',
-        name: storageSafeName(file.name, kind === 'pdf' ? 'staff-license' : 'staff-license-image'),
-      });
-      storage = !!url;
-    }
-    if (!url && !this.remote && file.dataUrl) {
-      // 기기에만 저장하는 데모 · 오프라인 — 압축된 사진을 그대로 둡니다.
-      url = toText(file.dataUrl);
-      storage = false;
-    }
-    if (!url) {
-      throw new StoreError('upload-failed', '사업자등록증을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
-    }
-    const at = new Date().toISOString();
-    const record = normalizeStaffBizLicense({
-      url,
-      name: file.name,
-      type: file.type,
-      kind,
-      size,
-      at,
-      by: toText(actor && actor.name) || '직원',
-      storage,
-    });
-    const next = { ...account, bizLicense: record, bizLicenseAt: at, updatedAt: at };
-    await this.adapter.put('accounts', next);
-    this._notify();
-    return next;
+    // v2.31.0 — 기본 차단: 사업자등록증을 **공개 버킷**에 올리던 예전 길을 닫았습니다.
+    //  이제 홈 → 내 서류함(비공개 버킷 ecoclean-docs, 5분 서명 주소)에서만 올립니다.
+    throw new StoreError(
+      'use-vault',
+      '사업자등록증은 홈 → 내 서류함에서 등록해 주세요. (비공개 보관 · 본인과 대표만 열람)',
+    );
   }
 
   /** 본인 사업자등록증을 뺀다(서버 Storage 파일은 그대로 둡니다). */

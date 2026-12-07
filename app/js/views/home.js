@@ -277,6 +277,12 @@ export function createHomeView(container) {
   function mount() {
     if (mounted) return;
     container.addEventListener('click', onClick);
+    // v2.31.0 — 담당팀 화면의 「내 서류함에서 등록」 → 홈 서류함 열기
+    document.addEventListener('kec:open-my-docs', () => {
+      if (!lastSession || lastSession.role !== 'leader') return;
+      myDocs.state.open = true;
+      myDocs.load(lastSession).then(() => render());
+    });
     // v2.31.0 — 서류 파일 선택
     container.addEventListener('change', async (event) => {
       if (!lastSession || lastSession.role !== 'leader') return;

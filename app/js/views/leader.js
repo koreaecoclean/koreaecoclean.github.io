@@ -2052,8 +2052,7 @@ export function createLeaderView(container) {
 
   /** ③ 사업자등록증 — 직원 본인이 등록 · 미리보기 · 교체 · 삭제합니다. */
   function staffLicenseTemplate(session) {
-    const license = staffLicenseOf(session);
-    const busy = !!(state.staffLicense && state.staffLicense.busy);
+    const license = staffLicenseOf(session);    const busy = !!(state.staffLicense && state.staffLicense.busy);
     const error = (state.staffLicense && state.staffLicense.error) || '';
     const isImage = licenseIsImage(license);
     const when = license && license.at ? fmtDateLong(localDateOf(license.at)) : '';
@@ -2081,20 +2080,11 @@ export function createLeaderView(container) {
             : `<p class="tiny muted staff-license__hint">사업자등록증 사진 또는 PDF 를 올리면 내 도급계약서(을) 정보로 확인합니다. 등록한 파일은 대표(최고관리자)와 관리자 화면의 직원 상세에서만 보입니다.</p>`
         }
         <div class="staff-license__actions">
-          <label class="btn ${license ? 'btn--quiet' : 'btn--primary'} btn--sm staff-license__btn">
-            ${license ? '사업자등록증 교체' : '📎 사업자등록증 등록 (이미지 · PDF)'}
-            <input type="file" accept="image/*,application/pdf" hidden data-staff-license-input
-                   ${busy ? 'disabled' : ''}>
-          </label>
-          ${
-            license
-              ? `<button class="btn btn--danger btn--sm" type="button" data-staff-license-remove ${busy ? 'disabled' : ''}>삭제</button>`
-              : ''
-          }
+          <button class="btn btn--primary btn--sm" type="button" data-open-my-docs>내 서류함에서 등록</button>
         </div>
         ${busy ? '<p class="tiny muted" data-staff-license-busy>올리는 중… 잠시만 기다려 주세요.</p>' : ''}
         ${error ? `<p class="pin-error" data-staff-license-error>${esc(error)}</p>` : ''}
-        <p class="hint">이미지·PDF 한 개 ${esc(String(Math.round(STAFF_LICENSE_MAX_BYTES / 1024 / 1024)))}MB까지 올릴 수 있습니다. 한글 파일명은 서버 키를 영문으로 바꿔 저장합니다.</p>
+        <p class="hint">v2.31.0 — 사업자등록증·신분증·통장 사본은 <strong>홈 → 내 서류함</strong>에서 올립니다. 비공개 저장소에 보관되고 본인과 대표만 열 수 있습니다.</p>
       </section>
     `;
   }
@@ -3446,6 +3436,13 @@ export function createLeaderView(container) {
   }
 
   async function onClick(event) {
+    // v2.31.0 — 사업자등록증은 비공개 서류함(홈 → 내 서류함)에서 등록합니다.
+    const openMyDocs = event.target.closest('[data-open-my-docs]');
+    if (openMyDocs) {
+      document.dispatchEvent(new CustomEvent('kec:navigate', { detail: { tab: 'home' } }));
+      setTimeout(() => document.dispatchEvent(new CustomEvent('kec:open-my-docs')), 120);
+      return;
+    }
     if (await handlePresetClick(event, { actor: state.session })) return;
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     /* -------- v2.21.0 — 현장정보 더보기 · 수정 -------- */
