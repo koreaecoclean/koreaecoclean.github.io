@@ -213,7 +213,20 @@ export function myDocsScreenTemplate({ session, docs = [], contracts = [], state
  * 서류함 상태·동작 묶음. home.js 가 render 마다 load() 로 채우고 클릭을 넘깁니다.
  */
 export function createMyDocs({ onChange = () => {} } = {}) {
-  const state = { open: false, loading: false, busy: '', error: '', docs: [], contracts: [], byType: {} };
+  const state = { open: false, loading: false, busy: '', error: '', docs: [], contracts: [], byType: {}, accountId: '' };
+
+  /** 다른 계정으로 바뀌면 서류함을 닫고 이전 사람의 자료를 지웁니다. */
+  function syncSession(session) {
+    const id = (session && session.accountId) || '';
+    if (state.accountId === id) return;
+    state.accountId = id;
+    state.open = false;
+    state.docs = [];
+    state.contracts = [];
+    state.byType = {};
+    state.busy = '';
+    state.error = '';
+  }
 
   async function load(session) {
     if (!session || session.role !== 'leader') return;
@@ -373,7 +386,7 @@ export function createMyDocs({ onChange = () => {} } = {}) {
     return true;
   }
 
-  return { state, load, byType, handleEvent, handleChange, preview };
+  return { state, load, byType, handleEvent, handleChange, preview, syncSession };
 }
 
 /** 큰 사진을 올리기 전에 한 번 줄입니다 — 실패하면 원본을 씁니다. */

@@ -9343,8 +9343,20 @@ export class Store {
     const rows = await this.adapter.getAll(table);
     const year = new Date().getFullYear();
     const head = `${prefix}-${year}-`;
-    const used = rows.filter((row) => toText(row.no).startsWith(head)).length;
-    return `${head}${String(used + 1).padStart(3, '0')}`;
+    // v2.31.3 — 개수가 아니라 **가장 큰 번호 + 1** 로 잡습니다.
+    //  (중간 번호가 비어 있거나 서버에서 들어온 초안이 있으면 개수 방식은 번호가 겹쳤습니다.)
+    const taken = new Set();
+    let max = 0;
+    for (const row of rows) {
+      const no = toText(row.no);
+      if (!no.startsWith(head)) continue;
+      taken.add(no);
+      const num = Number(no.slice(head.length));
+      if (Number.isFinite(num) && num > max) max = num;
+    }
+    let next = max + 1;
+    while (taken.has(`${head}${String(next).padStart(3, '0')}`)) next += 1;
+    return `${head}${String(next).padStart(3, '0')}`;
   }
 
   async _nextInviteCode() {

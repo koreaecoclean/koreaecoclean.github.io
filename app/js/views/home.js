@@ -295,6 +295,7 @@ export function createHomeView(container) {
 
     // v2.31.0 — 직원 서류함(본인 것만) — 카드 숫자와 화면을 위해 먼저 읽어 둡니다.
     if (session && session.role === 'leader') {
+      myDocs.syncSession(session);
       await myDocs.load(session);
       if (myDocs.state.open) {
         container.innerHTML = `
