@@ -41,6 +41,9 @@ const app = {
   catalog: { version: 1, sites: [], staff: [] },
   me: store.cachedStaffId(),
   filter: 'all',
+  photoFilter: 'all',
+  photoSite: '',
+  photoDate: '',
   photos: [], // { blob, name, size, width, height, previewUrl, source }
   lastFiles: [], // 방금 만든 기록의 사진 File (공유용)
   uploading: false,
@@ -317,6 +320,7 @@ function setView(name) {
     view.hidden = !on;
   }
   if (name === 'plan') prefillPlan();
+  if (name === 'photos') renderPhotos();
   window.scrollTo({ top: 0 });
 }
 
@@ -325,8 +329,77 @@ function renderAll() {
   renderFeed();
   renderRecent();
   renderPlan();
+  renderPhotos();
   updateMeChip();
   updateSyncChip();
+}
+
+/* ------------------------------------------------------------------ */
+/* 보고서 사진 (v2.32.0) — 보고서에서 자동 등록된 개별 사진                 */
+/* ------------------------------------------------------------------ */
+function photoRowsFiltered() {
+  const all = store.photosNewest();
+  return all.filter((row) => {
+    const d = row.data || {};
+    if (app.photoFilter === 'unused' && d.used) return false;
+    if (app.photoFilter === 'used' && !d.used) return false;
+    if (app.photoSite && (d.siteName || '') !== app.photoSite) return false;
+    if (app.photoDate && (d.date || '') !== app.photoDate) return false;
+    return true;
+  });
+}
+
+function renderPhotoSiteOptions() {
+  const sel = $('#photo-site');
+  if (!sel) return;
+  const names = Array.from(new Set(store.photosNewest().map((row) => (row.data || {}).siteName).filter(Boolean))).sort((a, b) =>
+    String(a).localeCompare(String(b), 'ko')
+  );
+  const current = app.photoSite || '';
+  sel.innerHTML = `<option value="">전체 업체</option>${names
+    .map((name) => `<option value="${esc(name)}"${name === current ? ' selected' : ''}>${esc(name)}</option>`)
+    .join('')}`;
+}
+
+function renderPhotos() {
+  const grid = $('#photo-grid');
+  if (!grid) return;
+  renderPhotoSiteOptions();
+  const rows = photoRowsFiltered();
+  const all = store.photosNewest();
+  const used = all.filter((row) => (row.data || {}).used).length;
+  const summary = $('#photo-summary');
+  if (summary) {
+    summary.textContent = `전체 ${all.length}장 · 미사용 ${all.length - used}장 · 사용됨 ${used}장${
+      rows.length !== all.length ? ` · 지금 보기 ${rows.length}장` : ''
+    }`;
+  }
+  if (!rows.length) {
+    grid.innerHTML = `<div class="feed-empty">아직 보고서 사진이 없습니다.<br />현장에서 [보고] 를 누르면 사진이 한 장씩 이곳에 쌓입니다.</div>`;
+    return;
+  }
+  grid.innerHTML = rows
+    .map((row) => {
+      const d = row.data || {};
+      const isUsed = !!d.used;
+      return `<article class="photo-card${isUsed ? ' is-used' : ''}" data-photo-row="${esc(row.id)}">
+        <a class="photo-card__img" href="${esc(d.url || '')}" target="_blank" rel="noopener">
+          <img src="${esc(d.url || '')}" alt="${esc(d.siteName || '현장 사진')}" loading="lazy" />
+        </a>
+        <div class="photo-card__body">
+          <strong>${esc(d.siteName || '')}${d.code ? ` · ${esc(d.code)}` : ''}</strong>
+          <span class="photo-card__meta">${esc(d.date || '')} · ${esc(d.process || '')}${d.staff ? ` · ${esc(d.staff)}` : ''}</span>
+          ${Array.isArray(d.tags) && d.tags.length ? `<span class="photo-card__tags">${d.tags.slice(0, 5).map((tag) => `<em>#${esc(tag)}</em>`).join(' ')}</span>` : ''}
+          <div class="photo-card__actions">
+            <button class="btn btn-sm ${isUsed ? 'btn-quiet' : 'btn-primary'}" type="button" data-photo-used="${esc(row.id)}" data-used="${isUsed ? '0' : '1'}">
+              ${isUsed ? '사용 취소' : '사용 표시'}
+            </button>
+            <button class="btn btn-sm btn-quiet" type="button" data-photo-delete="${esc(row.id)}" data-name="${esc(d.siteName || '')}">삭제</button>
+          </div>
+        </div>
+      </article>`;
+    })
+    .join('');
 }
 
 /* ------------------------------------------------------------------ */
@@ -772,6 +845,45 @@ function bind() {
       app.filter = btn.dataset.filter;
       for (const b of $$('.seg-btn')) b.classList.toggle('is-on', b === btn);
       renderFeed();
+    };
+  }
+
+  for (const btn of $$('.ph-filter')) {
+    btn.onclick = () => {
+      app.photoFilter = btn.dataset.photoFilter;
+      for (const b of $$('.ph-filter')) b.classList.toggle('is-on', b === btn);
+      renderPhotos();
+    };
+  }
+  const photoSite = $('#photo-site');
+  if (photoSite) photoSite.onchange = () => {
+    app.photoSite = photoSite.value;
+    renderPhotos();
+  };
+  const photoDate = $('#photo-date');
+  if (photoDate) photoDate.onchange = () => {
+    app.photoDate = photoDate.value;
+    renderPhotos();
+  };
+  const photoGrid = $('#photo-grid');
+  if (photoGrid) {
+    photoGrid.onclick = async (event) => {
+      const usedBtn = event.target.closest('[data-photo-used]');
+      if (usedBtn) {
+        const nextUsed = usedBtn.dataset.used === '1';
+        store.markPhotoUsed(usedBtn.dataset.photoUsed, nextUsed);
+        toast(nextUsed ? '사용한 사진으로 표시했습니다.' : '사용 표시를 풀었습니다.');
+        renderPhotos();
+        return;
+      }
+      const delBtn = event.target.closest('[data-photo-delete]');
+      if (delBtn) {
+        const ok = window.confirm(`${delBtn.dataset.name || ''} 사진을 사진방에서 지울까요?\n지우면 되돌릴 수 없습니다.`);
+        if (!ok) return;
+        const done = await store.deleteRow('photo', delBtn.dataset.photoDelete);
+        toast(done ? '사진을 지웠습니다.' : '지우지 못했습니다. 사진방 코드를 확인해 주세요.');
+        renderPhotos();
+      }
     };
   }
 

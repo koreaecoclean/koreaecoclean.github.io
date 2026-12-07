@@ -12690,7 +12690,15 @@ export class Store {
         : visited.workMinutes,
       workStartISO: givenStart ? '' : visited.actualStartAt,
       workEndISO: givenEnd ? '' : visited.actualEndAt,
-      checklist: (input.checklist || []).map((item) => ({ label: item.label, done: !!item.done })),
+      checklist: (input.checklist || []).map((item) => ({
+        label: item.label,
+        done: !!item.done,
+        // v2.32.0 — 오늘 예정 공정 전체를 결과 · 메모 · 항목 사진과 함께 보고서에 남깁니다.
+        ...(item.status ? { status: toText(item.status) } : {}),
+        ...(item.area ? { area: toText(item.area) } : {}),
+        ...(item.memo ? { memo: toText(item.memo) } : {}),
+        ...(Array.isArray(item.photos) && item.photos.length ? { photos: item.photos } : {}),
+      })),
       note: String(input.note || '').trim(),
       issueNote: String(input.issueNote || '').trim(),
       photos: normalizePhotos(input.photos),
@@ -12741,10 +12749,42 @@ export class Store {
   }
 
   /**
+   * v2.32.0 — 대표가 보고서에 서명합니다(서명 그림 · 이름 · 시각). 상태는 확인 대기 그대로입니다.
+   *  · 서명만 저장하고, 업체 발송은 [고객사 보내기] 를 눌렀을 때 approveReport 가 합니다.
+   */
+  async signReport(id, signoff = {}, { actor = null } = {}) {
+    denyStaffExceptManager(actor, '보고서 서명');
+    if (isCustomerActor(actor)) throw new StoreError('permission-denied', '고객은 보고서에 서명할 수 없습니다.');
+    const report = await this.getReport(id);
+    if (!report) throw new StoreError('no-report', '보고를 찾지 못했습니다.');
+    const at = new Date().toISOString();
+    const next = {
+      ...report,
+      signoff: { ...(report.signoff || {}), ...signoff, at },
+    };
+    await this.adapter.put('reports', next);
+    this._notify();
+    return normalizeReport(next);
+  }
+
+  /**
+   * v2.32.0 — 보고서 사진을 사진방에 올린 결과(시각 · 건수 · 실패 사유)를 보고서에 적어 둡니다.
+   * (사진방 등록은 보고서 저장과 별개라, 실패해도 보고는 그대로 남습니다.)
+   */
+  async markReportPhotoRoom(id, info = {}) {
+    const report = await this.getReport(id);
+    if (!report) return null;
+    const next = { ...report, photoRoom: { ...(report.photoRoom || {}), ...info } };
+    await this.adapter.put('reports', next);
+    this._notify();
+    return normalizeReport(next);
+  }
+
+  /**
    * 최고관리자(대표)가 내용을 확인하고 고객사에 제출합니다 — 이때 고객 방에 보입니다.
    * v2.21.0 — 부관리자(본부장)에게도 같은 권한을 엽니다(일반 팀장은 그대로 거절).
    */
-  async approveReport(id, { by = '', actor = null } = {}) {
+  async approveReport(id, { by = '', actor = null, signoff = null, pdf = null } = {}) {
     denyStaffExceptManager(actor, '보고서 고객사 제출');
     if (isCustomerActor(actor)) throw new StoreError('permission-denied', '고객은 보고서를 제출할 수 없습니다.');
     const report = await this.getReport(id);
@@ -12761,6 +12801,9 @@ export class Store {
       status: 'submitted',
       approvedAt: at,
       approvedBy: author,
+      // v2.32.0 — 대표 서명(대표 · 본부장 이름과 서명 그림)과 PDF 발송 기록
+      ...(signoff ? { signoff: { ...(report.signoff || {}), ...signoff } } : {}),
+      ...(pdf ? { pdf: { ...(report.pdf || {}), ...pdf } } : {}),
       revisionReason: '',
       revisions: withRevisions(
         report.revisions,
@@ -12853,7 +12896,15 @@ export class Store {
       if (!own) throw new StoreError('permission-denied', '다른 직원의 보고는 다시 제출할 수 없습니다.');
     }
     const checklist = Array.isArray(input.checklist)
-      ? input.checklist.map((item) => ({ label: toText(item && item.label), done: !!(item && item.done) }))
+      ? input.checklist.map((item) => ({
+          label: toText(item && item.label),
+          done: !!(item && item.done),
+          // v2.32.0 — 완료 · 진행 · 미실시 · 메모 · 항목 사진 (예전 보고에는 없습니다)
+          ...(item && item.status ? { status: toText(item.status) } : {}),
+          ...(item && item.area ? { area: toText(item.area) } : {}),
+          ...(item && item.memo ? { memo: toText(item.memo) } : {}),
+          ...(item && Array.isArray(item.photos) && item.photos.length ? { photos: item.photos } : {}),
+        }))
       : report.checklist;
     const added = normalizePhotos(input.photos);
     const photos = {

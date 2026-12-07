@@ -122,7 +122,31 @@
     <button class="tab" data-view="start" type="button"><span>▶</span>시작</button>
     <button class="tab" data-view="end" type="button"><span>■</span>종료</button>
     <button class="tab" data-view="plan" type="button"><span>🗓️</span>익일 일정</button>
+    <button class="tab" data-view="photos" type="button"><span>🖼️</span>보고서 사진</button>
   </nav>
+
+  <!-- ============ 보고서 사진 (현장 보고서에서 자동 등록) ============ -->
+  <section class="view" id="view-photos" hidden>
+    <div class="card form-card">
+      <h2 class="card-title"><span class="dot dot-end"></span>보고서 사진</h2>
+      <p class="card-sub">현장 보고서에 올린 사진이 <b>한 장씩</b> 자동으로 쌓입니다. 업체 · 날짜 · 공정으로 골라 블로그에 쓰고, 쓴 사진은 [사용 표시] 후 [삭제]하세요.</p>
+      <div class="seg" id="photo-filter">
+        <button class="seg-btn ph-filter is-on" data-photo-filter="all" type="button">전체</button>
+        <button class="seg-btn ph-filter" data-photo-filter="unused" type="button">미사용</button>
+        <button class="seg-btn ph-filter" data-photo-filter="used" type="button">사용됨</button>
+      </div>
+      <div class="field">
+        <span>업체</span>
+        <select id="photo-site"><option value="">전체 업체</option></select>
+      </div>
+      <div class="field">
+        <span>작업일</span>
+        <input id="photo-date" type="date" />
+      </div>
+      <p id="photo-summary" class="hint"></p>
+    </div>
+    <div id="photo-grid" class="photo-grid"></div>
+  </section>
 
   <div id="toast" class="toast" hidden></div>
 

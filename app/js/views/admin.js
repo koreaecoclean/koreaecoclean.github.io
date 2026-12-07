@@ -9,6 +9,10 @@
 import { $, esc, icons, toast, confirmDialog, copyText, setBusy, fmtWon, fmtNumber, toISODate, fmtDateLong, fmtDateTimeLong, fmtTime, openLightbox, modeSwitchTemplate, localDateOf } from '../ui.js';
 import { store, netProfit, MAX_BASELINE_PHOTOS, reportStatus, reportNoOf, countReportPhotos, reportStatusKey, monthGrid, entriesByDate, CALENDAR_WEEKDAYS, QUOTE_STATUS, AGREEMENT_STATUS, SURVEY_PHOTO_AREAS, QUOTE_TEAM_SIZES, QUOTE_DIFFICULTIES, parsePyeong, estimateQuote, handoverPhotoCatalog, HANDOVER_ACCESS_TYPES, HANDOVER_CHECK_KEYS, ASSIGN_STATUS, ASSIGN_REJECT_REASONS, SCHEDULE_DAYS, SCHEDULE_STATUS, SCHEDULE_OVERRIDE_TYPES, GPS_EXCEPTION_REASONS, DEFAULT_GPS_RADIUS_M, siteSchedule, scheduleDayText, scheduleTimeText, visitWorkOf, clockOfISO, clockLabel, ISSUE_STATUS, issueStatus, issueStatusKey, issueTitleOf, issueStats, isIssueOpen, isExtraQuote, INVOICE_STATUS, INVOICE_STATUS_ORDER, TAX_INVOICE_STATUS, PAYOUT_STATUS, billingMonthKey, billingMonthLabel, shiftBillingMonth, invoiceStatusKey, invoiceStats, payoutStats, payoutStatusKey, COMPLAINT_STATUS, COMPLAINT_TYPES, complaintStats, complaintStatus, complaintStatusKey, complaintTypeLabel, isComplaintOpen, EVAL_ITEMS, EVAL_TOTAL_MAX, evaluationGrade, evaluationMonthKey, isCeoActor, siteVisibleInApp } from '../store.js';
 import { openReportSheet, reportSheetHtml } from './report-sheet.js';
+// v2.32.0 — 보고함: 발송될 그대로의 미리보기 · 대표 서명 · PDF(한글 · 콜라주) 발송
+import { reportDocModel, reportDocPreviewHtml, previewPhotoList, buildReportPdf } from '../report-pdf.js';
+import { pickSignature } from './quote-contract.js';
+import { pushReportToPhotoRoom } from '../photo-room-push.js';
 import { CATEGORY_META, CUSTOM_CATEGORY_KEY, PHOTO_GROUPS, categoryMetaOf } from '../seed.js';
 import { preparePhoto, downloadFiles } from '../photos.js';
 import { getSession, loginAdmin, loginCeoOnly, logout, demoAccounts, getWorkMode, setWorkMode } from '../auth.js';
@@ -2034,6 +2038,34 @@ export function createAdminView(container) {  const state = {
     return `<div class="approval-slim-list">${rows.map(approvalCardTemplate).join('')}</div>`;
   }
 
+  /**
+   * v2.32.0 — 「보고함」 폴더 (대표 · 부관리자).
+   *  제출된 현장 보고가 쌓이고, 확인 → 대표 서명 → PDF 발송까지 이 한 곳에서 합니다.
+   *  금액 · 계약 · 고객 개인정보는 넣지 않습니다(부관리자 원칙 그대로).
+   */
+  function inboxPanelTemplate({ pending, returned = [], recent }) {
+    const signedCount = (pending || []).filter((row) => row.signoff && row.signoff.ceoSignature).length;
+    return `
+      <section class="panel inbox-head">
+        <div class="section-head">
+          <h2>📥 보고함</h2>
+          <p>대표 · 부관리자</p>
+        </div>
+        <div class="inbox-head__stats">
+          <div><strong>${(pending || []).length}</strong><span>확인 대기</span></div>
+          <div><strong>${signedCount}</strong><span>서명 완료 · 발송 전</span></div>
+          <div><strong>${(recent || []).length}</strong><span>최근 발송</span></div>
+        </div>
+        <ol class="inbox-head__flow">
+          <li>팀장이 [보고] 를 누르면 이곳에 쌓입니다.</li>
+          <li>대표가 <strong>발송될 그대로의 미리보기</strong>로 확인합니다.</li>
+          <li>[확인하고 서명] → [PDF 내려받기] → [고객사 방에 발송].</li>
+        </ol>
+      </section>
+      ${reportApprovalPanelTemplate({ pending, returned, recent })}
+    `;
+  }
+
   function reportApprovalPanelTemplate({ pending, returned = [], recent, viewer = null, canSubmit = true }) {
     const isManagerView = !!(viewer && viewer.role === 'leader');
     return `
@@ -2077,6 +2109,14 @@ export function createAdminView(container) {  const state = {
    * 요약 카드를 눌렀을 때 — 전체 보고서(현장정보 · 청소공정 · 청소사진 · 특이사항 · GPS 판정)를
    * 시트로 열고, 아래에 [고객사 보내기] · [수정 요청]을 답니다.
    */
+  /**
+   * v2.32.0 — 보고함에서 여는 «최종 발송 형식» 미리보기 + 확인 → 서명 → PDF 발송.
+   *
+   *  ① 현장 사진 · 오늘 요일 공정 전체 · 서명란까지 **발송될 그대로** 보여 줍니다.
+   *  ② [확인하고 서명] — 대표 서명을 받아 서버에 저장합니다(대표만).
+   *  ③ [PDF 내려받기] — 한글 · 콜라주가 들어간 A4 PDF 파일을 만듭니다.
+   *  ④ [고객사 방에 발송] — 서명이 들어간 PDF 발송을 확정하고 고객사 방에 공개합니다(자동 발송 없음).
+   */
   async function openApprovalDetail(reportId) {
     let report = null;
     try {
@@ -2088,11 +2128,16 @@ export function createAdminView(container) {  const state = {
       toast('보고를 찾지 못했습니다.', { tone: 'error' });
       return;
     }
-    const site = report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
+    const site = report.siteId ? await store.getSite(siteIdOf(report)).catch(() => null) : null;
     const statusKey = reportStatusKey(report);
     const pending = statusKey === 'pending';
-    const canSubmit =
-      !state.session || state.session.role === 'admin' || store.permFor('manager', 'submitReports');
+    const canSubmit = !state.session || state.session.role === 'admin' || store.permFor('manager', 'submitReports');
+    const signed = !!(report.signoff && report.signoff.ceoSignature);
+    const isCeo = !state.session || state.session.role === 'admin';
+    const previewModel = reportDocModel(report, site, { managerName: managerNameNow() });
+    const photos = previewPhotoList(report);
+    const preview = reportDocPreviewHtml(previewModel, { photos, signed });
+
     const reviseBlock = pending
       ? `
         <details class="approval-detail__revise" data-revise-form="${esc(report.id)}">
@@ -2107,21 +2152,52 @@ export function createAdminView(container) {  const state = {
       statusKey === 'submitted'
         ? `<p class="approval-detail__sent" data-approval-sent>${esc(
             report.approvedAt ? `${fmtDateLong(String(report.approvedAt).slice(0, 10))} 고객사 보내기 완료` : '고객사 보내기 완료',
-          )}${report.approvedBy ? ` · ${esc(report.approvedBy)}` : ''}</p>`
+          )}${report.approvedBy ? ` · ${esc(report.approvedBy)}` : ''}${report.pdf && report.pdf.pages ? ` · PDF ${report.pdf.pages}쪽` : ''}</p>`
         : '';
+    const flowNote = `
+      <p class="tiny muted approval-detail__flow" data-approval-flow="${signed ? 'signed' : 'draft'}">
+        ${
+          statusKey === 'submitted'
+            ? '이미 고객사로 보낸 보고입니다. 아래 [PDF 내려받기] 로 발송본을 다시 받을 수 있습니다.'
+            : signed
+              ? '대표 서명이 들어간 발송본입니다. 내용을 확인하고 [고객사 방에 발송] 을 누르면 업체에 전달됩니다.'
+              : isCeo
+                ? '① 내용을 확인하고 [확인하고 서명] → ② [PDF 내려받기] → ③ [고객사 방에 발송] 순서입니다. 서명 전에는 발송되지 않습니다.'
+                : '대표 서명이 아직 없습니다. 대표가 확인·서명한 뒤에 발송할 수 있습니다.'
+        }
+      </p>`;
+
     const actions =
-      pending && canSubmit
-        ? `<button class="btn btn--primary" type="button" data-doc-action="send-customer" data-approve-report="${esc(report.id)}">고객사 보내기</button>
-           <p class="tiny muted">보내면 그 업장의 <strong>고객사 소통방(고객사 방)</strong>에 바로 표시됩니다. 대표 · 부관리자 중 한 명만 확인해도 됩니다.</p>`
-        : pending
-          ? '<p class="tiny muted">부관리자 「보고서 고객사 제출」 권한이 꺼져 있습니다 — 대표에게 켜 달라고 요청하세요.</p>'
-          : '';
+      pending && isCeo && !signed && canSubmit
+        ? `<button class="btn btn--primary" type="button" data-doc-action="confirm-sign" data-approve-report="${esc(report.id)}">확인하고 서명</button>
+           <button class="btn btn--quiet" type="button" data-doc-action="download-pdf" data-pdf-report="${esc(report.id)}">PDF 미리 받기</button>`
+        : pending && signed && canSubmit
+          ? `<button class="btn btn--primary" type="button" data-doc-action="send-customer" data-approve-report="${esc(report.id)}">고객사 방에 발송</button>
+             <button class="btn btn--quiet" type="button" data-doc-action="download-pdf" data-pdf-report="${esc(report.id)}">PDF 내려받기</button>`
+          : statusKey === 'submitted'
+            ? `<button class="btn btn--quiet" type="button" data-doc-action="download-pdf" data-pdf-report="${esc(report.id)}">PDF 내려받기</button>`
+            : pending && !canSubmit
+              ? '<p class="tiny muted">부관리자 「보고서 고객사 제출」 권한이 꺼져 있습니다 — 대표에게 켜 달라고 요청하세요.</p>'
+              : '';
 
     openDocumentSheet({
-      title: `보고서 ${reportNoOf(report)} · ${report.siteName || ''}`,
-      html: `${reportSheetHtml(report, { site, internal: true, showGps: true })}${reviseBlock}${sentLine}`,
+      title: `보고함 · ${reportNoOf(report)} · ${report.siteName || ''}`,
+      html: `${flowNote}${preview}
+        <details class="approval-detail__internal">
+          <summary>내부 확인용 · GPS · 수정 이력 · 원본</summary>
+          ${reportSheetHtml(report, { site, internal: true, showGps: true })}
+        </details>
+        ${reviseBlock}${sentLine}`,
       actions,
       onAction: async (action, event) => {
+        if (action === 'confirm-sign') {
+          await confirmAndSignReport(reportId);
+          return;
+        }
+        if (action === 'download-pdf') {
+          await downloadReportPdf(reportId, event && event.target ? event.target.closest('[data-doc-action]') : null);
+          return;
+        }
         if (action === 'send-customer') {
           await approveReportToCustomer(reportId, event && event.target ? event.target.closest('[data-doc-action]') : null, {
             fromSheet: true,
@@ -2138,6 +2214,139 @@ export function createAdminView(container) {  const state = {
         }
       },
     });
+  }
+
+  /** 부관리자(본부장) 이름 — 서명란에 적습니다(없으면 박희승 본부장). */
+  function managerNameNow() {
+    const found = (state.accounts || []).find((row) => row && row.title && String(row.title).includes('본부장'));
+    return (found && found.name) || '박희승';
+  }
+
+  function siteIdOf(report) {
+    return (report && (report.siteId || report.site)) || '';
+  }
+
+  /** ② 대표 서명 — 서명 창에서 받아 서버에 저장하고, 미리보기를 서명본으로 다시 엽니다. */
+  async function confirmAndSignReport(reportId) {
+    if (state.busy) return;
+    const ok = await confirmDialog({
+      title: '확인하고 서명할까요?',
+      message: '이 내용으로 업체에 발송할 보고서에 대표 서명을 넣습니다. 서명 뒤에도 [고객사 방에 발송] 을 눌러야 실제로 전달됩니다.',
+      confirmLabel: '서명하기',
+      cancelLabel: '취소',
+    });
+    if (!ok) return;
+    const signature = await pickSignature({ label: '대표 서명' });
+    if (!signature) {
+      toast('서명하지 않아 발송본을 만들지 않았습니다.', { duration: 4000 });
+      return;
+    }
+    state.busy = true;
+    try {
+      const report = await store.getReport(reportId, { actor: state.session });
+      const site = report && report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
+      const ceoName = (state.session && state.session.name) || '채종병';
+      await store.signReport(
+        reportId,
+        {
+          ceoName,
+          ceoSignature: signature,
+          ceoAt: new Date().toISOString(),
+          managerName: managerNameNow(),
+        },
+        { actor: state.session },
+      );
+      // v2.32.0 — 서명이 서버에 실제로 남았는지 다시 읽어 확인한 뒤에만 «서명 완료» 라고 말합니다.
+      let confirmed = false;
+      try {
+        const again = await store.getReport(reportId, { actor: state.session });
+        confirmed = !!(again && again.signoff && again.signoff.ceoSignature);
+      } catch (error) {
+        confirmed = false;
+      }
+      if (!confirmed) {
+        toast('서명을 이 기기에 담았지만 서버에서 다시 확인하지 못했습니다. 잠시 뒤 새로고침해 확인해 주세요.', {
+          tone: 'error',
+          duration: 9000,
+        });
+      } else {
+        toast('대표 서명을 저장했습니다. 이제 PDF 로 받거나 고객사 방에 발송할 수 있습니다.');
+      }
+      await openApprovalDetail(reportId);
+      await render();
+    } catch (error) {
+      toast((error && error.message) || '서명을 저장하지 못했습니다.', { tone: 'error', duration: 7000 });
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** ③ PDF — 한글 · 사진 콜라주 · 오늘 요일 공정 전체 · 서명란을 담은 A4 파일 */
+  async function downloadReportPdf(reportId, button) {
+    if (state.busy) return;
+    state.busy = true;
+    if (button) setBusy(button, true, 'PDF 만드는 중…');
+    try {
+      const report = await store.getReport(reportId, { actor: state.session });
+      if (!report) throw new Error('보고를 찾지 못했습니다.');
+      const site = report.siteId ? await store.getSite(report.siteId).catch(() => null) : null;
+      const contractNo = await contractNoOf(site).catch(() => '');
+      const built = await buildReportPdf(report, site, {
+        photos: await pdfPhotoList(report),
+        contractNo,
+        managerName: managerNameNow(),
+      });
+      const outcome = await savePdf(built);
+      if (outcome === 'downloaded') toast(`PDF ${built.pageCount}쪽을 내려받았습니다. (${built.fileName})`, { duration: 6000 });
+      else if (outcome === 'shared') toast(`PDF ${built.pageCount}쪽을 공유했습니다.`);
+      else toast('PDF 를 만들었지만 저장하지 못했습니다. 다시 시도해 주세요.', { tone: 'error' });
+      window.__kecLastPdf = { name: built.fileName, pages: built.pageCount, bytes: built.bytes, at: new Date().toISOString() };
+    } catch (error) {
+      toast((error && error.message) || 'PDF 를 만들지 못했습니다.', { tone: 'error', duration: 8000 });
+    } finally {
+      state.busy = false;
+      if (button) setBusy(button, false);
+    }
+  }
+
+  /** PDF 에 넣을 사진 — 저장된 썸네일(작은 그림)을 그대로 씁니다. */
+  async function pdfPhotoList(report) {
+    return previewPhotoList(report);
+  }
+
+  /** PDF 파일 저장 · 공유 (휴대폰은 공유 창, PC 는 내려받기) */
+  async function savePdf({ blob, fileName }) {
+    const file = new File([blob], fileName, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: fileName });
+        return 'shared';
+      } catch (error) {
+        if (error && error.name === 'AbortError') return 'cancelled';
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return 'downloaded';
+  }
+
+  /** 업장에 연결된 계약서 번호 — 없으면 빈칸(계약서 미연결). */
+  async function contractNoOf(site) {
+    if (!site) return '';
+    const id = site.contractId || '';
+    if (!id) return '';
+    try {
+      const contract = await store.getContract(id);
+      return (contract && (contract.no || '')) || '';
+    } catch (error) {
+      return '';
+    }
   }
 
   /* ---------------- 고객 소통방 (v2.24.0 · #5425) ---------------- */
@@ -3177,9 +3386,17 @@ export function createAdminView(container) {  const state = {
       toast('보고를 찾지 못했습니다.', { tone: 'error' });
       return;
     }
+    // v2.32.0 — 대표 서명이 없으면 발송하지 않습니다(자동 발송 금지).
+    if (!(report.signoff && report.signoff.ceoSignature)) {
+      toast('먼저 [확인하고 서명] 으로 대표 서명을 넣어 주세요. 서명 전에는 업체로 발송되지 않습니다.', {
+        tone: 'error',
+        duration: 7000,
+      });
+      return;
+    }
     const ok = await confirmDialog({
       title: '고객사에 보낼까요?',
-      message: `${report.siteName || ''} · ${fmtDateLong(report.date)} ${fmtTime(report.time)} 보고를 그 업장의 고객사 소통방(고객사 방)으로 보냅니다. 보낸 뒤에는 고객이 바로 볼 수 있습니다.`,
+      message: `${report.siteName || ''} · ${fmtDateLong(report.date)} ${fmtTime(report.time)} 보고를 대표 서명이 들어간 PDF 로 그 업장의 고객사 소통방(고객사 방)으로 보냅니다. 보낸 뒤에는 고객이 바로 볼 수 있습니다.`,
       confirmLabel: '고객사 보내기',
       cancelLabel: '취소',
     });
@@ -3187,9 +3404,27 @@ export function createAdminView(container) {  const state = {
     state.busy = true;
     setBusy(button, true, '보내는 중…');
     try {
-      const next = await store.approveReport(reportId, { by: state.session ? state.session.name : '', actor: state.session });
+      const next = await store.approveReport(reportId, {
+        by: state.session ? state.session.name : '',
+        actor: state.session,
+        pdf: { at: new Date().toISOString(), sentBy: state.session ? state.session.name : '' },
+      });
       if (fromSheet) closeSheet();
-      toast(`${next.siteName || ''} 보고를 고객사 소통방으로 보냈습니다.`);
+      toast(`${next.siteName || ''} 보고를 서명본으로 고객사 소통방에 보냈습니다.`);
+      // v2.32.0 — 사진방 등록이 실패했던 보고는 발송할 때 한 번 더 시도합니다(중복 없음).
+      if (next.photoRoom && next.photoRoom.error) {
+        pushReportToPhotoRoom(next, null)
+          .then((pushed) =>
+            store.markReportPhotoRoom(next.id, {
+              pushedAt: pushed.ok ? pushed.at : '',
+              saved: pushed.saved || 0,
+              total: pushed.total || 0,
+              ids: pushed.ids || [],
+              error: pushed.ok ? '' : pushed.message || '',
+            }),
+          )
+          .catch(() => null);
+      }
       // v2.22.0 — 고객사 제출 뒤 그 보고 사진을 구글 드라이브에 뒤에서 백업합니다.
       store
         .getSite(next.siteId, { raw: true })
@@ -5013,6 +5248,8 @@ export function createAdminView(container) {  const state = {
   /** 관리 화면 묶음 — 긴 세로 스크롤 대신 관련 패널만 모아 봅니다(v2.16.2). */
   const ADMIN_GROUPS_APP = [
     { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
+    // v2.32.0 — 대표 · 부관리자가 함께 보는 「보고함」 (확인 → 서명 → 업체 발송)
+    { key: 'inbox', label: '보고함', hint: '확인 · 서명 · PDF 발송', badge: 'approvals' },
     // v2.28.0 — 2번 관리자 폴더: 현장 매출현황 · 직원관리(7종)
     { key: 'revenue', label: '현장 매출현황 관리', hint: '계약금 · 도급가 · 수수료 · 청구 · 입금' },
     { key: 'sites', label: '현장 · 일정 · 보고', hint: '보고 승인 · 일정 · 새 현장', badge: 'approvals' },
@@ -5028,6 +5265,8 @@ export function createAdminView(container) {  const state = {
     // v2.29.0 — 대표가 3번을 열면 가장 먼저 보는 경영 대시보드
     { key: 'dashboard', label: '경영 대시보드', hint: 'KPI · 매출 추이 · 업종·지역 비중' },
     { key: 'summary', label: '전체 · 요약', hint: '오늘 운영 대시보드' },
+    // v2.32.0 — 대표 · 부관리자가 함께 보는 「보고함」 (확인 → 서명 → 업체 발송)
+    { key: 'inbox', label: '보고함', hint: '확인 · 서명 · PDF 발송', badge: 'approvals' },
     { key: 'pipeline', label: '신규 계약 · 2번 등록', hint: '계약 접수 · 도급가 · 2번 어플 등록', badge: 'pending' },
     { key: 'manual', label: '청소 매뉴얼 수정', hint: '요일 · 구역 · 작업 항목 고치기' },
     { key: 'contracts', label: '실제 계약 및 매출 리스트', hint: '계약 전체 · 검색 · 정렬 · 필터' },
@@ -5587,6 +5826,11 @@ export function createAdminView(container) {  const state = {
 
       ${adminGroupsTemplate({ active: state.adminGroup, counts: { approvals: pendingReports.length + returnedReports.length, unpaid: invoices.filter((row) => invoiceStatusKey(row) === 'unpaid').length, customers: complaintStats(complaints).unresolved + issueStats(issues).open, codes: unusedTotal, pending: waitingSites.length } })}
 
+      <!-- v2.32.0 — 보고함: 제출된 현장 보고를 대표 · 부관리자가 확인하고 서명해 업체로 보냅니다 -->
+      <div class="admin-group" id="admin-group-inbox" data-admin-group="inbox" ${state.adminGroup !== 'inbox' ? 'hidden' : ''}>
+      ${inboxPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
+      </div>
+
       <div class="admin-group" id="admin-group-dashboard" data-admin-group="dashboard" ${state.adminGroup !== 'dashboard' ? 'hidden' : ''}>
       ${dashModel ? dashboardPanelTemplate(dashModel) : ''}
       </div>
@@ -5642,7 +5886,14 @@ export function createAdminView(container) {  const state = {
       }
 
       <div class="admin-group" id="admin-group-sites" data-admin-group="sites" ${state.adminGroup !== 'sites' ? 'hidden' : ''}>
-      ${reportApprovalPanelTemplate({ pending: pendingReports, returned: returnedReports, recent: recentSubmitted })}
+      <section class="panel inbox-pointer">
+        <div class="section-head">
+          <h2>보고함</h2>
+          <p>${pendingReports.length ? `${pendingReports.length}건 확인 대기` : '확인 대기 없음'}</p>
+        </div>
+        <p class="tiny muted">제출된 현장 보고는 <strong>보고함</strong>에서 확인 · 서명 · PDF 발송까지 합니다.</p>
+        <button class="btn btn--primary btn--sm" type="button" data-admin-group-tab="inbox">보고함 열기</button>
+      </section>
 
       ${customerRoomsPanelTemplate({ sites, accounts, complaints, lastBySite: roomLastBySite })}
 

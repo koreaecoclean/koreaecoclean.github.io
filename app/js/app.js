@@ -2,7 +2,7 @@
  * app.js — app shell: boot, tab navigation (role aware), PWA lifecycle.
  */
 
-import { $, toast, initLightbox, initPasswordToggles } from './ui.js';
+import { $, toast, confirmDialog, initLightbox, initPasswordToggles } from './ui.js';
 import { store } from './store.js';
 import { startHistory, pushRoute, setRouteProvider, isRestoring, syncRoute, historyDepth, historyKinds } from './history.js';
 import { getSession, prepareAuth, logout } from './auth.js';
@@ -557,6 +557,14 @@ async function boot() {
   startHistory({
     applyRoute: restoreRoute,
     onExitToast: (message) => toast(message, { duration: 2000 }),
+    // v2.32.0 — 첫 화면에서 뒤로가기: 바로 닫지 않고 나갈지 물어봅니다(안드로이드 하드웨어 뒤로가기 포함).
+    onExitConfirm: () =>
+      confirmDialog({
+        title: '앱에서 나가시겠습니까?',
+        message: '지금 나가면 작성 중인 화면은 그대로 남습니다. 계속 쓰시려면 [남기기] 를 눌러 주세요.',
+        confirmLabel: '나가기',
+        cancelLabel: '남기기',
+      }),
   });
 
   document.body.dataset.appReady = 'true';

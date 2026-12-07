@@ -431,6 +431,12 @@ function blockSignTouch(event) {
 
 function closeSignModal() {
   if (!signModal) return;
+  if (signPickerResolve) {
+    // 뒤로가기 · 바깥 닫기로 창이 닫히면 취소로 봅니다.
+    const done = signPickerResolve;
+    signPickerResolve = null;
+    done('');
+  }
   const wasOpen = !signModal.hidden;
   signModal.hidden = true;
   document.body.classList.remove('sign-open');
@@ -507,9 +513,68 @@ function saveNoteText(id) {
   return ' · 서버 미반영 — 잠시 뒤 다시 로그인하고 새로고침해 주세요';
 }
 
+/** v2.32.0 — 다른 화면(청소 보고서 대표 서명)이 같은 서명 창을 쓰도록 열어 둡니다. */
+let signPickerResolve = null;
+
+/**
+ * 서명 창을 열고 서명 그림(data URL)을 돌려줍니다. 취소하면 ''.
+ *  · 화면에 서명 박스가 없어도 됩니다(보고서 발송 단계에서 바로 서명).
+ */
+export function pickSignature({ label = '전자서명' } = {}) {
+  return new Promise((resolve) => {
+    const holder = { dataset: { signLabel: label } };
+    const field = {
+      signature: '',
+      isEmpty() {
+        return !field.signature;
+      },
+      toDataURL() {
+        return field.signature;
+      },
+      clear() {
+        field.signature = '';
+      },
+    };
+    holder.pad = field;
+    if (signPickerResolve) {
+      const previous = signPickerResolve;
+      signPickerResolve = null;
+      previous('');
+    }
+    signPickerResolve = (value) => resolve(value || '');
+    openSignModal(holder);
+  });
+}
+
 function onSignAction(action) {
   if (!signSession) return;
   const { holder, pad } = signSession;
+  if (signPickerResolve) {
+    if (action === 'cancel') {
+      const done = signPickerResolve;
+      signPickerResolve = null;
+      closeSignModal();
+      done('');
+      return;
+    }
+    if (action === 'clear') {
+      pad.clear();
+      return;
+    }
+    if (action === 'apply') {
+      if (pad.isEmpty()) {
+        toast('먼저 서명을 해 주세요.', { tone: 'error' });
+        return;
+      }
+      const image = pad.toDataURL();
+      const done = signPickerResolve;
+      signPickerResolve = null;
+      closeSignModal();
+      done(image);
+      return;
+    }
+    return;
+  }
   if (action === 'cancel') {
     closeSignModal();
     return;

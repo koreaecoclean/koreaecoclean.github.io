@@ -35,6 +35,8 @@ export const state = {
   token: localStorage.getItem(LS.token) || '',
   records: [],
   schedules: [],
+  // v2.32.0 — 현장 보고서에서 자동으로 올라온 «개별 사진» (1장 = 1건, 태그 포함)
+  photos: [],
   outbox: readJSON(LS.outbox, []),
   status: 'idle', // idle | syncing | offline | locked
   lastSync: '',
@@ -53,6 +55,7 @@ export function loadCache() {
   if (cache) {
     state.records = Array.isArray(cache.records) ? cache.records : [];
     state.schedules = Array.isArray(cache.schedules) ? cache.schedules : [];
+    state.photos = Array.isArray(cache.photos) ? cache.photos : [];
     state.lastSync = cache.savedAt || '';
   }
 }
@@ -61,6 +64,7 @@ function saveCache() {
   writeJSON(LS.cache, {
     records: state.records,
     schedules: state.schedules,
+    photos: state.photos,
     savedAt: state.lastSync,
   });
 }
@@ -224,7 +228,7 @@ function upsertInto(list, row) {
 
 function mergeRemote(remoteRows) {
   for (const row of remoteRows || []) {
-    const target = row.kind === 'schedule' ? state.schedules : state.records;
+    const target = row.kind === 'schedule' ? state.schedules : row.kind === 'photo' ? state.photos : state.records;
     upsertInto(target, { id: row.id, updatedAt: row.updatedAt, data: row.data });
   }
   // 대기열에 있던 것이 서버에 이미 있으면 대기열에서 뺍니다.
@@ -291,7 +295,7 @@ export async function sync({ quiet = false } = {}) {
  */
 export function saveRow(kind, id, data) {
   const row = { id, updatedAt: new Date().toISOString(), data };
-  upsertInto(kind === 'schedule' ? state.schedules : state.records, row);
+  upsertInto(kind === 'schedule' ? state.schedules : kind === 'photo' ? state.photos : state.records, row);
   state.outbox = state.outbox.filter((x) => !(x.kind === kind && x.id === id));
   state.outbox.push({ kind, id, data });
   saveOutbox();
@@ -307,7 +311,7 @@ export function saveRow(kind, id, data) {
 }
 
 export async function deleteRow(kind, id) {
-  const list = kind === 'schedule' ? state.schedules : state.records;
+  const list = kind === 'schedule' ? state.schedules : kind === 'photo' ? state.photos : state.records;
   const i = list.findIndex((x) => x.id === id);
   if (i !== -1) list.splice(i, 1);
   saveCache();
@@ -320,6 +324,18 @@ export async function deleteRow(kind, id) {
 }
 
 /* 조회 도우미 */
+/** v2.32.0 — 보고서 사진(개별) — 최신 순. */
+export const photosNewest = () =>
+  [...state.photos].sort((a, b) => Date.parse(b.data?.createdAt || b.updatedAt) - Date.parse(a.data?.createdAt || a.updatedAt));
+
+/** 사진 한 장의 «사용됨/미사용» 표시를 바꿉니다. */
+export function markPhotoUsed(id, used) {
+  const row = state.photos.find((x) => x.id === id);
+  if (!row) return null;
+  const data = { ...(row.data || {}), used: !!used, usedAt: used ? new Date().toISOString() : '' };
+  return saveRow('photo', id, data);
+}
+
 export const recordsNewest = () =>
   [...state.records].sort((a, b) => Date.parse(b.data?.at || b.updatedAt) - Date.parse(a.data?.at || a.updatedAt));
 

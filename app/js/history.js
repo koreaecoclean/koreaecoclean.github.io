@@ -37,6 +37,8 @@ let pendingBacks = 0;
 let routeProvider = () => ({ tab: 'home' });
 let routeApplier = async () => {};
 let exitToast = () => {};
+/** v2.32.0 — 첫 화면에서 뒤로가기: «앱에서 나가시겠습니까?» 확인 창 */
+let exitConfirm = null;
 
 function nextId() {
   seq += 1;
@@ -79,6 +81,7 @@ export function startHistory(options = {}) {
   started = true;
   if (typeof options.applyRoute === 'function') routeApplier = options.applyRoute;
   if (typeof options.onExitToast === 'function') exitToast = options.onExitToast;
+  if (typeof options.onExitConfirm === 'function') exitConfirm = options.onExitConfirm;
   try {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
   } catch (error) {
@@ -293,8 +296,47 @@ export function syncRoute() {
   return true;
 }
 
-/** 첫 화면에서 뒤로가기 — 2초 안에 다시 눌러야 실제로 나갑니다. */
-function handleExit() {
+/**
+ * 첫 화면에서 뒤로가기 — v2.32.0 부터는 곧바로 앱을 닫지 않고
+ * «앱에서 나가시겠습니까?» 확인 창을 띄워 나갈지 / 남을지 고르게 합니다.
+ * (확인 창이 없으면 예전처럼 2초 안에 다시 눌러야 나갑니다.)
+ */
+async function handleExit() {
+  if (exitConfirm) {
+    armGuard();
+    let leave = false;
+    try {
+      leave = !!(await exitConfirm());
+    } catch (error) {
+      leave = false;
+    }
+    if (!leave) return;
+    // 나가기 — 설치형 앱(PWA)에서는 창이 닫히고, 브라우저에서는 이전 화면으로 물러납니다.
+    try {
+      window.close();
+    } catch (error) {
+      /* 무시 */
+    }
+    window.setTimeout(() => {
+      if (!document.hidden) {
+        try {
+          window.history.go(-2);
+        } catch (error) {
+          /* 무시 */
+        }
+      }
+    }, 260);
+    window.setTimeout(() => {
+      if (!document.hidden) {
+        try {
+          exitToast('앱을 닫으려면 폰의 홈 버튼을 눌러 주세요.');
+        } catch (error) {
+          /* 무시 */
+        }
+      }
+    }, 700);
+    return;
+  }
   const now = Date.now();
   if (now - lastExitAt <= EXIT_WINDOW_MS) {
     lastExitAt = 0;

@@ -71,6 +71,36 @@ function processTemplate(report) {
   const rows = Array.isArray(report.checklist) ? report.checklist : [];
   const done = rows.filter((row) => row.done);
   if (!rows.length) return '';
+  // v2.32.0 — 오늘 예정 공정 전체를 결과(완료 · 진행 · 미실시) · 메모와 함께 보여 줍니다.
+  if (rows.some((row) => row && row.status)) {
+    const label = { done: '완료', progress: '진행', none: '미실시' };
+    const mark = { done: '✓', progress: '◐', none: '—' };
+    const count = rows.reduce((acc, row) => {
+      const key = row.status || (row.done ? 'done' : 'none');
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
+    return `
+      <section class="report-doc__block" data-report-process>
+        <h3>오늘의 청소공정 <span>완료 ${count.done || 0} · 진행 ${count.progress || 0} · 미실시 ${count.none || 0}</span></h3>
+        <table class="doc-table doc-table--checks">
+          <thead><tr><th>구역</th><th>공정 항목</th><th>결과</th><th>메모</th></tr></thead>
+          <tbody>
+            ${rows
+              .map((row) => {
+                const key = row.status || (row.done ? 'done' : 'none');
+                return `<tr data-item-status="${esc(key)}">
+                  <td>${esc(row.area || '-')}</td>
+                  <td>${esc(row.label)}${Array.isArray(row.photos) && row.photos.length ? ` <span class="tiny muted">사진 ${row.photos.length}</span>` : ''}</td>
+                  <td><strong>${mark[key]} ${label[key]}</strong></td>
+                  <td>${esc(row.memo || '')}</td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </section>`;
+  }
   return `
     <section class="report-doc__block" data-report-process>
       <h3>청소공정 <span>${done.length}/${rows.length} 완료</span></h3>
@@ -267,6 +297,27 @@ function originalTemplate(report) {
  * `internal` 이 참일 때만 수정 이력 · 원본 · 반려 사유를 그립니다.
  * `showGps` 는 대표 · 부관리자만 참 (고객 · 일반 팀장 비노출).
  */
+/** v2.32.0 — 확인 서명란 (대표 · 본부장). 서명이 있으면 그림으로 보여 줍니다. */
+function signoffTemplate(report) {
+  const signoff = (report && report.signoff) || {};
+  if (!signoff.ceoSignature && !signoff.ceoName) return '';
+  const box = (role, name, image, at) => `
+    <div class="report-doc__sign-box" data-sign-role="${esc(role)}">
+      <span class="report-doc__sign-role">${esc(role)}</span>
+      <strong>${esc(name || '')}</strong>
+      ${image ? `<img src="${esc(image)}" alt="${esc(role)} 서명">` : '<span class="report-doc__sign-empty">(서명)</span>'}
+      ${at ? `<small>${esc(String(at).slice(0, 16).replace('T', ' '))}</small>` : ''}
+    </div>`;
+  return `
+    <section class="report-doc__block report-doc__signoff" data-report-signoff>
+      <h3>확인 서명</h3>
+      <div class="report-doc__sign-grid">
+        ${box('대표', signoff.ceoName || SUPPLIER.ceo, signoff.ceoSignature, signoff.ceoAt)}
+        ${box('본부장', signoff.managerName || '', signoff.managerSignature, signoff.managerAt)}
+      </div>
+    </section>`;
+}
+
 export function reportSheetHtml(report, { site = null, internal = false, download = false, showGps = false } = {}) {
   if (!report) return '';
   const groups = PHOTO_GROUPS.map((group) => photoCardsTemplate(report, group, { download })).join('');
@@ -294,6 +345,8 @@ export function reportSheetHtml(report, { site = null, internal = false, downloa
 
       ${issueSectionTemplate(report, site, { internal })}
       ${gpsRecordTemplate(report, site, { showGps })}
+
+      ${signoffTemplate(report)}
 
       ${internal ? revisionHistoryTemplate(report) : ''}
       ${internal ? originalTemplate(report) : ''}

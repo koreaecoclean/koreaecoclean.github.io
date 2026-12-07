@@ -33,6 +33,8 @@ import { preparePhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
 import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
+// v2.32.0 — 보고서 사진을 전용 사진방에 개별 사진으로 자동 등록(업체명 · 작업일 · 공정명 태그).
+import { pushReportToPhotoRoom } from '../photo-room-push.js';
 // v2.25.0 (#5517) — 위치: 정밀 → Wi-Fi·기지국 → 최근 위치로 다시 시도하고, 왜 안 잡혔는지 알려 줍니다.
 import { bestPosition, geoErrorInfo, positionSummary, accuracyText, accuracyTone, reverseGeocode } from '../geo.js';
 // v2.24.0 (#5425) — 담당팀 폴더는 담당팀(팀장 · 직원)과 관리자만. 고객사 계정은 열 수 없습니다.
@@ -407,6 +409,12 @@ export function createLeaderView(container) {
     // v2.23.0 — 현장 화면 흐름: [현장도착(GPS)] → [사진등록] → [등록하기(GPS)]
     //  photoStage 를 열어야 청소공정 매뉴얼 · 사진 칸이 펼쳐집니다.
     photoStage: false,
+    // v2.32.0 — 대표 지시: 긴 스크롤 대신 «한 단계 = 한 화면» 전환식 보고 흐름.
+    //  arrive(도착) → process(공정) → photos(사진) → report(보고)
+    reportStep: 'arrive',
+    areaIndex: 0,
+    // 도착 단계에서 GPS 를 자동으로 켜고, 잡히면 도착을 바로 기록합니다.
+    arriveProbe: { state: 'idle', text: '', detail: '', distance: null, at: '' },
     // v2.23.0 — 계약서 탭 ③ 본인 사업자등록증 (등록/교체 중 표시)
     staffLicense: { busy: false, error: '' },
     siteAddress: {},
@@ -457,6 +465,11 @@ export function createLeaderView(container) {
       checks: site.checklist.map(() => false),
       manualDay: defaultManualDay(site),
       manual: {},
+      // v2.32.0 — 항목별 진행 표시 · 메모 · 사진 (보고서 PDF 에 그대로 들어갑니다)
+      progress: {},
+      memos: {},
+      itemPhotos: {},
+      claimed: {},
     };
   }
 
@@ -733,6 +746,12 @@ export function createLeaderView(container) {
         { actor: state.session },
       );
       state.scheduleBusy = '';
+      if (kind === 'arrive') {
+        // v2.32.0 — 도착이 기록되면 곧바로 오늘의 청소공정 화면으로 전환합니다.
+        state.arriveProbe = { state: 'ok', detail: result.message || '도착을 기록했습니다.', distance: null, at: new Date().toISOString() };
+        state.reportStep = 'process';
+        state.photoStage = true;
+      }
       await render();
       toast(result.message, { duration: 6000 });
       if (result.check && result.check.hasCoordinates === false) {
@@ -752,6 +771,10 @@ export function createLeaderView(container) {
         geo: info,
       };
       await render();
+      if (kind === 'arrive') {
+        // v2.32.0 — 자동 위치 확인이 실패하면 도착 화면에 사유와 [다시 잡기] · 예외 기록을 보여 줍니다.
+        state.arriveProbe = { state: 'fail', detail: `${info.title || '위치를 확인하지 못했습니다.'} — 아래에서 사유를 골라 예외로 기록할 수 있습니다.`, distance: null, at: new Date().toISOString() };
+      }
       const where = kind === 'done' ? '등록하기(GPS)' : '현장도착(GPS)';
       toast(`${where} · ${info.title} — ${info.retry ? '다시 시도하거나 ' : ''}사유를 골라 예외로 기록해 주세요.`, {
         tone: 'error',
@@ -781,6 +804,11 @@ export function createLeaderView(container) {
         { actor: state.session },
       );
       state.visitForm = { siteId: '', kind: 'arrive', reason: 'indoor', note: '', error: '', geo: null };
+    if (kind === 'arrive') {
+      state.arriveProbe = { state: 'ok', detail: '예외 사유와 함께 도착을 기록했습니다.', distance: null, at: new Date().toISOString() };
+      state.reportStep = 'process';
+      state.photoStage = true;
+    }
       state.scheduleBusy = '';
       await render();
       toast(result.message, { duration: 5000 });
@@ -1172,7 +1200,7 @@ export function createLeaderView(container) {
    * v2.22.0 (#5306) — 업장 카드 + 현장정보 통합 · 슬림 카드
    *  접힌 상태: 업체명 · 배출장소 · [현장도착(GPS)] 만. 펼치면 주소 · 계약 · 출입 · 주차 · 청소공정 · 주의사항 등.
    */
-  function siteHeaderCardTemplate(site, session, workEntry, draft) {
+  function siteHeaderCardTemplate(site, session, workEntry, draft, { showSteps = true } = {}) {
     const handover = site.handover || {};
     const ops = site.ops || {};
     const rows = fieldInfoRowsOf(site);
@@ -1219,7 +1247,7 @@ export function createLeaderView(container) {
               : `<p class="tiny muted site-head-card__coords is-missing" data-site-coords-missing="${esc(site.id)}">기준 좌표 미등록 — 위치는 그대로 기록되지만 거리 확인은 대표가 이 업장 좌표를 등록한 뒤부터 됩니다.</p>`;
           })()
         }
-        ${photoStageTemplate(site, started)}
+        ${showSteps ? photoStageTemplate(site, started) : ''}
         ${visitFormTemplate(site.id)}
         <button class="link-btn site-head-card__toggle" type="button" data-site-more="${esc(site.id)}" aria-expanded="${open}">
           ${open ? '접기' : '더보기'}
@@ -1311,10 +1339,12 @@ export function createLeaderView(container) {
           .map((row, index) => {
             const statusLabel = row.done ? '보고 완료' : SCHEDULE_STATUS[row.status] ? SCHEDULE_STATUS[row.status].label : '예정';
             const badge = row.done ? 'badge--done' : row.status === 'active' ? 'badge--wait' : row.status === 'missed' ? 'badge--stop' : '';
-            return `<li class="week-row${row.done ? ' is-done' : ''}" data-week-row="${esc(row.siteId)}" data-week-done="${row.done ? '1' : '0'}">
+            // v2.32.0 — 오늘 리스트의 맨 위(아직 보고 전) 현장은 «지금 시작» 으로 표시합니다.
+            const isNext = date === toISODate() && index === 0 && !row.done;
+            return `<li class="week-row${row.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}" data-week-row="${esc(row.siteId)}" data-week-done="${row.done ? '1' : '0'}">
               <span class="week-row__no">${index + 1}</span>
               <button class="week-row__main" type="button" data-pick-site="${esc(row.siteId)}">
-                <strong>${esc(row.siteName)}</strong>
+                <strong>${esc(row.siteName)}${isNext ? ' <span class="week-row__start">▶ 지금 시작</span>' : ''}</strong>
                 <span class="tiny muted">${esc(row.time || '시간 미설정')} · ${esc(row.weekdayLabel || weekdayLabelOfDate(date))}요일</span>
               </button>
               <span class="badge ${badge}" data-week-status="${esc(row.status || '')}">${esc(statusLabel)}</span>
@@ -2181,9 +2211,204 @@ export function createLeaderView(container) {
     `;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v2.32.0 — 한 단계 = 한 화면 (대표 지시)                              */
+  /*  긴 세로 스크롤 대신 도착 → 공정 → 사진 → 보고 를 화면 전환으로.      */
+  /* ------------------------------------------------------------------ */
+
+  const REPORT_STEPS = [
+    { key: 'arrive', label: '도착', title: '현장 도착', hint: 'GPS 로 도착을 기록하면 바로 공정 화면으로 넘어갑니다.' },
+    { key: 'process', label: '공정', title: '오늘의 청소공정', hint: '오늘 요일의 공정만 나옵니다 · 구역별로 넘겨 보세요.' },
+    { key: 'photos', label: '사진', title: '현장 사진', hint: '시건장치 · 맞춤청소 · 특이사항 사진을 올립니다.' },
+    { key: 'report', label: '보고', title: '보고 확인 · 제출', hint: '메모를 남기고 [보고] 를 누르면 대표 · 부관리자 보고함으로 갑니다.' },
+  ];
+
+  function stepKeyOf(value) {
+    const key = String(value || '');
+    return REPORT_STEPS.some((step) => step.key === key) ? key : '';
+  }
+
+  function stepIndexOf(key) {
+    return Math.max(0, REPORT_STEPS.findIndex((step) => step.key === key));
+  }
+
+  function stepHeadTemplate(site) {
+    const index = stepIndexOf(state.reportStep);
+    const step = REPORT_STEPS[index];
+    return `
+      <header class="step-flow__head" data-step-head="${esc(step.key)}">
+        <button class="step-flow__back" type="button" data-step-go="${index ? REPORT_STEPS[index - 1].key : ''}"
+          aria-label="이전 단계">←</button>
+        <div class="step-flow__title">
+          <strong>${esc(step.title)}</strong>
+          <span class="tiny muted">${esc(site.name)} · ${esc(step.hint)}</span>
+        </div>
+        <span class="step-flow__count" data-step-count>${index + 1}/${REPORT_STEPS.length}</span>
+      </header>
+      <ol class="step-flow__dots" data-step-dots>
+        ${REPORT_STEPS.map(
+          (row, rowIndex) => `<li class="${rowIndex === index ? 'is-now' : rowIndex < index ? 'is-done' : ''}">
+            <button type="button" data-step-go="${row.key}" aria-pressed="${rowIndex === index}">${rowIndex + 1}. ${esc(row.label)}</button>
+          </li>`,
+        ).join('')}
+      </ol>`;
+  }
+
+  function stepNavTemplate({ next = '', nextLabel = '', extra = '' } = {}) {
+    return `
+      <div class="step-flow__nav" data-step-nav>
+        ${extra}
+        ${
+          next
+            ? `<button class="btn btn--primary btn--block" type="button" data-step-go="${esc(next)}">${esc(nextLabel || '다음')} →</button>`
+            : ''
+        }
+      </div>`;
+  }
+
+  /** ① 도착 — 화면에 들어오면 GPS 를 자동으로 켜고, 위치가 잡히면 도착을 바로 기록합니다. */
+  function arrivalPanelTemplate(site, workEntry) {
+    const started = !!(workEntry && workEntry.actualStart);
+    const probe = state.arriveProbe || {};
+    const tone = probe.state === 'fail' ? 'is-fail' : probe.state === 'ok' ? 'is-ok' : '';
+    return `
+      <section class="arrive-panel ${tone}" data-arrive-panel="${esc(probe.state || 'idle')}">
+        ${
+          started
+            ? `<p class="arrive-panel__big">✓ ${esc(fmtTime(workEntry.actualStart))} 현장 도착 기록됨</p>
+               <p class="tiny muted">${
+                 workEntry.distanceM !== undefined && workEntry.distanceM !== null
+                   ? `기준 위치에서 ${esc(String(workEntry.distanceM))}m`
+                   : '위치 기록 완료'
+               } · 이 시각이 보고서의 작업 시작 시간이 됩니다.</p>`
+            : `<p class="arrive-panel__big">${
+                probe.state === 'locating'
+                  ? '위치를 확인하는 중…'
+                  : probe.state === 'fail'
+                    ? '위치를 확인하지 못했습니다'
+                    : '현장 도착을 기록합니다'
+              }</p>
+               <p class="tiny muted">${esc(probe.detail || 'GPS 를 자동으로 켭니다. 위치가 잡히면 도착이 바로 기록됩니다.')}</p>
+               ${
+                 probe.state === 'fail'
+                   ? `<div class="btn-row"><button class="btn btn--primary btn--sm" type="button" data-visit-retry="${esc(site.id)}" data-visit-retry-kind="arrive">위치 다시 잡기</button></div>`
+                   : ''
+               }`
+        }
+      </section>
+      ${visitFormTemplate(site.id)}`;
+  }
+
+  function arriveStepTemplate(site, session, workEntry, draft) {
+    const started = !!(workEntry && workEntry.actualStart);
+    return `
+      ${siteHeaderCardTemplate(site, session, workEntry, draft, { showSteps: false })}
+      ${arrivalPanelTemplate(site, workEntry)}
+      ${workRecordCardTemplate(workEntry)}
+      <details class="site-extra" data-site-extra>
+        <summary>업장 정보 · 민원 · 비품 · 정산 (필요할 때만 펼치기)</summary>
+        <div class="site-extra__body">
+          ${siteComplaintsTemplate(site)}
+          ${supplyNeedsPanelTemplate(site, { viewer: { role: 'leader', name: session.name } })}
+          ${staffPayTemplate(site, session)}
+          ${payoutPanelTemplate(site, session)}
+          ${state.siteStaff.length ? siteStaffTemplate(site, state.siteStaff) : ''}
+          ${baselinePanelTemplate(site)}
+          ${settingsTemplate(session)}
+        </div>
+      </details>
+      ${stepNavTemplate({ next: started ? 'process' : '', nextLabel: '청소공정 시작' })}`;
+  }
+
+  function processStepTemplate(site, draft, hasManual) {
+    if (!hasManual) {
+      return `
+        <section class="panel">
+          <div class="section-head">
+            <h2>점검 항목</h2>
+            <button class="sort-btn" type="button" data-action="check-all">전체 선택</button>
+          </div>
+          <div class="progress-line">
+            <span id="check-progress-text">${draft.checks.filter(Boolean).length}/${draft.checks.length}</span>
+            <div class="progress-line__bar"><i id="check-progress" style="width:${progressPercent(draft)}%"></i></div>
+          </div>
+          <div class="check-list" style="margin-top:10px">
+            ${site.checklist
+              .map(
+                (label, index) => `
+                  <label class="check-item">
+                    <input type="checkbox" data-check="${index}"${draft.checks[index] ? ' checked' : ''}>
+                    <span>${esc(label)}</span>
+                  </label>`,
+              )
+              .join('')}
+          </div>
+        </section>
+        ${stepNavTemplate({ next: 'photos', nextLabel: '사진 등록' })}`;
+    }
+    return `${manualCardTemplate(site, draft, { stepView: true })}${stepNavTemplate({ next: 'photos', nextLabel: '사진 등록' })}`;
+  }
+
+  function photosStepTemplate(site, draft) {
+    return `
+      <div class="report-grid" data-report-grid>
+        ${PHOTO_GROUPS.map((group, index) => photoSectionTemplate(group, site, draft, index, { compact: true })).join('')}
+      </div>
+      ${stepNavTemplate({ next: 'report', nextLabel: '보고 확인' })}`;
+  }
+
+  function reportStepTemplate(site, session, draft, workEntry) {
+    const manual = manualDays(site).length > 0;
+    const rows = manual
+      ? manualItems(site, draft.manualDay).items.map((item) => {
+          const done = !!draft.manual[item.id];
+          return { done, status: done ? 'done' : (draft.progress || {})[item.id] ? 'progress' : 'none' };
+        })
+      : draft.checks.map((done) => ({ done: !!done, status: done ? 'done' : 'none' }));
+    const counts = rows.reduce((acc, row) => ({ ...acc, [row.status]: (acc[row.status] || 0) + 1 }), {});
+    const itemPhotoCount = Object.values(draft.itemPhotos || {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+    return `
+      <section class="panel report-summary" data-report-summary>
+        <div class="section-head"><h2>보고 내용</h2><p>${esc(site.name)}</p></div>
+        <div class="report-summary__grid">
+          <div><strong>${rows.length}</strong><span>오늘 예정 공정</span></div>
+          <div><strong>${counts.done || 0}</strong><span>완료</span></div>
+          <div><strong>${counts.progress || 0}</strong><span>진행</span></div>
+          <div><strong>${counts.none || 0}</strong><span>미실시</span></div>
+          <div><strong>${countReportPhotos({ photos: draft.photos }) + itemPhotoCount}</strong><span>사진</span></div>
+        </div>
+        ${
+          workEntry && workEntry.actualStart
+            ? `<p class="tiny muted">시작 ${esc(fmtTime(workEntry.actualStart))}${
+                workEntry.actualEnd ? ` · 종료 ${esc(fmtTime(workEntry.actualEnd))}` : ' · 종료는 [보고] 를 누를 때 GPS 로 기록됩니다'
+              }${workEntry.workMinutes ? ` · 소요 ${esc(durationText(workEntry.workMinutes))}` : ''}</p>`
+            : ''
+        }
+      </section>
+      ${noteSectionTemplate(draft)}
+      <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
+        ${
+          state.editingReportId
+            ? '고친 내용을 다시 등록하면 <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다.'
+            : '[보고] 를 누르면 <strong>대표 · 부관리자 보고함</strong>으로 제출됩니다. 대표가 확인하고 서명해야 업체로 발송됩니다.'
+        }
+      </p>
+      <div class="submit-bar" data-submit-bar>
+        <button class="btn btn--primary btn--block" type="button" data-action="submit-report">${
+          state.editingReportId ? '보완해서 다시 보고' : '보고 제출'
+        }</button>
+      </div>
+      <section class="panel">
+        <div class="section-head">
+          <h2>최근 제출한 보고</h2>
+          <p id="my-report-count"></p>
+        </div>
+        <div id="my-reports"><p class="tiny muted">불러오는 중…</p></div>
+      </section>`;
+  }
+
   function formTemplate(session, site) {
     const draft = ensureDraft(session, site);
-    const meta = categoryMetaOf(site);
     const hasManual = manualDays(site).length > 0;
     const workEntry = scheduleEntryOfDate(site.id, draft.date);
     // 현장도착 · [등록하기(GPS)] 로 계산된 소요 시간이 있으면 처음 열 때 그 값으로 채워 둡니다
@@ -2191,88 +2416,23 @@ export function createLeaderView(container) {
     if (!draft.durationTouched && workEntry && Number(workEntry.workMinutes) > 0) {
       draft.duration = Number(workEntry.workMinutes);
     }
-    // v2.23.0 (#5381) — 관리업장에서 업장을 열면 먼저 [현장도착(GPS)], 청소를 마친 뒤 [사진등록] 으로
-    //  청소공정 매뉴얼 · 사진 칸이 펼쳐집니다. 수정 요청 보완은 바로 펼친 채로 시작합니다.
-    const photoOpen = !!(state.photoStage || state.editingReportId);
+    const key = stepKeyOf(state.reportStep) || 'arrive';
+    state.reportStep = key;
+    state.photoStage = key !== 'arrive';
 
     return `
       ${leaderBarTemplate(session)}
       ${state.sent ? sentTemplate(state.sent) : ''}
       ${revisionBannerTemplate()}
-
-      ${siteComplaintsTemplate(site)}
-
-      ${siteHeaderCardTemplate(site, session, workEntry, draft)}
-
-      ${staffPayTemplate(site, session)}
-
-      ${payoutPanelTemplate(site, session)}
-
-      ${supplyNeedsPanelTemplate(site, { viewer: { role: 'leader', name: session.name } })}
-
-      ${state.siteStaff.length ? siteStaffTemplate(site, state.siteStaff) : ''}
-
-      ${baselinePanelTemplate(site)}
-
-      ${workRecordCardTemplate(workEntry)}
-
-      ${
-        photoOpen
-          ? `
-      ${hasManual ? manualCardTemplate(site, draft) : ''}
-
-      <div class="report-grid" data-report-grid>
-        ${PHOTO_GROUPS.map((group, index) => photoSectionTemplate(group, site, draft, index, { compact: true })).join('')}
-        ${noteSectionTemplate(draft)}
-      </div>
-
-      ${
-        hasManual
-          ? ''
-          : `<section class="panel">
-              <div class="section-head">
-                <h2>점검 항목</h2>
-                <button class="sort-btn" type="button" data-action="check-all">전체 선택</button>
-              </div>
-              <div class="progress-line">
-                <span id="check-progress-text">${draft.checks.filter(Boolean).length}/${draft.checks.length}</span>
-                <div class="progress-line__bar"><i id="check-progress" style="width:${progressPercent(draft)}%"></i></div>
-              </div>
-              <div class="check-list" style="margin-top:10px">
-                ${site.checklist
-                  .map(
-                    (label, index) => `
-                      <label class="check-item">
-                        <input type="checkbox" data-check="${index}"${draft.checks[index] ? ' checked' : ''}>
-                        <span>${esc(label)}</span>
-                      </label>`,
-                  )
-                  .join('')}
-              </div>
-            </section>`
-      }
-
-      <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
-        ${state.editingReportId
-          ? '고친 내용을 다시 등록하면 <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명이 확인하면 고객사로 발송됩니다.'
-          : '[등록하기(GPS)] 를 누르면 <strong>GPS 종료 시간</strong>이 함께 등록되고, <strong>최고관리자 · 부관리자 확인 요청</strong>으로 올라갑니다. 둘 중 한 명만 확인해도 고객사로 발송됩니다.'}
-      </p>
-
-      <div class="submit-bar" data-submit-bar>
-        <button class="btn btn--primary" type="button" data-action="submit-report">${state.editingReportId ? '보완해서 등록하기(GPS)' : '등록하기(GPS)'}</button>
-      </div>`
-          : ''
-      }
-
-      <section class="panel">
-        <div class="section-head">
-          <h2>최근 제출한 보고</h2>
-          <p id="my-report-count"></p>
+      <section class="step-flow" data-step-flow="${esc(key)}" data-step-site="${esc(site.id)}">
+        ${stepHeadTemplate(site)}
+        <div class="step-flow__body">
+          ${key === 'arrive' ? arriveStepTemplate(site, session, workEntry, draft) : ''}
+          ${key === 'process' ? processStepTemplate(site, draft, hasManual) : ''}
+          ${key === 'photos' ? photosStepTemplate(site, draft) : ''}
+          ${key === 'report' ? reportStepTemplate(site, session, draft, workEntry) : ''}
         </div>
-        <div id="my-reports"><p class="tiny muted">불러오는 중…</p></div>
       </section>
-
-      ${settingsTemplate(session)}
     `;
   }
 
@@ -2448,9 +2608,49 @@ export function createLeaderView(container) {
       .join('');
   }
 
-  function manualBodyTemplate(site, draft) {
+  /** 항목 하나의 사진 썸네일 (항목별 사진) */
+  function itemThumbsTemplate(itemId, photos) {
+    if (!photos || !photos.length) return '';
+    return photos
+      .map(
+        (photo) => `
+          <span class="item-thumb">
+            <img src="${esc(photo.thumb || photo.dataUrl)}" alt="항목 사진" loading="lazy" decoding="async">
+            <button class="item-thumb__remove" type="button" data-item-photo-remove="${esc(photo.tempId)}"
+              data-item-photo-item="${esc(itemId)}" aria-label="항목 사진 삭제">×</button>
+          </span>`,
+      )
+      .join('');
+  }
+
+  /** 청소공정 항목 한 줄 — 완료 체크 · 진행 표시 · 메모 · 항목 사진. */
+  function manualItemTemplate(item, draft) {
+    const done = !!draft.manual[item.id];
+    const progress = !!((draft.progress || {})[item.id]);
+    const photos = (draft.itemPhotos || {})[item.id] || [];
+    const status = done ? 'done' : progress ? 'progress' : 'none';
+    return `
+      <div class="manual-item" data-manual-item="${esc(item.id)}" data-item-status="${status}">
+        <div class="manual-item__row">
+          <label class="check-item">
+            <input type="checkbox" data-manual-check="${esc(item.id)}"${done ? ' checked' : ''}>
+            <span>${esc(item.label)}</span>
+          </label>
+          <button class="mini-chip${progress ? ' is-on' : ''}" type="button" data-manual-progress="${esc(item.id)}"
+            aria-pressed="${progress}">진행</button>
+          <button class="mini-chip" type="button" data-manual-photo="${esc(item.id)}"
+            aria-label="이 항목 사진 추가">📷<em data-item-photo-count="${esc(item.id)}">${photos.length}</em></button>
+        </div>
+        <input class="manual-item__memo" type="text" data-manual-memo="${esc(item.id)}"
+          value="${esc((draft.memos || {})[item.id] || '')}" placeholder="메모 (선택)" autocomplete="off">
+        <div class="manual-item__thumbs" data-item-thumbs="${esc(item.id)}">${itemThumbsTemplate(item.id, photos)}</div>
+      </div>`;
+  }
+
+  function manualBodyTemplate(site, draft, { stepView = false } = {}) {
     // v2.23.0 (#5381) — 모든 구역을 한 번에 켜던 단추는 없앴습니다.
     //  구역(섹션)마다 [전체 선택] · [전체 해제] 를 따로 누르고, 항목 하나씩도 그대로 고릅니다.
+    // v2.32.0 — 단계 화면에서는 구역을 한 화면에 하나씩(구역 1/4) 넘겨 봅니다.
     const { day, areas } = manualAreas(site, draft.manualDay);
     if (!day) return '';
     const days = manualDays(site);
@@ -2459,11 +2659,11 @@ export function createLeaderView(container) {
     const offDay = showDays && !days.some((row) => row.key === todayKey);
     const checked = draft.manual || {};
     const itemCount = areas.reduce((sum, area) => sum + area.items.length, 0);
-    const done = areas.reduce(
-      (sum, area) => sum + area.items.filter((item) => checked[item.id]).length,
-      0,
-    );
+    const done = areas.reduce((sum, area) => sum + area.items.filter((item) => checked[item.id]).length, 0);
     const percent = itemCount ? Math.round((done / itemCount) * 100) : 0;
+    const index = Math.min(Math.max(0, Number(state.areaIndex) || 0), Math.max(0, areas.length - 1));
+    state.areaIndex = index;
+    const visible = stepView ? areas.slice(index, index + 1) : areas;
 
     return `
       ${
@@ -2483,7 +2683,16 @@ export function createLeaderView(container) {
               .join(' · ')} 중 고르세요</p>`
           : ''
       }
-      ${areas
+      ${
+        stepView && areas.length > 1
+          ? `<div class="area-pager" data-area-pager>
+               <button class="btn btn--quiet btn--sm" type="button" data-area-go="${index - 1}" ${index === 0 ? 'disabled' : ''}>← 이전 구역</button>
+               <span>구역 <strong>${index + 1}</strong>/${areas.length}</span>
+               <button class="btn btn--quiet btn--sm" type="button" data-area-go="${index + 1}" ${index >= areas.length - 1 ? 'disabled' : ''}>다음 구역 →</button>
+             </div>`
+          : ''
+      }
+      ${visible
         .map((area) => {
           const areaState = areaSelectionState(area, checked);
           return `
@@ -2496,15 +2705,7 @@ export function createLeaderView(container) {
               aria-pressed="${areaState === 'all'}">${esc(areaToggleLabel(areaState))}</button>
           </div>
           <div class="check-list">
-            ${area.items
-              .map(
-                (item) => `
-              <label class="check-item">
-                <input type="checkbox" data-manual-check="${esc(item.id)}"${checked[item.id] ? ' checked' : ''}>
-                <span>${esc(item.label)}</span>
-              </label>`,
-              )
-              .join('')}
+            ${area.items.map((item) => manualItemTemplate(item, draft)).join('')}
           </div>
         </div>`;
         })
@@ -2532,8 +2733,102 @@ export function createLeaderView(container) {
     button.textContent = areaToggleLabel(stateName);
   }
 
+  /**
+   * v2.32.0 — 도착 화면을 열면 GPS 를 자동으로 켭니다.
+   * 위치가 잡히면 도착을 바로 기록하고 공정 화면으로 전환합니다(별도 버튼 없음).
+   * 이미 도착을 기록했거나, 한 번 실패해 사유를 고르는 중이면 다시 시도하지 않습니다.
+   */
+  async function maybeAutoArrive(site) {
+    if (!site || state.reportStep !== 'arrive') return;
+    if (state.scheduleBusy) return;
+    const entry = scheduleEntryOfDate(site.id, toISODate());
+    if (entry && entry.actualStart) return;
+    const probe = state.arriveProbe || {};
+    if (probe.state === 'locating' || probe.state === 'fail') return;
+    state.arriveProbe = { state: 'locating', detail: 'GPS 를 켜고 위치를 확인하고 있습니다…', distance: null, at: new Date().toISOString() };
+    const panel = $('[data-arrive-panel]', container);
+    if (panel) {
+      panel.dataset.arrivePanel = 'locating';
+      const big = $('.arrive-panel__big', panel);
+      if (big) big.textContent = '위치를 확인하는 중…';
+    }
+    await recordVisitAtSite(site.id, 'arrive');
+  }
+
+  /** 항목 한 줄의 상태 표시(완료 · 진행 · 미실시)를 다시 칠합니다. */
+  function paintItemStatus(itemEl, itemId) {
+    const draft = state.draft;
+    if (!itemEl || !draft) return;
+    const done = !!draft.manual[itemId];
+    const progress = !done && !!((draft.progress || {})[itemId]);
+    itemEl.dataset.itemStatus = done ? 'done' : progress ? 'progress' : 'none';
+    const button = itemEl.querySelector('[data-manual-progress]');
+    if (button) {
+      button.classList.toggle('is-on', progress);
+      button.setAttribute('aria-pressed', String(progress));
+    }
+  }
+
+  /** 항목 하나에 붙이는 사진(최대 3장) — 앨범에서 고르면 그 자리에 썸네일이 붙습니다. */
+  const MAX_ITEM_PHOTOS = 3;
+  async function pickItemPhotos(itemId) {
+    const draft = state.draft;
+    if (!draft || !itemId) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.addEventListener('change', async () => {
+      const files = Array.from(input.files || []);
+      if (!draft.itemPhotos) draft.itemPhotos = {};
+      const list = draft.itemPhotos[itemId] || (draft.itemPhotos[itemId] = []);
+      for (const file of files) {
+        if (list.length >= MAX_ITEM_PHOTOS) {
+          toast(`항목 사진은 ${MAX_ITEM_PHOTOS}장까지 올릴 수 있습니다.`, { tone: 'error' });
+          break;
+        }
+        try {
+          const prepared = await preparePhoto(file);
+          list.push({
+            tempId: uid('ip'),
+            dataUrl: prepared.dataUrl,
+            thumb: prepared.thumb,
+            width: prepared.width,
+            height: prepared.height,
+            bytes: prepared.bytes,
+            caption: '',
+          });
+        } catch (error) {
+          toast((error && error.message) || '사진을 올리지 못했습니다.', { tone: 'error' });
+        }
+      }
+      const box = $(`[data-item-thumbs="${itemId}"]`, container);
+      if (box) box.innerHTML = itemThumbsTemplate(itemId, list);
+      const count = $(`[data-item-photo-count="${itemId}"]`, container);
+      if (count) count.textContent = String(list.length);
+    });
+    input.click();
+  }
+
+  /** v2.32.0 — 단계 화면 전환 (뒤로가기는 직전 단계로 돌아갑니다). */
+  async function goReportStep(key) {
+    const next = stepKeyOf(key);
+    if (!next || next === state.reportStep || state.scheduleBusy) return;
+    if (next !== 'arrive') {
+      const entry = scheduleEntryOfDate(state.siteId, toISODate());
+      if (!entry || !entry.actualStart) {
+        toast('먼저 현장 도착을 기록해 주세요.', { tone: 'error' });
+        return;
+      }
+    }
+    pushRoute({ tab: 'leader', siteId: state.siteId || '', step: next, area: state.areaIndex || 0 });
+    state.reportStep = next;
+    await render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
   /** 청소 가능 시간 한 줄 + (요일 버튼) + 톡톡 눌러 확인하는 작업 체크리스트. */
-  function manualCardTemplate(site, draft) {
+  function manualCardTemplate(site, draft, { stepView = false } = {}) {
     const manual = site.manual || {};
     const { day, areas } = manualAreas(site, draft.manualDay);
     if (!day || !areas.length) return '';
@@ -2555,8 +2850,8 @@ export function createLeaderView(container) {
         </p>`
             : ''
         }
-        <p class="tiny muted manual-area-note">구역마다 [전체 선택] 으로 한 번에 고르거나, 항목을 하나씩 눌러도 됩니다.</p>
-        <div data-manual-body>${manualBodyTemplate(site, draft)}</div>
+        <p class="tiny muted manual-area-note">항목을 눌러 <strong>완료</strong>, [진행] 으로 <strong>진행 중</strong>, 아무것도 안 누르면 <strong>미실시</strong>로 보고서에 적힙니다 · 메모와 항목 사진도 그 자리에서.</p>
+        <div data-manual-body>${manualBodyTemplate(site, draft, { stepView })}</div>
       </section>
     `;
   }
@@ -2644,7 +2939,8 @@ export function createLeaderView(container) {
     draft.manualDay = dayKey;
     const site = await store.getSiteFor(state.session, state.siteId);
     const body = $('[data-manual-body]', container);
-    if (site && body) body.innerHTML = manualBodyTemplate(site, draft);
+    state.areaIndex = 0;
+    if (site && body) body.innerHTML = manualBodyTemplate(site, draft, { stepView: !!$('.step-flow', container) });
     const { day } = manualItems(site, dayKey);
     const subtitle = $('[data-manual-subtitle]', container);
     if (subtitle && day) subtitle.textContent = day.key === 'daily' ? '매일 같은 작업' : `${day.label}요일 작업`;
@@ -2810,6 +3106,9 @@ export function createLeaderView(container) {
     if (options && typeof options.teamLeadId === 'string') state.teamLeadId = options.teamLeadId;
     // 업장 바로 열기(초대·알림·테스트에서 씁니다) — 권한은 아래 배정 업장 목록으로 다시 검사합니다.
     if (options && options.siteId) state.siteId = options.siteId;
+    // v2.32.0 — 단계 화면(도착 · 공정 · 사진 · 보고)을 주소 기록으로 되살립니다.
+    if (options && options.step !== undefined) state.reportStep = stepKeyOf(options.step) || state.reportStep;
+    if (options && options.area !== undefined) state.areaIndex = Math.max(0, Number(options.area) || 0);
     const session = await getSession();
     // v2.24.0 (#5425) — 고객사 계정은 주소 해시로 들어와도 담당팀 폴더를 보지 못합니다.
     if (session && !canSeeStaffFolder(session)) {
@@ -2991,9 +3290,12 @@ export function createLeaderView(container) {
     state.siteComplaints = await store.listComplaints({ siteId: site.id }, { actor: state.session }).catch(() => []);
 
 
+    state.photoStage = state.reportStep !== 'arrive';
     container.innerHTML = formTemplate(state.session, site);
     refreshMyReports(state.session);
     refreshStorage();
+    // v2.32.0 — 도착 화면에 들어오면 GPS 를 자동으로 켭니다(별도 버튼 없이).
+    maybeAutoArrive(site);
   }
 
   /* ---------------- 초대 링크 → 내 계약서 바로 열기 ---------------- */
@@ -3096,14 +3398,51 @@ export function createLeaderView(container) {
 
     const manual = manualDays(site).length > 0;
     const manualDayInfo = manual ? manualItems(site, draft.manualDay) : { day: null, items: [] };
-    const checkRows = manual
-      ? manualDayInfo.items.map((item) => ({
-          label: item.area ? `${item.area} · ${item.label}` : item.label,
-          done: !!draft.manual[item.id],
-        }))
-      : site.checklist.map((label, index) => ({ label, done: !!draft.checks[index] }));
 
-    if (!checkRows.some((row) => row.done)) {
+    // v2.32.0 — 항목별 사진(최대 3장)을 먼저 저장해 보고서 줄에 붙입니다.
+    const itemPhotoRefs = {};
+    for (const [itemId, list] of Object.entries(draft.itemPhotos || {})) {
+      const refs = [];
+      for (const photo of Array.isArray(list) ? list : []) {
+        try {
+          const ref = await store.savePhoto({
+            dataUrl: photo.dataUrl,
+            thumb: photo.thumb,
+            width: photo.width,
+            height: photo.height,
+            caption: (draft.memos || {})[itemId] || '',
+          });
+          refs.push(ref);
+        } catch (error) {
+          console.warn('[leader] 항목 사진 저장 실패', error);
+        }
+      }
+      itemPhotoRefs[itemId] = refs;
+    }
+
+    // 보고서의 공정 줄 — 오늘 예정 공정 **전체**를 결과(완료 · 진행 · 미실시) · 메모 · 항목 사진과 함께.
+    const checkRows = manual
+      ? manualDayInfo.items.map((item) => {
+          const done = !!draft.manual[item.id];
+          const status = done ? 'done' : (draft.progress || {})[item.id] ? 'progress' : 'none';
+          return {
+            label: item.label,
+            area: item.area || '',
+            done,
+            status,
+            memo: String((draft.memos || {})[item.id] || '').trim(),
+            photos: itemPhotoRefs[item.id] || [],
+          };
+        })
+      : site.checklist.map((label, index) => ({
+          label,
+          done: !!draft.checks[index],
+          status: draft.checks[index] ? 'done' : 'none',
+          memo: '',
+          photos: [],
+        }));
+
+    if (!checkRows.some((row) => row.done || row.status === 'progress')) {
       toast(manual ? '완료한 작업을 1개 이상 체크해 주세요.' : '완료한 점검 항목을 1개 이상 선택해 주세요.', {
         tone: 'error',
       });
@@ -3214,6 +3553,25 @@ export function createLeaderView(container) {
             photos: photoRefs,
           });
 
+      // v2.32.0 — 보고하는 순간 그 사진들을 사진방에 **개별 사진**으로 올립니다(태그 포함).
+      //  실패해도 보고서는 그대로 남고, 대표가 발송할 때 다시 시도합니다.
+      try {
+        const pushed = await pushReportToPhotoRoom(report, site);
+        if (report && report.id) {
+          await store.markReportPhotoRoom(report.id, {
+            pushedAt: pushed.ok ? pushed.at : '',
+            saved: pushed.saved || 0,
+            total: pushed.total || 0,
+            ids: pushed.ids || [],
+            error: pushed.ok ? '' : pushed.message || '사진방 등록 실패',
+          });
+        }
+        if (pushed.ok && pushed.saved) toast(`사진방에 사진 ${pushed.saved}장을 올렸습니다.`, { duration: 4000 });
+        else if (!pushed.ok) console.warn('[leader] 사진방 등록 실패', pushed.message);
+      } catch (error) {
+        console.warn('[leader] 사진방 등록 중 오류', error);
+      }
+
       state.sent = {
         id: report.id,
         siteId: site.id,
@@ -3235,14 +3593,17 @@ export function createLeaderView(container) {
       state.editingReport = null;
       state.existingPhotos = null;
       // v2.23.0 — 등록을 마치면 다음 현장은 다시 ① [현장도착(GPS)] 부터 시작합니다.
+      // v2.32.0 — 한 바퀴를 마쳤으므로 다음 현장도 도착 화면부터.
       state.photoStage = false;
+      state.reportStep = report.id ? 'report' : 'arrive';
+      state.areaIndex = 0;
       startDraft(session, site);
       await render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast(
         `${revisionId ? '보완한 보고를 다시 등록했습니다' : '보고를 등록했습니다'} · ${
           endAt ? (endMode === 'gps' ? `종료 ${endAt} (GPS${endNote ? ` · ${endNote}` : ''})` : `종료 ${endAt}`) : '종료 시간 미기록'
-        } · 최고관리자 · 부관리자 확인 요청 — 둘 중 한 명이 확인하면 고객사로 발송됩니다.`,
+        } · 대표 · 부관리자 보고함으로 제출 — 대표가 확인하고 서명하면 업체로 발송됩니다.`,
         { duration: 8000 },
       );      // v2.22.0 — 구글 드라이브 자동 백업은 뒤에서(보고 저장을 막지 않습니다).
       loadAutoBackupConfig()
@@ -3391,7 +3752,11 @@ export function createLeaderView(container) {
     if (!draft) return;
     const manualCheck = target.closest('[data-manual-check]');
     if (manualCheck) {
-      draft.manual[manualCheck.dataset.manualCheck] = manualCheck.checked;
+      const itemId = manualCheck.dataset.manualCheck;
+      draft.manual[itemId] = manualCheck.checked;
+      // v2.32.0 — 완료로 바꾸면 '진행' 표시는 꺼집니다(한 항목은 한 상태만).
+      if (manualCheck.checked && draft.progress) draft.progress[itemId] = false;
+      paintItemStatus(manualCheck.closest('[data-manual-item]'), itemId);
       paintAreaButton(manualCheck.closest('[data-manual-area]'));
       refreshManualProgress();
       return;
@@ -3409,6 +3774,12 @@ export function createLeaderView(container) {
     }
     if (target.id === 'r-note') draft.note = target.value;
     if (target.id === 'r-issue-note') draft.issueNote = target.value;
+    const itemMemo = target.closest('[data-manual-memo]');
+    if (itemMemo) {
+      if (!draft.memos) draft.memos = {};
+      draft.memos[itemMemo.dataset.manualMemo] = itemMemo.value;
+      return;
+    }
   }
 
   function onInput(event) {
@@ -3425,6 +3796,12 @@ export function createLeaderView(container) {
     }
     const draft = state.draft;
     if (!draft) return;
+    const itemMemo = target.closest('[data-manual-memo]');
+    if (itemMemo) {
+      if (!draft.memos) draft.memos = {};
+      draft.memos[itemMemo.dataset.manualMemo] = itemMemo.value;
+      return;
+    }
     if (target.id === 'r-note') draft.note = target.value;
     if (target.id === 'r-issue-note') draft.issueNote = target.value;
     if (target.id === 'r-date' && target.value) draft.date = target.value;
@@ -3444,6 +3821,58 @@ export function createLeaderView(container) {
       return;
     }
     if (await handlePresetClick(event, { actor: state.session })) return;
+    /* -------- v2.32.0 — 단계 전환 · 구역 넘김 · 항목 진행/사진 -------- */
+    const stepGo = event.target.closest('[data-step-go]');
+    if (stepGo) {
+      await goReportStep(stepGo.dataset.stepGo);
+      return;
+    }
+    const areaGo = event.target.closest('[data-area-go]');
+    if (areaGo) {
+      const next = Number(areaGo.dataset.areaGo);
+      if (!Number.isFinite(next)) return;
+      state.areaIndex = Math.max(0, next);
+      const site = await store.getSiteFor(state.session, state.siteId);
+      const body = $('[data-manual-body]', container);
+      if (site && body && state.draft) body.innerHTML = manualBodyTemplate(site, state.draft, { stepView: true });
+      return;
+    }
+    const progressButton = event.target.closest('[data-manual-progress]');
+    if (progressButton) {
+      const draft = state.draft;
+      const itemId = progressButton.dataset.manualProgress;
+      if (!draft || !itemId) return;
+      if (!draft.progress) draft.progress = {};
+      const turningOn = !draft.progress[itemId];
+      draft.progress[itemId] = turningOn;
+      if (turningOn && draft.manual[itemId]) {
+        draft.manual[itemId] = false;
+        const box = progressButton.closest('[data-manual-item]')?.querySelector('[data-manual-check]');
+        if (box) box.checked = false;
+      }
+      paintItemStatus(progressButton.closest('[data-manual-item]'), itemId);
+      paintAreaButton(progressButton.closest('[data-manual-area]'));
+      refreshManualProgress();
+      return;
+    }
+    const itemPhotoButton = event.target.closest('[data-manual-photo]');
+    if (itemPhotoButton) {
+      await pickItemPhotos(itemPhotoButton.dataset.manualPhoto);
+      return;
+    }
+    const itemPhotoRemove = event.target.closest('[data-item-photo-remove]');
+    if (itemPhotoRemove) {
+      const draft = state.draft;
+      const itemId = itemPhotoRemove.dataset.itemPhotoItem;
+      const tempId = itemPhotoRemove.dataset.itemPhotoRemove;
+      if (!draft || !itemId || !draft.itemPhotos) return;
+      draft.itemPhotos[itemId] = (draft.itemPhotos[itemId] || []).filter((photo) => photo.tempId !== tempId);
+      const box = $(`[data-item-thumbs="${itemId}"]`, container);
+      if (box) box.innerHTML = itemThumbsTemplate(itemId, draft.itemPhotos[itemId]);
+      const count = $(`[data-item-photo-count="${itemId}"]`, container);
+      if (count) count.textContent = String(draft.itemPhotos[itemId].length);
+      return;
+    }
     if (await handleSupplyNeedsClick(event, { actor: state.session, after: render })) return;
     /* -------- v2.21.0 — 현장정보 더보기 · 수정 -------- */
     const fieldMore = event.target.closest('[data-field-info-more]');
@@ -3959,11 +4388,15 @@ export function createLeaderView(container) {
     state.siteId = site.id;
     state.sent = null;
     startDraft(session, site);
-    // v2.23.0 — 이미 현장도착(시작)을 남긴 방문을 다시 열면 [사진등록] 단계부터 이어집니다.
+    // v2.23.0 — 이미 현장도착(시작)을 남긴 방문을 다시 열면 사진 단계부터 이어집니다.
+    // v2.32.0 — 들어가면 도착 화면에서 GPS 가 자동으로 켜지고, 도착이 잡히면 공정 화면으로 넘어갑니다.
     const entry = scheduleEntryOfDate(site.id, toISODate());
-    state.photoStage = options && options.photoStage !== undefined
-      ? !!options.photoStage
-      : !!(entry && entry.actualStart && !entry.actualEnd);
+    const started = !!(entry && entry.actualStart);
+    state.reportStep = stepKeyOf(options && options.step)
+      || (started ? (entry.actualEnd ? 'report' : 'process') : 'arrive');
+    state.areaIndex = Number(options && options.area) || 0;
+    state.arriveProbe = { state: 'idle', detail: '', distance: null, at: '' };
+    state.photoStage = state.reportStep !== 'arrive';
     await render();
     return true;
   }
@@ -3976,6 +4409,8 @@ export function createLeaderView(container) {
       siteId: state.siteId || '',
       leaderTab: state.leaderTab || 'sites',
       teamLeadId: state.teamLeadId || '',
+      step: state.reportStep || 'arrive',
+      area: state.areaIndex || 0,
     };
   }
 
@@ -3985,6 +4420,8 @@ export function createLeaderView(container) {
     const siteChanged = nextSiteId !== (state.siteId || '');
     state.leaderTab = saved.leaderTab || 'sites';
     state.teamLeadId = saved.teamLeadId || '';
+    if (saved.step !== undefined) state.reportStep = stepKeyOf(saved.step) || state.reportStep;
+    if (saved.area !== undefined) state.areaIndex = Math.max(0, Number(saved.area) || 0);
     if (siteChanged) {
       state.siteId = nextSiteId || null;
       state.draft = null;
