@@ -6477,3 +6477,10 @@ body.coord-picker-open { overflow: hidden; }
 @media print {
   .doc-gate { display: none !important; }
 }
+.rdoc .rdoc-schedule { table-layout: fixed; width: 100%; }
+.rdoc .rdoc-schedule col, .rdoc .rdoc-schedule th:nth-child(1) { width: 20%; }
+.rdoc .rdoc-schedule th:nth-child(2) { width: 40%; }
+.rdoc .rdoc-schedule th:nth-child(3) { width: 16%; }
+.rdoc .rdoc-schedule th:nth-child(4) { width: 24%; }
+.rdoc .rdoc-schedule td:nth-child(3) strong { white-space: nowrap; }
+.rdoc .rdoc-schedule td:nth-child(4) { color: #5c6b61; }
