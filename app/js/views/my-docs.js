@@ -99,9 +99,10 @@ export function myDocsCardTemplate({ session, docs = [], contracts = [], loading
     </section>`;
 }
 
-function docRowTemplate(row, doc) {
-  const isImage = isImageMime(row.mime, row.fileName);
-  const when = row.uploadedAt ? fmtDateLong(String(row.uploadedAt).slice(0, 10)) : '';
+function docRowTemplate(input, doc) {
+  const row = input || null;
+  const isImage = row ? isImageMime(row.mime, row.fileName) : false;
+  const when = row && row.uploadedAt ? fmtDateLong(String(row.uploadedAt).slice(0, 10)) : '';
   return `
     <div class="my-doc-file" data-doc-row="${esc(doc.key)}">
       <div class="my-doc-file__head">

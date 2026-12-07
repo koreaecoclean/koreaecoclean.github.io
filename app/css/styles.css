@@ -1489,7 +1489,7 @@ body.sign-open .toast-region {
   z-index: 300;
 }
 body.sheet-open .toast-region {
-  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
 }
 body.sign-open .toast-region {
   top: calc(58px + env(safe-area-inset-top, 0px));
