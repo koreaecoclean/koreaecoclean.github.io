@@ -475,9 +475,12 @@ async function confirmServerSaved(collection, id, field, expected) {
   } catch (error) {
     settled = null;
   }
-  if (!settled) return { ok: false, confirmed: false, message: '서버 저장 결과를 알 수 없습니다.' };
+  if (!settled) return { ok: false, confirmed: false, message: '서버 저장 결과를 알 수 없습니다.', mode: 'unknown' };
+  if (settled.mode === 'local') {
+    return { ok: true, confirmed: false, message: '이 기기에만 저장하는 모드입니다(서버 미연결).', mode: 'local' };
+  }
   if (!settled.ok) {
-    return { ok: false, confirmed: false, message: settled.message || '서버에 아직 저장되지 않았습니다.' };
+    return { ok: false, confirmed: false, message: settled.message || '서버에 아직 저장되지 않았습니다.', mode: settled.mode || 'error' };
   }
   let row = null;
   try {
@@ -487,17 +490,18 @@ async function confirmServerSaved(collection, id, field, expected) {
   } catch (error) {
     row = null;
   }
-  if (!row) return { ok: true, confirmed: false, message: '서버로 보냈지만 다시 읽어 확인하지는 못했습니다.' };
+  if (!row) return { ok: true, confirmed: false, message: '서버로 보냈지만 다시 읽어 확인하지는 못했습니다.', mode: 'sent' };
   const value = (row.data || {})[field];
   return value === expected
-    ? { ok: true, confirmed: true, message: '서버에 저장된 것을 확인했습니다.' }
-    : { ok: false, confirmed: false, message: '서버에는 아직 예전 값이 남아 있습니다.' };
+    ? { ok: true, confirmed: true, message: '서버에 저장된 것을 확인했습니다.', mode: 'confirmed' }
+    : { ok: false, confirmed: false, message: '서버에는 아직 예전 값이 남아 있습니다.', mode: 'stale' };
 }
 
 /** 방금 체결한 계약서에 붙일 서버 저장 결과 한 줄. */
 function saveNoteText(id) {
   if (!lastSignSave || lastSignSave.id !== id) return '';
   const at = String(lastSignSave.at || '').slice(11, 16);
+  if (lastSignSave.mode === 'local') return ' · 기기 저장(서버 미연결)';
   if (lastSignSave.confirmed) return ` · 서버 저장 확인${at ? ` ${at}` : ''}`;
   if (lastSignSave.ok) return ' · 서버 저장 확인 못 함(보냄)';
   return ' · 서버 미반영 — 잠시 뒤 다시 로그인하고 새로고침해 주세요';
@@ -1895,7 +1899,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
           toast((error && error.message) || '서명을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', { tone: 'error', duration: 7000 });
           return;
         }
-        lastSignSave = { id: contract.id, ok: saved.ok, confirmed: saved.confirmed, at: new Date().toISOString() };
+        lastSignSave = { id: contract.id, ok: saved.ok, confirmed: saved.confirmed, mode: saved.mode, at: new Date().toISOString() };
         if (saved.confirmed) {
           toast(`서명 완료 — ${saved.message}`, { duration: 6000 });
         } else if (saved.ok) {
