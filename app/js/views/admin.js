@@ -2236,6 +2236,8 @@ export function createAdminView(container) {  const state = {
       cancelLabel: '취소',
     });
     if (!ok) return;
+    // 확인 창이 닫히며 남긴 뒤로가기 기록이 서명 창을 곧바로 닫지 않도록 한 박자 쉽니다.
+    await new Promise((resolve) => setTimeout(resolve, 380));
     const signature = await pickSignature({ label: '대표 서명' });
     if (!signature) {
       toast('서명하지 않아 발송본을 만들지 않았습니다.', { duration: 4000 });
