@@ -3,7 +3,7 @@
    이 폴더 안의 화면(admin/)만 다룹니다. 코드·사진은 /app/ 에서 그때그때 받아 옵니다.
    HTML · JS · CSS 는 network first — 배포가 바로 닿게. 사진·아이콘만 cache first.
 */
-const CACHE_VERSION = 'v2.30.2-admin';
+const CACHE_VERSION = 'v2.30.3-admin';
 const CACHE_NAME = `kec-admin-${CACHE_VERSION}`;
 const PRECACHE = ['./', './index.html', './manifest.json'];
 

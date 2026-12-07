@@ -57,7 +57,18 @@ function ensureModal() {
     if (action === 'print') window.print();
     const docAction = event.target.closest('[data-doc-action]')?.dataset.docAction;
     if (docAction && active && typeof active.onAction === 'function') {
-      active.onAction(docAction, event);
+      // v2.30.3 — 저장이 실패하거나 예외가 나도 버튼이 죽은 것처럼 보이지 않게 알립니다.
+      //  (예전에는 sign-staff 안에서 던진 오류가 화면에 아무 표시도 남기지 않았습니다.)
+      const report = (error) => {
+        console.warn('[contract] 처리 실패', docAction, error);
+        toast((error && error.message) || '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', { tone: 'error', duration: 6000 });
+      };
+      try {
+        const out = active.onAction(docAction, event);
+        if (out && typeof out.catch === 'function') out.catch(report);
+      } catch (error) {
+        report(error);
+      }
     }
   });
   document.body.appendChild(modal);
@@ -442,6 +453,54 @@ function updateSignaturePreview(holder) {
   if (empty) empty.hidden = !!value;
   if (state) state.textContent = value ? '서명 완료' : '미서명';
   holder.dataset.signed = value ? 'true' : 'false';
+}
+
+/** v2.30.3 — 방금 체결한 계약이 서버에도 남았는지 화면에 적어 두기 위한 기억. */
+let lastSignSave = null;
+
+/**
+ * v2.30.3 — 체결을 “완료”라고 적기 전에 서버에 실제로 남았는지 확인합니다.
+ *
+ * 앱은 저장을 기기에 먼저 하고 서버로는 대기열로 따라 보냅니다(5초 주기). 그래서 확인 없이
+ * 완료라고 말하면, 서버가 권한(403)으로 거절했거나 로그인이 끊겨 아무것도 저장되지 않았어도
+ * 화면은 “서명이 완료되었습니다”라고 말하게 됩니다. 사용자가 겪은 ‘됐다고 하는데 확인해 보면
+ * 안 돼 있다’가 이 자리입니다. 이제는 ① 대기열을 바로 서버로 보내고 ② 그 계약서를 서버에서
+ * 다시 읽어 status 가 signed 인지 확인한 뒤에만 완료라고 말합니다.
+ *  → { ok: 서버가 받았는가, confirmed: 다시 읽어 확인했는가, message }
+ */
+async function confirmServerSaved(collection, id, field, expected) {
+  let settled = null;
+  try {
+    settled = typeof store._settleServerWrite === 'function' ? await store._settleServerWrite() : null;
+  } catch (error) {
+    settled = null;
+  }
+  if (!settled) return { ok: false, confirmed: false, message: '서버 저장 결과를 알 수 없습니다.' };
+  if (!settled.ok) {
+    return { ok: false, confirmed: false, message: settled.message || '서버에 아직 저장되지 않았습니다.' };
+  }
+  let row = null;
+  try {
+    const remote = store.remote;
+    const client = remote && remote.client;
+    row = client && typeof client.getItem === 'function' ? await client.getItem(collection, id) : null;
+  } catch (error) {
+    row = null;
+  }
+  if (!row) return { ok: true, confirmed: false, message: '서버로 보냈지만 다시 읽어 확인하지는 못했습니다.' };
+  const value = (row.data || {})[field];
+  return value === expected
+    ? { ok: true, confirmed: true, message: '서버에 저장된 것을 확인했습니다.' }
+    : { ok: false, confirmed: false, message: '서버에는 아직 예전 값이 남아 있습니다.' };
+}
+
+/** 방금 체결한 계약서에 붙일 서버 저장 결과 한 줄. */
+function saveNoteText(id) {
+  if (!lastSignSave || lastSignSave.id !== id) return '';
+  const at = String(lastSignSave.at || '').slice(11, 16);
+  if (lastSignSave.confirmed) return ` · 서버 저장 확인${at ? ` ${at}` : ''}`;
+  if (lastSignSave.ok) return ' · 서버 저장 확인 못 함(보냄)';
+  return ' · 서버 미반영 — 잠시 뒤 다시 로그인하고 새로고침해 주세요';
 }
 
 function onSignAction(action) {
@@ -1107,7 +1166,15 @@ export async function openAgreementSheet(agreementId, options = {}) {
             jongmok,
             signedDate,
           }, { actor: viewer });
-          toast(`${result.site.name} 정기청소 현장이 등록되었습니다.`);
+          // v2.30.3 — 현장 등록까지 마쳤다고 말하기 전에 서버에 남았는지 확인합니다.
+          const saved = await confirmServerSaved('contracts', result.agreement.id, 'status', 'signed');
+          if (saved.confirmed) {
+            toast(`${result.site.name} 정기청소 현장이 등록되었습니다. (서버 저장 확인)`, { duration: 6000 });
+          } else if (saved.ok) {
+            toast(`${result.site.name} 정기청소 현장이 등록되었습니다. ${saved.message}`, { duration: 7000 });
+          } else {
+            toast(`계약 체결은 이 기기에 저장했습니다. 서버 반영 실패 — ${saved.message}`, { tone: 'error', duration: 9000 });
+          }
           await reload();
           closeSheet();
         } catch (error) {
@@ -1799,15 +1866,43 @@ export async function openStaffContractSheet(staffId, options = {}) {
             return;
           }
         }
-        contract = await store.signStaffContract(
-          contract.id,
-          {
-            signature: pad.pad.toDataURL(),
-            ...profile,
-          },
-          { actor: viewer && viewer.role === 'leader' ? viewer : null },
-        );
-        toast('직원 계약서 서명이 완료되었습니다.');
+        // 두 번 눌러 두 번 저장되지 않게 잠급니다.
+        const button = modal.querySelector('[data-doc-action="sign-staff"]');
+        if (button && button.dataset.busy === '1') return;
+        if (button) {
+          button.dataset.busy = '1';
+          button.disabled = true;
+          button.textContent = '저장 중…';
+        }
+        let saved = null;
+        try {
+          contract = await store.signStaffContract(
+            contract.id,
+            {
+              signature: pad.pad.toDataURL(),
+              ...profile,
+            },
+            { actor: viewer && viewer.role === 'leader' ? viewer : null },
+          );
+          // v2.30.3 — 서버에 실제로 남았는지 확인한 뒤에 “완료”라고 말합니다.
+          saved = await confirmServerSaved('staffContracts', contract.id, 'status', 'signed');
+        } catch (error) {
+          if (button) {
+            button.dataset.busy = '';
+            button.disabled = false;
+            button.textContent = '직원 서명 완료';
+          }
+          toast((error && error.message) || '서명을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', { tone: 'error', duration: 7000 });
+          return;
+        }
+        lastSignSave = { id: contract.id, ok: saved.ok, confirmed: saved.confirmed, at: new Date().toISOString() };
+        if (saved.confirmed) {
+          toast(`서명 완료 — ${saved.message}`, { duration: 6000 });
+        } else if (saved.ok) {
+          toast(`서명을 저장했습니다. ${saved.message}`, { duration: 7000 });
+        } else {
+          toast(`이 기기에만 저장했습니다. 서버 반영 실패 — ${saved.message}`, { tone: 'error', duration: 9000 });
+        }
         await reload();
         draw();
       }
@@ -1827,7 +1922,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
         : editable
           ? actionButton('직원 서명 완료', 'sign-staff')
           : contract.status === 'signed'
-            ? '<p class="sheet-actions__note">체결 완료된 내 계약서입니다.</p>'
+            ? `<p class="sheet-actions__note">체결 완료된 내 계약서입니다.${esc(saveNoteText(contract.id))}</p>`
             : '';
 
     renderSheet({
