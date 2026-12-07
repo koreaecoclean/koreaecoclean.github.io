@@ -229,6 +229,11 @@ function createSignaturePad(canvas) {
   function beginStroke(clientX, clientY, pressure, pointerType) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
+    // 화면 크기가 바뀐 직후(resize 이벤트가 아직 오지 않은 순간)여도 좌표·비트맵이 어긋나지 않게 맞춥니다.
+    if (Math.round(rect.width) !== cssW || Math.round(rect.height) !== cssH) {
+      fit();
+      return beginStroke(clientX, clientY, pressure, pointerType);
+    }
     box = rect;
     drawing = true;
     current = { w: cssW, h: cssH, points: [] };
