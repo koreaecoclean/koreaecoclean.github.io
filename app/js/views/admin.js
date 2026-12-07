@@ -5683,7 +5683,7 @@ export function createAdminView(container) {  const state = {
           : `<div class="admin-group" id="admin-group-staff" data-admin-group="staff" ${state.adminGroup !== 'staff' ? 'hidden' : ''}>
       ${staffProfilePanelTemplate({ accounts, sites, complaints, staffContracts, state })}
 
-      ${staffDocsAdminPanel({ accounts, contracts: staffContracts })}
+      ${isCeoNow() ? staffDocsAdminPanel({ accounts, contracts: staffContracts }) : ''}
 
       ${staffPanelTemplate({ staffContracts, staffChecks, sites, state })}
 
