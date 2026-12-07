@@ -705,7 +705,7 @@ function drawSignoff(ctx, y, model) {
       ctx.fillStyle = MUTED;
       setFont(ctx, 15, '400');
       ctx.textAlign = 'right';
-      ctx.fillText(String(at).slice(0, 16).replace('T', ' '), x + boxW - 18, y + 44);
+      ctx.fillText(localStamp(at), x + boxW - 18, y + 44);
       ctx.textAlign = 'left';
     }
   };
