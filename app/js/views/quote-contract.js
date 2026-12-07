@@ -118,111 +118,234 @@ let signModal = null;
 let signSession = null;
 
 /**
- * 캔버스 필기판. PointerEvent + setPointerCapture + touch-action:none 로
- * S펜(pointerType 'pen'), 손가락('touch'), 마우스('mouse')를 모두 받습니다.
- * devicePixelRatio 를 반영해 고해상도로 그립니다.
+ * 캔버스 필기판 (v2.30.2).
+ *
+ * - PointerEvent(setPointerCapture)로 S펜 · 손가락 · 마우스를 모두 받고, PointerEvent 가 없는
+ *   브라우저는 터치 이벤트로 대신 그립니다.
+ * - 서명하는 동안 화면이 밀리지 않도록 touchstart · touchmove 를 passive:false 로 막고,
+ *   CSS 에도 touch-action:none · overscroll-behavior:contain 을 함께 걸었습니다.
+ * - 획을 점 목록으로 남겨 두기 때문에 주소창이 접히거나 키보드가 닫혀 캔버스 높이가 바뀌어도
+ *   서명이 지워지지 않고 새 크기에 맞춰 다시 그려집니다(예전에는 resize 때마다 지워졌습니다).
+ * - 캔버스 좌표는 획을 시작할 때 잰 getBoundingClientRect() 기준이라 스크롤·확대와 무관합니다.
  */
 function createSignaturePad(canvas) {
   const ctx = canvas.getContext('2d');
+  const MAX_DPR = 3;
+  const INK = '#111c15';
+  const strokes = []; // 마친 획 — { w · h(그릴 때 캔버스 크기), points: [{ x, y, width }] }
+  let current = null; // 긋고 있는 획
+  let cssW = 300;
+  let cssH = 200;
+  let dpr = 1;
+  let box = null; // 이번 획의 기준 사각형(획 시작 때 한 번만 잽니다)
   let drawing = false;
-  let dirty = false;
-  let last = null;
+  let frame = 0;
 
-  const strokeWidth = (event) => {
-    if (event && event.pointerType === 'pen') {
-      const pressure = Number(event.pressure) > 0 ? Number(event.pressure) : 0.5;
-      return 1.7 + pressure * 2.6;
+  const penWidth = (pressure, pointerType) => {
+    if (pointerType === 'pen') {
+      const value = Number(pressure) > 0 ? Number(pressure) : 0.5;
+      return 1.7 + value * 2.6;
     }
     return 2.8;
   };
 
-  const pointOf = (event) => {
-    const box = canvas.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  const pointAt = (clientX, clientY) => {
+    const rect = box || canvas.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
   };
 
-  const fit = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(240, Math.round(rect.width || 300));
-    const height = Math.max(200, Math.round(rect.height || 240));
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+  const paintDot = (point) => {
+    ctx.lineWidth = point.width;
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.lineTo(point.x + 0.1, point.y + 0.1);
+    ctx.stroke();
+  };
+
+  const paintSegment = (from, to) => {
+    ctx.lineWidth = to.width;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  };
+
+  const paintStroke = (stroke) => {
+    const points = stroke.points;
+    if (!points.length) return;
+    const scale = Math.min(cssW / (stroke.w || cssW), cssH / (stroke.h || cssH)) || 1;
+    if (points.length === 1) {
+      paintDot({ x: points[0].x * scale, y: points[0].y * scale, width: Math.max(1, points[0].width * scale) });
+      return;
+    }
+    for (let index = 1; index < points.length; index += 1) {
+      const from = points[index - 1];
+      const to = points[index];
+      paintSegment(
+        { x: from.x * scale, y: from.y * scale },
+        { x: to.x * scale, y: to.y * scale, width: Math.max(1, to.width * scale) },
+      );
+    }
+  };
+
+  const redraw = () => {
+    ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#111c15';
-    dirty = false;
-    drawing = false;
-    last = null;
+    ctx.strokeStyle = INK;
+    strokes.forEach(paintStroke);
+    if (current) paintStroke(current);
   };
 
-  canvas.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    event.preventDefault();
-    try {
-      canvas.setPointerCapture(event.pointerId);
-    } catch (error) {
-      /* 캡처를 못 해도 그리기는 계속합니다. */
-    }
+  /** 지금 화면 크기 × devicePixelRatio 로 비트맵을 다시 맞춥니다 — 그린 획은 그대로 살립니다. */
+  const fit = () => {
+    if (drawing) finishStroke();
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.round(rect.width || 0);
+    const height = Math.round(rect.height || 0);
+    if (!width || !height) return; // 아직 화면에 없는 상태
+    cssW = width;
+    cssH = height;
+    dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    redraw();
+  };
+
+  /** resize · 키보드 · 주소창 변화가 잇따라 와도 한 프레임에 한 번만 맞춥니다. */
+  const scheduleFit = () => {
+    if (frame) return;
+    const run = () => {
+      frame = 0;
+      fit();
+    };
+    frame = window.requestAnimationFrame ? window.requestAnimationFrame(run) : window.setTimeout(run, 16);
+  };
+
+  function beginStroke(clientX, clientY, pressure, pointerType) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    box = rect;
     drawing = true;
-    last = pointOf(event);
-    ctx.lineWidth = strokeWidth(event);
-    ctx.beginPath();
-    ctx.moveTo(last.x, last.y);
-    ctx.lineTo(last.x + 0.1, last.y + 0.1);
-    ctx.stroke();
-    dirty = true;
-  });
+    current = { w: cssW, h: cssH, points: [] };
+    const point = { ...pointAt(clientX, clientY), width: penWidth(pressure, pointerType) };
+    current.points.push(point);
+    paintDot(point);
+    return true;
+  }
 
-  canvas.addEventListener('pointermove', (event) => {
-    if (!drawing) return;
-    event.preventDefault();
-    const next = pointOf(event);
-    ctx.lineWidth = strokeWidth(event);
-    ctx.beginPath();
-    ctx.moveTo(last.x, last.y);
-    ctx.lineTo(next.x, next.y);
-    ctx.stroke();
-    last = next;
-    dirty = true;
-  });
+  function extendStroke(clientX, clientY, pressure, pointerType) {
+    if (!drawing || !current) return;
+    const point = { ...pointAt(clientX, clientY), width: penWidth(pressure, pointerType) };
+    const last = current.points[current.points.length - 1];
+    if (last && Math.abs(point.x - last.x) < 0.4 && Math.abs(point.y - last.y) < 0.4) return;
+    if (last) paintSegment(last, point);
+    current.points.push(point);
+  }
 
-  const stop = (event) => {
+  function finishStroke() {
     if (!drawing) return;
     drawing = false;
-    last = null;
-    try {
-      if (event && event.pointerId !== undefined && canvas.hasPointerCapture?.(event.pointerId)) {
-        canvas.releasePointerCapture(event.pointerId);
+    box = null;
+    if (current && current.points.length) strokes.push(current);
+    current = null;
+  }
+
+  if (window.PointerEvent) {
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      try {
+        canvas.setPointerCapture?.(event.pointerId);
+      } catch (error) {
+        /* 캡처를 못 해도 그리기는 계속합니다. */
       }
-    } catch (error) {
-      /* 무시 */
-    }
+      beginStroke(event.clientX, event.clientY, event.pressure, event.pointerType);
+    });
+
+    canvas.addEventListener('pointermove', (event) => {
+      if (!drawing) return;
+      event.preventDefault();
+      extendStroke(event.clientX, event.clientY, event.pressure, event.pointerType);
+    });
+
+    /* pointerleave 로는 획을 끝내지 않습니다 — 손가락이 가장자리를 조금 벗어나도 이어서 그립니다. */
+    const stop = (event) => {
+      if (!drawing) return;
+      finishStroke();
+      try {
+        if (event && event.pointerId !== undefined && canvas.hasPointerCapture?.(event.pointerId)) {
+          canvas.releasePointerCapture(event.pointerId);
+        }
+      } catch (error) {
+        /* 무시 */
+      }
+    };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('lostpointercapture', stop);
+  } else {
+    /* PointerEvent 가 없는 브라우저 — 터치로 그립니다. */
+    const firstTouch = (event) => event.touches[0] || event.changedTouches[0];
+    canvas.addEventListener(
+      'touchstart',
+      (event) => {
+        event.preventDefault();
+        const touch = firstTouch(event);
+        if (touch) beginStroke(touch.clientX, touch.clientY, 0, 'touch');
+      },
+      { passive: false },
+    );
+    canvas.addEventListener(
+      'touchmove',
+      (event) => {
+        event.preventDefault();
+        const touch = firstTouch(event);
+        if (touch) extendStroke(touch.clientX, touch.clientY, 0, 'touch');
+      },
+      { passive: false },
+    );
+    const end = (event) => {
+      event.preventDefault();
+      finishStroke();
+    };
+    canvas.addEventListener('touchend', end, { passive: false });
+    canvas.addEventListener('touchcancel', end, { passive: false });
+  }
+
+  /* 스크롤 · 당겨서 새로고침 · 두 손가락 확대를 막습니다(PointerEvent 유무와 상관없이). */
+  const blockTouch = (event) => {
+    if (event.cancelable) event.preventDefault();
   };
-  canvas.addEventListener('pointerup', stop);
-  canvas.addEventListener('pointercancel', stop);
-  canvas.addEventListener('pointerleave', stop);
-  // 팜 리젝션 대신 스크롤·확대를 막습니다.
-  canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
+  canvas.addEventListener('touchstart', blockTouch, { passive: false });
+  canvas.addEventListener('touchmove', blockTouch, { passive: false });
+
+  window.addEventListener('resize', scheduleFit);
+  window.addEventListener('orientationchange', scheduleFit);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', scheduleFit);
+    window.visualViewport.addEventListener('scroll', scheduleFit);
+  }
 
   return {
     fit,
+    scheduleFit,
     clear() {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
-      dirty = false;
+      strokes.length = 0;
+      current = null;
       drawing = false;
-      last = null;
+      box = null;
+      redraw();
     },
     isEmpty() {
-      return !dirty;
+      return strokes.length === 0 && !current;
     },
     toDataURL() {
-      return dirty ? canvas.toDataURL('image/png') : '';
+      return strokes.length ? canvas.toDataURL('image/png') : '';
     },
   };
 }
@@ -261,18 +384,33 @@ function ensureSignModal() {
 
 function openSignModal(holder) {
   const box = ensureSignModal();
+  // v2.30.2 — 이름·상호를 입력하다 연 서명 창이 키보드에 가리지 않도록 키보드부터 닫습니다.
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   box.hidden = false;
   document.body.classList.add('sign-open');
+  // v2.30.2 — 서명하는 동안 문서가 스크롤 · 당겨서 새로고침 되지 않게 한 겹 더 막습니다.
+  document.addEventListener('touchmove', blockSignTouch, { passive: false });
   // v2.18.4 — 서명 창이 열린 채로 뒤로가기를 누르면 서명만 취소됩니다.
   pushOverlay('sign', closeSignModal);
   const canvas = $('#sign-modal-canvas', box);
-  const pad = createSignaturePad(canvas);
+  // 서명 창은 앱에 하나뿐이라 필기판도 한 번만 만들어 재사용합니다(열 때마다 이벤트가 쌓이지 않게).
+  if (!canvas.__signPad) canvas.__signPad = createSignaturePad(canvas);
+  const pad = canvas.__signPad;
+  pad.clear();
   pad.fit();
+  pad.scheduleFit(); // 화면이 자리를 잡은 다음 한 번 더 맞춥니다.
   signSession = { holder, pad };
   const label = $('[data-sign-label]', box);
   if (label) label.textContent = holder.dataset.signLabel || '전자서명';
-  // 이미 서명한 서식이면 새로 서명합니다.
   canvas.focus?.();
+}
+
+/* 서명 창이 열려 있는 동안의 문서 터치 이동 — 스크롤 · 당겨서 새로고침 · 확대를 막습니다. */
+function blockSignTouch(event) {
+  if (!signModal || signModal.hidden) return;
+  if (event.cancelable) event.preventDefault();
 }
 
 function closeSignModal() {
@@ -280,6 +418,7 @@ function closeSignModal() {
   const wasOpen = !signModal.hidden;
   signModal.hidden = true;
   document.body.classList.remove('sign-open');
+  document.removeEventListener('touchmove', blockSignTouch, { passive: false });
   signSession = null;
   if (wasOpen) overlayClosed('sign');
 }

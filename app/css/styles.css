@@ -3061,7 +3061,7 @@ body.sheet-open { overflow: hidden; }
 .sign-box__image { max-height: 96px; width: auto; object-fit: contain; }
 .sign-pad[data-signed="true"] .sign-box { border-style: solid; border-color: var(--brand-300); background: #fff; }
 
-body.sign-open { overflow: hidden; }
+body.sign-open { overflow: hidden; overscroll-behavior: none; }
 
 .sign-modal {
   position: fixed;
@@ -3070,6 +3070,9 @@ body.sign-open { overflow: hidden; }
   display: flex;
   flex-direction: column;
   background: #eef1ea;
+  /* v2.30.2 — 서명하는 동안 화면 · 창이 같이 밀리지 않게 터치 기본 동작을 끕니다. */
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 .sign-modal__bar {
   display: flex;
@@ -3092,7 +3095,9 @@ body.sign-open { overflow: hidden; }
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 .sign-modal__hint { font-size: 12px; color: var(--body); text-align: center; }
 .sign-modal__hint span { font-weight: 800; color: var(--brand-700); }
@@ -3106,6 +3111,8 @@ body.sign-open { overflow: hidden; }
   border-radius: 16px;
   box-shadow: 0 10px 30px -24px rgba(13, 58, 34, .6);
   overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 .sign-modal__field canvas {
   position: relative;
@@ -3117,6 +3124,7 @@ body.sign-open { overflow: hidden; }
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   cursor: crosshair;
 }
 .sign-modal__guide {
@@ -3144,6 +3152,8 @@ body.sign-open { overflow: hidden; }
 }
 .sign-modal__actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; flex: none; }
 .sign-modal__actions .btn { padding: 13px 10px; font-size: 14.5px; }
+.sign-modal__bar .btn,
+.sign-modal__actions .btn { touch-action: manipulation; }
 
 @media print {
   .sign-modal { display: none !important; }
@@ -6183,3 +6193,34 @@ body.coord-picker-open { overflow: hidden; }
   .dbx-rank .dbx-badge { padding: 1px 5px; font-size: 9px; }
 }
 .folder-denied__badge { white-space: nowrap; }
+
+/* ============================================================
+   v2.30.2 — 손가락으로 이름 · 상호를 입력할 때 화면이 밀리지 않게
+   · Chrome 안드로이드는 글자 크기가 16px 보다 작은 입력칸에 포커스하면
+     화면을 확대하고 그만큼 밀어 버립니다(계약서 갑 · 을 이름칸이 11.5px).
+     터치 기기 화면에서만 16px 로 올려 자동 확대를 막습니다.
+     A4 인쇄(@media print) 레이아웃은 그대로입니다.
+   · 입력칸이 키보드에 가리지 않도록 스크롤 영역에는 overscroll-behavior 를 둡니다.
+   ============================================================ */
+@media screen and (pointer: coarse) {
+  .input,
+  .select,
+  .textarea,
+  .doc-input,
+  .sub-party .doc-input,
+  input[type="text"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="url"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .doc-input { padding: 6px 7px; line-height: 1.35; }
+  .sheet-modal__body { overscroll-behavior: contain; }
+}
