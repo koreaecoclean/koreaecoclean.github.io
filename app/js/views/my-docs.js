@@ -365,9 +365,11 @@ export function createMyDocs({ onChange = () => {} } = {}) {
   async function handleChange(event, session) {
     const input = event.target.closest('[data-doc-input]');
     if (!input) return false;
-    const files = input.files;
+    // 파일 객체를 먼저 잡아 둡니다(입력 값을 비우면 FileList 가 비어 버립니다).
+    const file = input.files && input.files[0] ? input.files[0] : null;
+    const key = input.dataset.docInput;
     input.value = '';
-    await upload(input.dataset.docInput, files, session);
+    if (file) await upload(key, [file], session);
     return true;
   }
 
