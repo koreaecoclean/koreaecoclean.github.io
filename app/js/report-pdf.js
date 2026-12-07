@@ -54,6 +54,16 @@ export function clockText(value) {
   return match ? `${match[1].padStart(2, '0')}:${match[2]}` : text;
 }
 
+/** ISO 시각 → 기기 시간대(한국) «YYYY-MM-DD HH:MM». */
+export function localStamp(iso) {
+  const text = String(iso || '');
+  if (!text) return '';
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return text.slice(0, 16).replace('T', ' ');
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function durationTextOf(report) {
   if (report && report.workDurationText) return String(report.workDurationText);
   const min = Number(report && report.workDurationMin);
@@ -229,7 +239,7 @@ export function reportDocPreviewHtml(model, { photos = [], signed = false } = {}
             ${model.ceoSignature
               ? `<img class="rdoc-sign__img" src="${escText(model.ceoSignature)}" alt="대표 서명">`
               : '<span class="rdoc-sign__empty">(서명)</span>'}
-            ${model.ceoAt ? `<small>${escText(String(model.ceoAt).slice(0, 16).replace('T', ' '))}</small>` : ''}
+            ${model.ceoAt ? `<small>${escText(localStamp(model.ceoAt))}</small>` : ''}
           </div>
           <div class="rdoc-sign__box" data-sign-manager>
             <span class="rdoc-sign__role">본부장</span>
@@ -237,7 +247,7 @@ export function reportDocPreviewHtml(model, { photos = [], signed = false } = {}
             ${model.managerSignature
               ? `<img class="rdoc-sign__img" src="${escText(model.managerSignature)}" alt="본부장 서명">`
               : '<span class="rdoc-sign__empty">(서명)</span>'}
-            ${model.managerAt ? `<small>${escText(String(model.managerAt).slice(0, 16).replace('T', ' '))}</small>` : ''}
+            ${model.managerAt ? `<small>${escText(localStamp(model.managerAt))}</small>` : ''}
           </div>
         </div>
         <p class="report-doc__sub">${signed ? '서명이 반영된 최종 발송본입니다.' : '대표 서명을 하면 이 서명란이 채워진 PDF 로 업체에 발송됩니다.'}</p>
@@ -806,14 +816,6 @@ export async function buildReportPdf(report, site, { photos = [], contractNo = '
     }
   }
 
-  // 서명란 — 남은 자리가 모자라면 새 페이지
-  if (page.y > pageHeight - 220) {
-    pages.push(page);
-    page = newPage();
-    page.y = drawPageHeader(page.ctx, model, { continued: true });
-  }
-  page.y = drawSectionTitle(page.ctx, page.y, '확인 서명');
-  page.y = await drawSignoff(page.ctx, page.y, model);
   pages.push(page);
 
   // 현장 사진 콜라주 — 9장씩 한 페이지
@@ -822,7 +824,7 @@ export async function buildReportPdf(report, site, { photos = [], contractNo = '
   for (let index = 0; index < list.length; index += COLLAGE_MAX) {
     const chunk = list.slice(index, index + COLLAGE_MAX);
     const collage = await composeCollage(chunk, {
-      title: '현장 사진',
+      title: '',
       subtitle: `${model.siteName} · ${model.date}${model.weekday ? `(${model.weekday})` : ''} · ${index + 1}~${index + chunk.length}/${list.length}장`,
     });
     const photoPage = newPage();
@@ -832,9 +834,20 @@ export async function buildReportPdf(report, site, { photos = [], contractNo = '
     const maxWidth = REPORT_PAGE.width - REPORT_PAGE.margin * 2;
     const ratio = Math.min(1, maxWidth / collage.width);
     ctx.drawImage(collage, REPORT_PAGE.margin, photoPage.y, collage.width * ratio, collage.height * ratio);
+    photoPage.y += collage.height * ratio + 30;
     pages.push(photoPage);
     photoPages += 1;
   }
+
+  // 확인 서명 — 마지막 페이지에 자리가 있으면 그 아래, 없으면 새 페이지
+  let signPage = pages[pages.length - 1];
+  if (signPage.y > pageHeight - 250) {
+    signPage = newPage();
+    signPage.y = drawPageHeader(signPage.ctx, model, { continued: true });
+    pages.push(signPage);
+  }
+  signPage.y = drawSectionTitle(signPage.ctx, signPage.y, '확인 서명');
+  signPage.y = await drawSignoff(signPage.ctx, signPage.y, model);
 
   const total = pages.length;
   pages.forEach((item, index) => drawFooter(item.ctx, index + 1, total, model));
