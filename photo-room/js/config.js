@@ -10,6 +10,8 @@ export const RPC = {
   read: 'kec_photo_room_read',
   put: 'kec_photo_room_put',
   remove: 'kec_photo_room_delete',
+  /** v2.31.0 — 사진방 코드를 확인한 기기에만 Storage 업로드 권한(12시간)을 줍니다. */
+  grantUpload: 'kec_grant_upload',
 };
 
 /** 화면에 보여줄 업종 이름 */

@@ -38,6 +38,9 @@ export const SUPABASE_TABLE = 'ecoclean_items';
 /** 읽기 전용 마스킹 뷰 — 역할별로 금액·비밀번호가 지워진 데이터가 내려옵니다. */
 export const SUPABASE_VIEW = 'ecoclean_items_read';
 export const SUPABASE_BUCKET = 'ecoclean-files';
+/** v2.31.0 — 직원 개인 서류 보관함. **비공개 버킷**이며 주소는 서명 URL(짧은 만료)로만 엽니다. */
+export const SUPABASE_DOCS_BUCKET = 'ecoclean-docs';
+export const SUPABASE_DOCS_TABLE = 'staff_documents';
 
 /** Supabase Auth 세션(이 기기에만) · 로그인 이메일 규칙 (v2.16.0) */
 export const AUTH_STORAGE_KEY = 'kec:auth';
@@ -576,6 +579,70 @@ export class SupabaseClient {
     const blob = dataUrlToBlob(dataUrl);
     if (!blob) return '';
     return this.uploadBlob(blob, { ...options, limit: 6 * 1024 * 1024 });
+  }
+
+  /* ---------------- v2.31.0 — 직원 개인 서류 (비공개 버킷) ---------------- */
+
+  /** 서류 목록 — RLS 가 본인 것(대표면 전체)만 돌려줍니다. */
+  async listStaffDocuments(accountId = '') {
+    const params = new URLSearchParams({ select: '*', order: 'uploaded_at.desc' });
+    if (accountId) params.set('account_id', `eq.${accountId}`);
+    const response = await this.request(`/rest/v1/${SUPABASE_DOCS_TABLE}?${params.toString()}`);
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  /** 서류 한 건 등록·교체 — 같은 (계정, 종류)는 한 줄로 합칩니다. */
+  async putStaffDocument(row) {
+    const response = await this.request(`/rest/v1/${SUPABASE_DOCS_TABLE}?on_conflict=account_id,doc_type`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=representation',
+      },
+      body: JSON.stringify(row),
+    });
+    const rows = await response.json().catch(() => null);
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  }
+
+  async deleteStaffDocument(id) {
+    const params = new URLSearchParams({ id: `eq.${id}` });
+    await this.request(`/rest/v1/${SUPABASE_DOCS_TABLE}?${params.toString()}`, { method: 'DELETE' });
+  }
+
+  /** 비공개 버킷 업로드 — 경로 첫 칸은 반드시 계정 id (정책이 그 폴더만 허용). */
+  async uploadDocsBlob(blob, { accountId, docType, fileName = 'file' } = {}) {
+    const type = blob.type || 'application/octet-stream';
+    const ext = extensionFor(type);
+    const path = `${accountId}/${docType}/${Date.now().toString(36)}-${randomTag()}.${ext}`;
+    await this.request(
+      `/storage/v1/object/${SUPABASE_DOCS_BUCKET}/${path}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': type, 'cache-control': '3600' },
+        body: blob,
+      },
+      { timeout: 120000 },
+    );
+    return path;
+  }
+
+  /** 짧은 만료의 서명 URL — 공개 주소는 만들지 않습니다. */
+  async signDocsUrl(path, expires = 300) {
+    const response = await this.request(`/storage/v1/object/sign/${SUPABASE_DOCS_BUCKET}/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn: expires }),
+    });
+    const payload = await response.json().catch(() => null);
+    const signed = payload && (payload.signedURL || payload.signedUrl);
+    if (!signed) return '';
+    return `${this.url}/storage/v1${signed.startsWith('/') ? '' : '/'}${signed}`;
+  }
+
+  async removeDocsObject(path) {
+    await this.request(`/storage/v1/object/${SUPABASE_DOCS_BUCKET}/${path}`, { method: 'DELETE' });
   }
 
   /** 연결 확인 — 성공하면 true. */

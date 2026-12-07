@@ -92,6 +92,8 @@ import {
 import { SITE_MODE } from '../site-mode.js';
 // v2.28.0 — 2번 관리자 폴더 직원관리 7종 (민원 · 스킬북 · 성격 · 연락처 · 차량 · 장비 · 매출현황)
 import { staffProfilePanelTemplate, readStaffProfileForm, equipmentRowHtml } from './staff-profiles.js';
+// v2.31.0 — 대표 전용 「직원 서류 · 계약」 (서류 3종 + 계약 상태 + 정산 D-day)
+import { staffDocsAdminPanel, createStaffDocsAdmin } from './admin-staff-docs.js';
 // v2.28.0 — 매출 장부: 2번 현장 매출현황 · 3번 실제 계약 리스트 · 회사 총매출 관리
 import {
   siteRevenuePanelTemplate,
@@ -5681,6 +5683,8 @@ export function createAdminView(container) {  const state = {
           : `<div class="admin-group" id="admin-group-staff" data-admin-group="staff" ${state.adminGroup !== 'staff' ? 'hidden' : ''}>
       ${staffProfilePanelTemplate({ accounts, sites, complaints, staffContracts, state })}
 
+      ${staffDocsAdminPanel({ accounts, contracts: staffContracts })}
+
       ${staffPanelTemplate({ staffContracts, staffChecks, sites, state })}
 
       ${evaluationPanelTemplate({ staffContracts, sites, month: evalMonth, monthEvaluations, allEvaluations, metrics: evalMetrics })}
@@ -6931,8 +6935,51 @@ export function createAdminView(container) {  const state = {
     }
   }
 
+  // v2.31.0 — 직원 서류 · 계약 패널 상태(서류 보기 · 초안 만들기)
+  const staffDocsAdmin = createStaffDocsAdmin({ onChange: () => render() });
+
   async function onClick(event) {
-    // v2.29.0 — 경영 대시보드 기준 월 이동 · 기기 잠금 관리(코드 발급 · 승인 · 해제)
+    // v2.31.0 — 직원 서류 · 계약 패널 (서류 보기 · 계약서 초안 만들기)
+    const docsResult = await staffDocsAdmin.handleEvent(event, state.session);
+    if (docsResult === true) return;
+    if (docsResult && docsResult.openContract) {
+      await openStaffContractSheet(docsResult.openContract, { role: 'admin', onChanged: render });
+      return;
+    }
+    // v2.31.0 — 정산 방식 저장 (프리랜서 3.3% ↔ 사업자)
+    const settleSave = event.target.closest('[data-settlement-save]');
+    if (settleSave) {
+      const form = settleSave.closest('[data-settlement-form]');
+      const id = (form && form.dataset.settlementForm) || '';
+      if (!form || !id) return;
+      const val = (selector) => {
+        const field = form.querySelector(selector);
+        return field ? String(field.value || '').trim() : '';
+      };
+      setBusy(settleSave, true, '저장 중…');
+      try {
+        await store.saveSettlement(
+          id,
+          {
+            settlementType: val('[data-settle-type]') || 'freelance',
+            settlementStartDate: val('[data-settle-start]'),
+            bizNumber: val('[data-settle-biznumber]'),
+            companyName: val('[data-settle-company]'),
+            ceoName: val('[data-settle-ceo]'),
+            upjong: val('[data-settle-upjong]'),
+            jongmok: val('[data-settle-jongmok]'),
+          },
+          { actor: state.session },
+        );
+        await render();
+        toast('정산 방식을 저장했습니다.');
+      } catch (error) {
+        toast((error && error.message) || '정산 방식을 저장하지 못했습니다.', { tone: 'error' });
+      } finally {
+        setBusy(settleSave, false);
+      }
+      return;
+    }
     const dashMonthButton = event.target.closest('[data-dash-month]');
     if (dashMonthButton) {
       const delta = Number(dashMonthButton.dataset.dashMonth) || 0;

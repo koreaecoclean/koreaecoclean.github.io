@@ -1230,11 +1230,20 @@ function staffTerms(contract, siteNames) {
   const sites = siteNames.length ? siteNames.join(', ') : '배정 현장 없음';
   const period = `${fmtDateDot(contract.startDate)} ~ ${fmtDateDot(contract.endDate)}`;
   const amountText =
-    type === 'daily'
-      ? `일금 ${fmtKoreanAmount(contract.dailyAmount)}원정 (₩${fmtNumber(contract.dailyAmount)})`
-      : type === 'parttime'
-        ? `시간급 일금 ${fmtKoreanAmount(contract.hourlyAmount)}원정 (₩${fmtNumber(contract.hourlyAmount)})`
-        : `일금 ${fmtKoreanAmount(contract.monthlyAmount)}원정 (₩${fmtNumber(contract.monthlyAmount)})`;
+    !Number(contract.monthlyAmount || contract.dailyAmount || contract.hourlyAmount)
+      ? '금액 미정 (대표 확인 후 확정)'
+      : type === 'daily'
+        ? `일금 ${fmtKoreanAmount(contract.dailyAmount)}원정 (₩${fmtNumber(contract.dailyAmount)})`
+        : type === 'parttime'
+          ? `시간급 일금 ${fmtKoreanAmount(contract.hourlyAmount)}원정 (₩${fmtNumber(contract.hourlyAmount)})`
+          : `일금 ${fmtKoreanAmount(contract.monthlyAmount)}원정 (₩${fmtNumber(contract.monthlyAmount)})`;
+  // v2.31.0 — 정산 방식(프리랜서 3.3% / 사업자 부가세 별도)을 계약서에 한 줄로 적습니다.
+  const settleLine =
+    contract.settlementType === 'business'
+      ? '정산 방식: 사업자 계약 — 부가세 별도(세금계산서 발행)'
+      : contract.settlementType === 'freelance'
+        ? '정산 방식: 프리랜서 — 사업소득세 3.3% 원천징수 후 지급'
+        : '';
 
   const common = (no, title, paras) => ({ no, title, paras });
 
@@ -1247,7 +1256,8 @@ function staffTerms(contract, siteNames) {
       common(4, '수당 및 정산', [
         `월 정산금액은 ${amountText}으로 한다.`,
         `'갑'은 매월 ${contract.settlementDay}일에 '을'이 지정한 계좌(${contract.bankName} ${contract.bankAccount}, 예금주 ${contract.accountHolder})로 입금한다.`,
-        `'을'은 프리랜서로서 사업소득세 ${contract.feeRate}%를 원천징수하며, 실수령액은 ₩${fmtNumber(net)}이다.`,
+        ...(Number(contract.monthlyAmount) ? [`'을'은 프리랜서로서 사업소득세 ${contract.feeRate}%를 원천징수하며, 실수령액은 ₩${fmtNumber(net)}이다.`] : []),
+        ...(settleLine ? [settleLine] : []),
       ]),
       common(5, '지위', ["'을'은 근로기준법상 근로자가 아닌 프리랜서로서, 업무 시간과 방법은 현장 일정에 맞추어 '을'이 정한다. '갑'은 '을'에게 4대보험을 적용하지 않는다."]),
       common(6, '비밀유지', ["'을'은 업무 중 알게 된 고객사 정보, 현장 출입 정보, 계약 조건을 제3자에게 누설하여서는 안 된다."]),
@@ -1298,6 +1308,7 @@ function staffTerms(contract, siteNames) {
     common(4, '도급금액 및 지급', [
       `월 도급금액은 ${amountText}으로 한다. (부가세 별도)`,
       `'갑'은 매월 ${contract.settlementDay}일에 '을'의 계좌(${contract.bankName} ${contract.bankAccount}, 예금주 ${contract.accountHolder})로 입금한다.`,
+      ...(settleLine ? [settleLine] : []),
     ]),
     common(5, '자재 및 장비', ["청소에 필요한 기구와 자재는 원칙적으로 '을'이 부담한다. 다만 '갑'이 제공하는 약품·소모품은 별도로 정한다."]),
     common(6, '안전 및 위생', [`'을'은 다음 안전수칙을 준수한다: ${contract.safety || '작업 전 안전 안내에 따른다.'}`, "'을'은 소속 작업자의 안전 교육과 위생 관리를 책임진다."]),
@@ -1355,8 +1366,8 @@ export function staffSheetHtml(contract, siteNames = []) {
 
       <div class="doc__amount doc__amount--compact">
         <p>${esc(meta.amountLabel)}</p>
-        <strong>${esc(fmtWon(total))}</strong>
-        <em>${contract.employmentType === 'freelancer' ? '3.3% 원천징수' : contract.employmentType === 'daily' ? '일당' : contract.employmentType === 'parttime' ? '주휴수당 별도' : '부가세 별도'}</em>
+        <strong>​${Number(total) ? esc(fmtWon(total)) : '금액 미정'}</strong>
+        <em>${contract.settlementType === 'business' ? '사업자 · 부가세 별도' : contract.employmentType === 'freelancer' ? '3.3% 원천징수' : contract.employmentType === 'daily' ? '일당' : contract.employmentType === 'parttime' ? '주휴수당 별도' : '부가세 별도'}</em>
       </div>
 
       ${staffTerms(contract, siteNames)

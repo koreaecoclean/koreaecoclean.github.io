@@ -17,7 +17,69 @@
  */
 
 import { esc, fmtWon, fmtNumber } from '../ui.js';
-import { STAFF_SKILL_OPTIONS, STAFF_PROFILE_LIMITS, normalizeStaffProfile, normalizeContract } from '../store.js';
+import {
+  STAFF_SKILL_OPTIONS,
+  STAFF_PROFILE_LIMITS,
+  STAFF_STATUS,
+  SETTLEMENT_TYPES,
+  settlementOf,
+  normalizeStaffProfile,
+  normalizeContract,
+} from '../store.js';
+import { STAFF_TYPES } from '../seed.js';
+
+/**
+ * v2.31.0 — 정산 방식 카드 (프리랜서 3.3% ↔ 사업자) + 사업자 전환 D-day.
+ *  대표만 저장합니다. 금액·계약서 서식은 건드리지 않고 정산 방식만 바꿉니다.
+ */
+export function staffSettlementTemplate(account, contract = null) {
+  const info = settlementOf(account);
+  const isBusiness = info.type === 'business';
+  const status = contract ? STAFF_STATUS[contract.status] || STAFF_STATUS.draft : null;
+  const meta = contract ? STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer : null;
+  const dday = info.type === 'business' ? '' : info.daysLeft === null ? '' : info.overdue ? `기한 ${Math.abs(info.daysLeft)}일 지남` : `D-${info.daysLeft}`;
+  return `
+    <div class="staff-settle" data-settlement-form="${esc(account.id)}">
+      <p class="details-head">⑧ 정산 방식 · 계약 상태</p>
+      <div class="staff-settle__chips">
+        <span class="badge ${isBusiness ? 'badge--done' : 'badge--wait'}">${esc(SETTLEMENT_TYPES[info.type].label)}</span>
+        ${dday ? `<span class="mini-chip ${info.overdue ? 'mini-chip--warn' : ''}">${esc(dday)}</span>` : ''}
+        ${contract ? `<span class="mini-chip">${esc(contract.no)} · ${esc(status.label)}</span>` : '<span class="mini-chip mini-chip--warn">계약서 없음</span>'}
+        ${contract && meta ? `<span class="mini-chip">${esc(meta.short)}</span>` : ''}
+      </div>
+      <div class="staff-settle__grid">
+        <label>정산 방식
+          <select class="input input--sm" data-settle-type>
+            <option value="freelance"${isBusiness ? '' : ' selected'}>프리랜서 3.3% 원천징수</option>
+            <option value="business"${isBusiness ? ' selected' : ''}>사업자 계약 (부가세 별도)</option>
+          </select>
+        </label>
+        <label>시작일
+          <input class="input input--sm" type="date" data-settle-start value="${esc(info.startDate || '')}">
+        </label>
+        <label>사업자등록번호
+          <input class="input input--sm" type="text" inputmode="numeric" data-settle-biznumber value="${esc(info.business.bizNumber || '')}" placeholder="000-00-00000">
+        </label>
+        <label>상호
+          <input class="input input--sm" type="text" data-settle-company value="${esc(info.business.companyName || '')}">
+        </label>
+        <label>대표자
+          <input class="input input--sm" type="text" data-settle-ceo value="${esc(info.business.ceoName || '')}">
+        </label>
+        <label>업태
+          <input class="input input--sm" type="text" data-settle-upjong value="${esc(info.business.upjong || '')}">
+        </label>
+        <label>종목
+          <input class="input input--sm" type="text" data-settle-jongmok value="${esc(info.business.jongmok || '')}">
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn--sm btn--primary" type="button" data-settlement-save>정산 방식 저장</button>
+        ${contract ? `<button class="btn btn--sm btn--quiet" type="button" data-staff-docs-contract="${esc(contract.id)}">계약서 열기</button>` : '<span class="tiny muted">계약서는 위 [직원 서류 · 계약]에서 초안을 만들 수 있습니다.</span>'}
+      </div>
+      <p class="hint">${esc(info.note)} ${info.type === 'freelance' && info.dueDate ? `사업자 전환 기한 ${esc(info.dueDate)}.` : ''} 사업자로 바꿔도 계약서 금액·문구는 그대로이고, 정산 표기만 바뀝니다.</p>
+    </div>`;
+}
 
 /** 이 사람이 맡은 업장 id — 계정 배정 + 직원 계약서 별첨을 합칩니다. */
 export function staffSiteIdsOf(account, staffContracts = []) {
@@ -116,7 +178,7 @@ function staffFileTemplate({ account, sites, complaints, staffContracts, open })
           <div><span>미해결 민원</span><strong>${openComplaints.length}건</strong></div>
         </div>
 
-        <p class="details-head">⑦ 매출현황 <span class="tiny muted">맡은 업장 계약에서 자동 집계 · 저장하지 않습니다</span></p>
+        <p class="tiny muted">⑦ 매출현황 <span class="tiny muted">맡은 업장 계약에서 자동 집계 · 저장하지 않습니다</span></p>
         ${
           revenue.rows.length
             ? `<div class="table-scroll"><table class="ledger-table mini">
@@ -137,6 +199,8 @@ function staffFileTemplate({ account, sites, complaints, staffContracts, open })
                </table></div>`
             : '<p class="tiny muted">아직 맡은 업장이 없습니다. [직원 등록 · 코드 설정]에서 담당 현장을 고르면 여기에 자동으로 모입니다.</p>'
         }
+
+        ${staffSettlementTemplate(account, (staffContracts || []).find((row) => row.accountId === account.id && !row.accountRemovedAt) || null)}
 
         <p class="details-head">① 민원리스트 <span class="tiny muted">담당 업장에 접수된 민원 · 문의 자동 연동</span></p>
         ${

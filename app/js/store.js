@@ -3466,6 +3466,91 @@ export const STAFF_STATUS = {
   signed: { label: '체결 완료', badge: 'badge--done' },
 };
 
+/* ------------------------------------------------------------------ */
+/* v2.31.0 — 정산 방식 (프리랜서 3.3% → 3개월 안에 사업자 전환)          */
+/* ------------------------------------------------------------------ */
+
+/** 정산 방식 — 신규 직원은 프리랜서 3.3% 로 시작합니다(대표 지시). */
+export const SETTLEMENT_TYPES = {
+  freelance: {
+    key: 'freelance',
+    label: '프리랜서 3.3%',
+    short: '3.3% 원천징수',
+    note: '사업자등록 전 — 도급금액에서 사업소득세 3.3%를 떼고 지급합니다.',
+    badge: 'badge--wait',
+  },
+  business: {
+    key: 'business',
+    label: '사업자 계약',
+    short: '부가세 별도',
+    note: '사업자등록 후 — 부가세 별도로 세금계산서를 발행합니다.',
+    badge: 'badge--done',
+  },
+};
+
+/** 사업자 전환 기한 — 프리랜서로 시작한 날부터 3개월. */
+export const SETTLEMENT_GRACE_MONTHS = 3;
+
+/** 'YYYY-MM-DD' 에 개월을 더합니다(말일 보정). */
+function addMonths(iso, months) {
+  const text = String(iso || '').slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1 + Number(months || 0);
+  const day = Number(match[3]);
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(day, last))).toISOString().slice(0, 10);
+}
+
+function daysBetween(fromIso, toIso) {
+  const from = Date.parse(`${String(fromIso).slice(0, 10)}T00:00:00Z`);
+  const to = Date.parse(`${String(toIso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(from) || Number.isNaN(to)) return null;
+  return Math.round((to - from) / 86400000);
+}
+
+/**
+ * 계정의 정산 방식과 사업자 전환 기한.
+ *  · type            : 'freelance' | 'business'
+ *  · startDate       : 프리랜서로 시작한 날(없으면 계정 생성일)
+ *  · dueDate         : 그날 + 3개월
+ *  · daysLeft        : 기한까지 남은 날(지났으면 음수)
+ *  · overdue         : 기한이 지났는지
+ *  · needsConversion : 프리랜서이면서 기한이 30일 안이거나 지난 경우(대표 화면 강조)
+ */
+export function settlementOf(account) {
+  const source = account && typeof account === 'object' ? account : {};
+  const type = source.settlementType === 'business' ? 'business' : 'freelance';
+  const meta = SETTLEMENT_TYPES[type];
+  const startDate = toText(source.settlementStartDate) || toText(source.createdAt).slice(0, 10);
+  const dueDate = type === 'freelance' && startDate ? addMonths(startDate, SETTLEMENT_GRACE_MONTHS) : '';
+  const today = new Date().toISOString().slice(0, 10);
+  const daysLeft = dueDate ? daysBetween(today, dueDate) : null;
+  const overdue = !!(dueDate && daysLeft !== null && daysLeft < 0);
+  return {
+    type,
+    label: meta.label,
+    short: meta.short,
+    note: meta.note,
+    badge: meta.badge,
+    startDate,
+    dueDate,
+    daysLeft,
+    overdue,
+    needsConversion: type === 'freelance' && daysLeft !== null && daysLeft <= 30,
+    business: {
+      bizNumber: toText(source.bizNumber),
+      companyName: toText(source.companyName),
+      ceoName: toText(source.ceoName),
+      upjong: toText(source.upjong),
+      jongmok: toText(source.jongmok),
+      convertedAt: toText(source.convertedAt),
+    },
+  };
+}
+
+
 /** 견적 한 건 — 금액은 원 단위 정수, 부가세 포함 여부를 따로 둡니다. */
 export function normalizeQuote(input) {
   const source = input && typeof input === 'object' ? input : {};
@@ -3756,6 +3841,7 @@ export function normalizeStaffContract(input) {
     name: toText(source.name),
     phone: toText(source.phone),
     employmentType: type,
+    settlementType: source.settlementType === 'business' ? 'business' : source.settlementType === 'freelance' ? 'freelance' : '',
     roleTitle: toText(source.roleTitle) || (type === 'daily' ? '일용직' : '팀장'),
     residentId: toText(source.residentId),
     birthDate: toText(source.birthDate),
@@ -13710,6 +13796,9 @@ export class Store {
       assignedSiteIds: [...new Set((input.assignedSiteIds || []).filter(Boolean).map(String))],
       staffAccess: true,
       employmentType: toText(input.employmentType) || 'contract',
+      // v2.31.0 — 정산 방식 기본값은 프리랜서 3.3%. 3개월 안에 사업자로 전환합니다.
+      settlementType: input.settlementType === 'business' ? 'business' : 'freelance',
+      settlementStartDate: toText(input.settlementStartDate) || now.slice(0, 10),
       // 실제 직원 계정 — 공개 데모 계정 목록에는 올리지 않습니다.
       demoHidden: true,
       active: true,
@@ -13726,8 +13815,136 @@ export class Store {
       ],
     };
     await this.adapter.put('accounts', account);
+    // v2.31.0 — 앱에 초대(등록)한 그 순간 도급계약서 초안을 함께 만듭니다.
+    //  (초대만 되고 계약서가 없는 상태를 만들지 않기로 한 대표 지시)
+    try {
+      await this._createStaffContractDraft(account, { actor });
+    } catch (error) {
+      console.warn('[store] 직원 계약서 초안을 만들지 못했습니다', error);
+    }
     this._notify();
     return account;
+  }
+
+  /**
+   * v2.31.0 — 직원 한 명의 도급계약서 **초안**을 만듭니다.
+   *  · 금액·기간처럼 대표만 정할 수 있는 값은 0 · 빈 값으로 두고 ‘미정’으로 표시합니다.
+   *  · 발송(inviteCode)은 하지 않습니다 — 대표가 확인한 뒤 [계약서 보내기]로 보냅니다.
+   */
+  async _createStaffContractDraft(account, { actor = null } = {}) {
+    if (!account || account.role !== 'leader') return null;
+    const rows = await this.adapter.getAll('staffContracts');
+    const mine = rows
+      .map(normalizeStaffContract)
+      .filter((row) => row.accountId === account.id && !row.accountRemovedAt);
+    if (mine.length) return mine[0];
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || '대표';
+    const settlement = settlementOf(account);
+    const draft = normalizeStaffContract({
+      id: uid('staff'),
+      no: await this._nextDocNumber('staffContracts', 'S'),
+      accountId: account.id,
+      name: account.name,
+      phone: account.phone,
+      roleTitle: account.title || '팀장',
+      employmentType: 'contract',
+      settlementType: settlement.type,
+      monthlyAmount: 0,
+      dailyAmount: 0,
+      hourlyAmount: 0,
+      feeRate: 3.3,
+      settlementDay: '15',
+      startDate: settlement.startDate || now.slice(0, 10),
+      endDate: '',
+      siteIds: (account.assignedSiteIds || []).slice(),
+      status: 'draft',
+      inviteCode: '',
+      createdAt: now,
+      updatedAt: now,
+      source: 'app',
+      history: withHistory([], makeHistoryEntry({
+        actor: who,
+        action: '초대와 함께 계약서 초안 자동 생성',
+        note: `${settlement.label} · 금액·기간은 대표 확인 필요`,
+      })),
+    });
+    await this.adapter.put('staffContracts', draft);
+    return draft;
+  }
+
+  /**
+   * v2.31.0 — 계약서가 없는 직원 전원의 초안을 한 번에 만듭니다(대표 전용).
+   *  이미 있는 사람은 건드리지 않습니다. 발송·알림은 없습니다.
+   */
+  async ensureStaffContractDrafts({ actor = null } = {}) {
+    if (actor && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 초안 생성은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const accounts = (await this.adapter.getAll('accounts')).filter(
+      (row) => row.role === 'leader' && row.active !== false,
+    );
+    const contracts = (await this.adapter.getAll('staffContracts')).map(normalizeStaffContract);
+    const has = new Set(contracts.filter((row) => !row.accountRemovedAt).map((row) => row.accountId));
+    const created = [];
+    for (const account of accounts) {
+      if (has.has(account.id)) continue;
+      const draft = await this._createStaffContractDraft(account, { actor });
+      if (draft) created.push(draft);
+    }
+    this._notify();
+    return created;
+  }
+
+  /**
+   * v2.31.0 — 정산 방식 저장(대표 전용).
+   *  프리랜서 → 사업자 전환 시 사업자 정보(번호·상호·대표자·업태·종목)를 받습니다.
+   *  연결된 계약서(초안·서명본)의 정산 방식도 함께 맞춥니다(금액은 건드리지 않음).
+   */
+  async saveSettlement(id, patch = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '정산 방식 변경은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const account = await this.getAccount(id);
+    if (!account || account.role !== 'leader') throw new StoreError('no-account', '직원 계정을 찾을 수 없습니다.');
+    const now = new Date().toISOString();
+    const type = patch.settlementType === 'business' ? 'business' : 'freelance';
+    const bizNumber = toText(patch.bizNumber).replace(/[^0-9]/g, '');
+    if (type === 'business') {
+      if (bizNumber.length !== 10) throw new StoreError('biz-number', '사업자등록번호 10자리를 입력해 주세요.');
+      if (!toText(patch.companyName)) throw new StoreError('biz-name', '상호(사업자명)를 입력해 주세요.');
+    }
+    const next = {
+      ...account,
+      settlementType: type,
+      settlementStartDate: toText(patch.settlementStartDate) || toText(account.settlementStartDate) || toText(account.createdAt).slice(0, 10),
+      bizNumber: type === 'business' ? bizNumber : toText(account.bizNumber),
+      companyName: type === 'business' ? toText(patch.companyName) : toText(account.companyName),
+      ceoName: type === 'business' ? toText(patch.ceoName) || toText(account.name) : toText(account.ceoName),
+      upjong: type === 'business' ? toText(patch.upjong) : toText(account.upjong),
+      jongmok: type === 'business' ? toText(patch.jongmok) : toText(account.jongmok),
+      convertedAt: type === 'business' ? toText(account.convertedAt) || now : '',
+      updatedAt: now,
+      history: [
+        makeHistoryEntry({
+          actor: toText(actor && actor.name) || '대표',
+          action: '정산 방식 변경',
+          changes: [{ field: '정산 방식', from: settlementOf(account).label, to: SETTLEMENT_TYPES[type].label }],
+        }),
+        ...(Array.isArray(account.history) ? account.history : []),
+      ].slice(0, 50),
+    };
+    await this.adapter.put('accounts', next);
+    for (const contract of (await this.adapter.getAll('staffContracts')).filter(
+      (row) => row.accountId === id && !row.accountRemovedAt,
+    )) {
+      const shaped = normalizeStaffContract(contract);
+      if (shaped.settlementType === type) continue;
+      if (shaped.status === 'signed') continue; // 서명이 끝난 계약서는 그대로 둡니다.
+      await this.adapter.put('staffContracts', { ...shaped, settlementType: type, updatedAt: now });
+    }
+    this._notify();
+    return next;
   }
 
   /**

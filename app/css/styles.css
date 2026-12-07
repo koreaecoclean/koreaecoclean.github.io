@@ -1476,6 +1476,25 @@ body {
   gap: 8px;
   pointer-events: none;
 }
+
+/*
+ * v2.30.5 — 계약서 시트(160) · 서명 창(250)이 열린 동안 알림 영역(140)이 그 뒤로 가려,
+ * “서명란에 서명해 주세요 · 수급인 성명을 입력해 주세요 · 서명 완료/저장 실패”가
+ * 화면에 전혀 보이지 않았습니다(버튼이 죽은 것처럼 보이던 원인).
+ * 알림은 시트의 버튼 줄 위, 서명 창에서는 위쪽 띠 아래에 띄웁니다.
+ * (.toast-region 은 pointer-events:none 이라 버튼·서명을 막지 않습니다.)
+ */
+body.sheet-open .toast-region,
+body.sign-open .toast-region {
+  z-index: 300;
+}
+body.sheet-open .toast-region {
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+body.sign-open .toast-region {
+  top: calc(58px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
 .toast {
   display: flex;
   align-items: center;
@@ -6223,4 +6242,47 @@ body.coord-picker-open { overflow: hidden; }
   }
   .doc-input { padding: 6px 7px; line-height: 1.35; }
   .sheet-modal__body { overscroll-behavior: contain; }
+}
+
+/* ============================================================
+   v2.31.0 — 직원 「내 서류함」 · 대표 「직원 서류 · 계약」
+   ============================================================ */
+.my-docs-home__rows { display: grid; gap: 8px; margin: 10px 0; }
+.my-docs-home__row { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; justify-content: space-between; }
+.my-docs-home__row strong { font-size: 13px; }
+.my-docs-home__row > span { font-size: 12.5px; color: var(--ink-2, #475467); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.my-docs-home__warn { color: #b54708; }
+.my-docs-screen__head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.my-docs-screen__head h2 { margin: 0; font-size: 18px; }
+.my-docs-notice {
+  margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px;
+  background: #f2f7ff; border: 1px solid #d6e4ff; font-size: 12.5px; line-height: 1.5; color: #1d3a6e;
+}
+.my-doc-files { display: grid; gap: 10px; }
+.my-doc-file { border: 1px solid var(--line, #e4e7ec); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.my-doc-file__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.my-doc-file__meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--ink-2, #475467); margin: 4px 0 0; }
+.my-doc-file__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.my-doc-file__actions .btn { margin: 0; }
+.my-docs-home .mini-chip, .my-docs-screen .mini-chip, .staff-docs-admin .mini-chip { font-size: 11px; }
+.mini-chip--ok { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.mini-chip--off { background: #f9fafb; color: #667085; border: 1px solid #eaecf0; }
+.mini-chip--warn { background: #fff4e5; color: #b54708; border: 1px solid #fec84b; }
+.staff-docs-admin__toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.staff-docs-admin__list { display: grid; gap: 8px; }
+.staff-docs-admin__row { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line, #e4e7ec); border-radius: 12px; background: #fff; }
+.staff-docs-admin__who { display: grid; gap: 2px; }
+.staff-docs-admin__contract { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.staff-docs-admin__actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.staff-docs-admin__detail { grid-column: 1 / -1; border-top: 1px dashed var(--line, #e4e7ec); padding-top: 10px; display: grid; gap: 8px; }
+.staff-docs-admin__doc img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line, #e4e7ec); }
+.staff-docs-admin__doc-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.staff-settle { margin: 12px 0; padding: 10px 12px; border: 1px dashed var(--line, #e4e7ec); border-radius: 12px; }
+.staff-settle__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.staff-settle__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.staff-settle__grid label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2, #475467); }
+.home-hero--slim { padding-bottom: 4px; }
+@media (max-width: 720px) {
+  .staff-docs-admin__row { grid-template-columns: 1fr; }
+  .staff-docs-admin__actions { justify-content: flex-start; }
 }

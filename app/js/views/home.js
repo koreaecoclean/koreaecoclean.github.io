@@ -16,6 +16,8 @@ import { store, countReportPhotos } from '../store.js';
 import { getSession } from '../auth.js';
 // v2.24.0 (#5425) — 역할에 열린 폴더만 홈 바로가기로 보여 줍니다.
 import { canSeeCustomerFolder, canSeeStaffFolder, canSeeAdminFolder } from '../access.js';
+// v2.31.0 — 직원 「내 서류함」 (본인 서류 3종 + 내 계약서 + 정산 방식)
+import { myDocsCardTemplate, myDocsScreenTemplate, createMyDocs } from './my-docs.js';
 
 export const BRAND = {
   name: '코리아 에코크린',
@@ -222,6 +224,9 @@ async function mySitesTemplate(session) {
 export function createHomeView(container) {
   let mounted = false;
   let lightboxItems = [];
+  let lastSession = null;
+  // v2.31.0 — 서류함은 홈 안에서 열립니다(본인 것만).
+  const myDocs = createMyDocs({ onChange: () => render() });
 
   async function openGallery(index) {
     const items = GALLERY.map((item) => ({
@@ -236,7 +241,7 @@ export function createHomeView(container) {
     openLightbox(lightboxItems, Math.min(index, lightboxItems.length - 1));
   }
 
-  function onClick(event) {
+  async function onClick(event) {
     const tile = event.target.closest('[data-gallery]');
     if (tile) {
       openGallery(Number(tile.dataset.gallery) || 0);
@@ -246,6 +251,10 @@ export function createHomeView(container) {
     if (myPhoto) {
       openMyPhotos(Number(myPhoto.dataset.homePhoto) || 0);
       return;
+    }
+    // v2.31.0 — 내 서류함 카드 · 서류함 안의 버튼
+    if (lastSession && lastSession.role === 'leader') {
+      if (await myDocs.handleEvent(event, lastSession)) return;
     }
     const siteButton = event.target.closest('[data-home-site]');
     if (siteButton) {
@@ -268,15 +277,41 @@ export function createHomeView(container) {
   function mount() {
     if (mounted) return;
     container.addEventListener('click', onClick);
+    // v2.31.0 — 서류 파일 선택
+    container.addEventListener('change', async (event) => {
+      if (!lastSession || lastSession.role !== 'leader') return;
+      await myDocs.handleChange(event, lastSession);
+    });
     mounted = true;
   }
 
   async function render() {
     mount();
     const session = await getSession().catch(() => null);
+    lastSession = session;
     const role = session ? session.role : '';
     const restricted = role === 'customer' || role === 'leader';
     lightboxItems = [];
+
+    // v2.31.0 — 직원 서류함(본인 것만) — 카드 숫자와 화면을 위해 먼저 읽어 둡니다.
+    if (session && session.role === 'leader') {
+      await myDocs.load(session);
+      if (myDocs.state.open) {
+        container.innerHTML = `
+          <section class="home-hero home-hero--slim">
+            <h1>${esc(BRAND.name)}</h1>
+            <p class="home-hero__lead">내 서류함 · 본인 확인</p>
+          </section>
+          ${myDocsScreenTemplate({
+            session,
+            docs: myDocs.state.docs,
+            contracts: myDocs.state.contracts,
+            state: myDocs.state,
+            loading: myDocs.state.loading,
+          })}`;
+        return;
+      }
+    }
 
     let photosSection = '';
     if (restricted) {
@@ -320,6 +355,15 @@ export function createHomeView(container) {
       </section>
 
       ${roleGridTemplate(session)}
+
+      ${session && session.role === 'leader'
+        ? myDocsCardTemplate({
+            session,
+            docs: myDocs.state.docs,
+            contracts: myDocs.state.contracts,
+            loading: myDocs.state.loading,
+          })
+        : ''}
 
       ${photosSection}
 

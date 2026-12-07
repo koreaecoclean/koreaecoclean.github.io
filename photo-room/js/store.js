@@ -150,9 +150,47 @@ async function storageToken() {
   return body.access_token;
 }
 
+/* ------------------------------------------------------------------ */
+/* 업로드 권한(사진방 코드 확인)                                        */
+/* ------------------------------------------------------------------ */
+
+let grantedFor = '';
+
+/**
+ * v2.31.0 — 익명(사진방) 기기에 Storage 업로드 권한을 받습니다.
+ * 서버 함수 kec_grant_upload 는 **사진방 코드로 발급받은 세션 토큰**이 있어야만 통과합니다.
+ * (아무 익명 세션이나 버킷에 올리던 구멍을 막은 뒤, 사진방은 이 길로 계속 올립니다.)
+ */
+async function ensureUploadGrant(authToken) {
+  if (!state.token) throw new RpcError('사진방 코드를 먼저 입력해 주세요.', 401, null);
+  if (grantedFor === authToken) return true;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${RPC.grantUpload}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${authToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_token: state.token }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new RpcError('사진 업로드 권한을 받지 못했습니다. 사진방 코드를 다시 확인해 주세요.', res.status, text);
+  let ok = false;
+  try {
+    ok = text ? JSON.parse(text) === true : false;
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new RpcError('사진방 코드가 만료되었습니다. 코드를 다시 넣어 주세요.', 401, text);
+  grantedFor = authToken;
+  return true;
+}
+
 /** 압축한 사진 1장을 사진 저장소에 올리고 공개 주소를 돌려줍니다. */
 export async function uploadPhoto(blob, recordId, index) {
   const token = await storageToken();
+  // v2.31.0 — 익명 세션은 이제 ‘사진방 코드를 확인한 기기’만 업로드할 수 있습니다.
+  await ensureUploadGrant(token);
   const path = `${PHOTO_PREFIX}/${recordId}-${index}.${(blob.type || 'image/jpeg').includes('png') ? 'png' : 'jpg'}`;
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
     method: 'POST',
