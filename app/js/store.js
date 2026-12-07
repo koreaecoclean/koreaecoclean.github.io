@@ -12677,6 +12677,9 @@ export class Store {
       contractId: links.contractId,
       staffContractId: links.staffContractId,
       accountId: links.accountId,
+      // v2.32.0 — 서버 RLS 는 «보고를 쓴 사람»을 leaderId 로 확인합니다.
+      //  (예전에는 accountId 만 적혀 팀장의 보고가 서버에 저장되지 않고 403 으로 거절됐습니다.)
+      leaderId: links.accountId,
       date: input.date,
       time: input.time,
       leader: input.leader,
