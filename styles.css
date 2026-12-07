@@ -3746,43 +3746,70 @@ button { font-family: inherit; }
   .header-cta { padding: 11px 18px; font-size: 14px; }
 }
 
-/* ---------------- 함께해 온 주요 고객사 (로고) ---------------- */
+/* ---------------- 함께해 온 주요 고객사 (2줄 · 반대방향 무한 롤링) ---------------- */
 
 .clients { padding-top: clamp(56px, 6.4vw, 92px); padding-bottom: clamp(56px, 6.4vw, 92px); background: linear-gradient(180deg, #fff 0%, var(--bg-soft) 100%); }
 .clients .section-head { margin-bottom: clamp(30px, 3.6vw, 46px); }
 
-.clients-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(10px, 1.4vw, 16px);
+/* 롤링 레일 — 좌우 끝은 부드럽게 사라져 루프 이음매가 눈에 띄지 않게 */
+.clients-rail {
+  --cli-gap: clamp(10px, 1.2vw, 16px);
+  --cli-card-w: 208px;
+  --cli-card-h: 96px;
+  --cli-logo-h: 38px;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.2vw, 16px);
+  padding: 4px 0;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0, #000 60px, #000 calc(100% - 60px), rgba(0,0,0,0) 100%);
+          mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0, #000 60px, #000 calc(100% - 60px), rgba(0,0,0,0) 100%);
 }
+
+.clients-row {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  will-change: transform;
+}
+
+/* 한 세트 = 고객사 묶음. 마지막 카드 뒤 간격까지 세트 폭에 포함시켜
+   translateX(-50%) 지점이 정확히 한 세트 폭과 일치한다(이음매 0px). */
+.clients-set {
+  display: flex;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  gap: var(--cli-gap);
+  padding: 0 var(--cli-gap) 0 0;
+  margin: 0;
+  list-style: none;
+}
+
 .client-card {
   display: grid;
   place-items: center;
-  min-height: 100px;
-  padding: 18px 20px;
+  flex: 0 0 auto;
+  width: var(--cli-card-w);
+  height: var(--cli-card-h);
+  padding: 14px 18px;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow-xs);
   transition: border-color .25s ease, box-shadow .25s ease, transform .25s var(--ease);
 }
-.client-card:hover {
-  border-color: #bfd4ea;
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-2px);
-}
 .client-card img {
   max-width: 100%;
-  max-height: 40px;
+  max-height: var(--cli-logo-h);
   width: auto;
   height: auto;
   object-fit: contain;
-  filter: grayscale(0);
 }
-/* 어두운 배경 로고는 원본 비율대로 판 형태로 */
-.client-card.is-plate { background: #fff; }
-.client-card.is-plate img { max-height: 40px; border-radius: 6px; }
+.client-card.is-plate img { max-height: var(--cli-logo-h); border-radius: 6px; }
 
 .clients-note {
   margin-top: clamp(20px, 2.4vw, 28px);
@@ -3792,59 +3819,50 @@ button { font-family: inherit; }
   line-height: 1.7;
 }
 
+@keyframes marqueeToRight {
+  from { transform: translate3d(-50%, 0, 0); }
+  to   { transform: translate3d(0, 0, 0); }
+}
+@keyframes marqueeToLeft {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* 1행: 왼쪽 → 오른쪽 / 2행: 오른쪽 → 왼쪽
+   --marquee-dur 는 script.js 가 세트 폭에 맞춰 두 줄이 같은 속도가 되도록 계산한다. */
+.clients-row--right { animation: marqueeToRight var(--marquee-dur, 46s) linear infinite; }
+.clients-row--left  { animation: marqueeToLeft  var(--marquee-dur, 41s) linear infinite; }
+
+/* 마우스가 있는 기기에서만 일시정지 — 모바일 터치에서 멈춰 버리지 않도록 */
+@media (hover: hover) {
+  .clients-rail:hover .clients-row { animation-play-state: paused; }
+  .client-card:hover { border-color: #bfd4ea; box-shadow: var(--shadow-sm); transform: translateY(-2px); }
+}
+
 @media (max-width: 1080px) {
-  .clients-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .clients-rail { --cli-card-w: 180px; --cli-card-h: 88px; --cli-logo-h: 34px; }
 }
-@media (max-width: 900px) {
-  .clients-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+
 @media (max-width: 640px) {
-  .clients-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .client-card { min-height: 84px; padding: 14px 14px; }
-  .client-card img { max-height: 30px; }
-  .client-card.is-plate img { max-height: 34px; }
-}
-
-
-.clients-rail {
-  width: 100%;
-  max-width: var(--max);
-  margin: 0 auto;
-  padding: 0 28px;
-  overflow: hidden;
-}
-
-/* 모바일 — 한 줄 무한 루프 */
-@keyframes clientLoop {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-@media (max-width: 768px) {
-  .clients-rail { padding: 0; }
-  .clients-grid.is-loop {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0;
-    width: max-content;
-    animation: clientLoop 46s linear infinite;
-    will-change: transform;
+  .clients-rail {
+    --cli-card-w: 126px;
+    --cli-card-h: 76px;
+    --cli-logo-h: 26px;
+    --cli-gap: 10px;
+    gap: 10px;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0, #000 26px, #000 calc(100% - 26px), rgba(0,0,0,0) 100%);
+            mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0, #000 26px, #000 calc(100% - 26px), rgba(0,0,0,0) 100%);
   }
-  .clients-grid.is-loop .client-card {
-    flex: 0 0 auto;
-    width: 128px;
-    min-height: 74px;
-    padding: 12px 12px;
-    margin-right: 10px;
-    border-radius: 14px;
-  }
-  .clients-grid.is-loop .client-card img { max-height: 26px; }
-  .clients-grid.is-loop .client-card.is-plate img { max-height: 30px; }
-  .clients-rail:hover .clients-grid.is-loop,
-  .clients-grid.is-loop:focus-within { animation-play-state: paused; }
+  .client-card { padding: 10px 12px; border-radius: 14px; }
+  .client-card.is-plate img { max-height: 30px; }
 }
+
+/* 움직임 최소화 설정에서는 롤링을 멈추고 2줄 그리드로 보여 준다 */
 @media (prefers-reduced-motion: reduce) {
-  .clients-grid.is-loop { animation: none; }
+  .clients-row { animation: none !important; width: 100%; }
+  .clients-set { flex-wrap: wrap; justify-content: center; width: 100%; padding-right: 0; }
+  .clients-set[aria-hidden="true"] { display: none; }
+  .clients-rail { overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }
 
 /* ---------------- 히어로 소리 켜기 버튼 ---------------- */

@@ -319,42 +319,40 @@
     window.addEventListener('load', layout);
   })();
 
-  /* ---------- 주요 고객사 — 모바일 한 줄 무한 루프 ---------- */
+  /* ---------- 주요 고객사 — 2줄 반대방향 롤링 속도 맞춤 ---------- */
   (function () {
-    var list = doc.getElementById('clientsTrack');
-    if (!list || !window.matchMedia) return;
-    var originals = Array.prototype.slice.call(list.children);
-    if (!originals.length) return;
+    var rows = doc.querySelectorAll('.clients-row');
+    if (!rows.length) return;
 
-    var mq = window.matchMedia('(max-width: 768px)');
-    var clones = [];
-    var animating = false;
+    var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-    function sync() {
-      if (mq.matches) {
-        if (animating) return;
-        originals.forEach(function (li) {
-          var copy = li.cloneNode(true);
-          copy.setAttribute('aria-hidden', 'true');
-          copy.classList.add('is-clone');
-          list.appendChild(copy);
-          clones.push(copy);
-        });
-        list.classList.add('is-loop');
-        animating = true;
-      } else if (animating) {
-        clones.forEach(function (c) {
-          if (c.parentNode) c.parentNode.removeChild(c);
-        });
-        clones = [];
-        list.classList.remove('is-loop');
-        animating = false;
-      }
+    /* 두 줄이 같은 속도로 흐르도록 세트(한 바퀴) 폭에 맞춰 시간을 계산한다 */
+    function tune() {
+      if (reduce && reduce.matches) return;
+      var speed = window.innerWidth <= 640 ? 34 : 46; /* px per second */
+      Array.prototype.forEach.call(rows, function (row) {
+        var set = row.querySelector('.clients-set');
+        if (!set) return;
+        var w = set.offsetWidth;
+        if (!w) return;
+        row.style.setProperty('--marquee-dur', (w / speed).toFixed(2) + 's');
+      });
     }
 
-    sync();
-    if (mq.addEventListener) mq.addEventListener('change', sync);
-    else if (mq.addListener) mq.addListener(sync);
+    var tuneTimer = null;
+    function retune() {
+      clearTimeout(tuneTimer);
+      tuneTimer = setTimeout(tune, 150);
+    }
+
+    tune();
+    window.addEventListener('load', tune);
+    window.addEventListener('resize', retune);
+    window.addEventListener('orientationchange', retune);
+    if (reduce) {
+      if (reduce.addEventListener) reduce.addEventListener('change', tune);
+      else if (reduce.addListener) reduce.addListener(tune);
+    }
   })();
 
   /* ---------- 예약 상담 폼 ---------- */
