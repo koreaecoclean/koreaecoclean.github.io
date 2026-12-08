@@ -2434,7 +2434,7 @@ async function sendSignedContract({ contract, collection, actor, role }) {
     sentDate,
     roleLabel: role === 'staff' ? '직원 도급계약서' : '도급계약서',
   });
-  const result = await sendContractPdfEmail({ to, pdf: pdf.blob, fileName, subject, text });
+  const result = await sendContractPdfEmail({ to, pdf: pdf.blob, fileName, subject, text, contractId: contract.id, collection });
   await store.markContractEmail(collection, contract.id, { ...mailResultPatch(result), email: to }, { actor }).catch(() => null);
   return { ...result, blob: pdf.blob, fileName, pageCount: pdf.pageCount };
 }
