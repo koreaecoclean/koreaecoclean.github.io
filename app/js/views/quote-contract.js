@@ -3026,7 +3026,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
         await autoMailAfterSign({
           collection: 'staffContracts',
           contract,
-          actor: viewer && viewer.role === 'leader' ? viewer : null,
+          actor: viewer || null,
           role: 'staff',
           redraw: async () => {
             contract = await store.getStaffContract(contract.id, { actor: viewer && viewer.role === 'leader' ? viewer : null }).catch(() => contract);

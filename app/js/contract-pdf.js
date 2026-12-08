@@ -204,6 +204,28 @@ function inkRowCounts(canvas) {
   return counts;
 }
 
+/**
+ * 그림 주소를 data URL 로 바꿉니다 — 다른 주소(서명 이미지)를 그대로 <img> 로 읽으면
+ * 캔버스가 오염되어 PDF 로 저장할 수 없습니다.
+ */
+async function toDataUrlSafe(src) {
+  const value = String(src || '');
+  if (!value || value.startsWith('data:')) return value;
+  try {
+    const response = await fetch(value, { mode: 'cors', credentials: 'omit' });
+    if (!response.ok) return '';
+    const blob = await response.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+  } catch (error) {
+    return '';
+  }
+}
+
 function loadImageSafely(src) {
   return new Promise((resolve) => {
     if (!src) {
@@ -297,9 +319,10 @@ export async function buildContractPdf({ element, title = 'contract', signature 
   const firstHeightPx = Math.round((CONTENT_HEIGHT - STAMP_BAND) / scaleX);
   const middleHeightPx = Math.round((CONTENT_HEIGHT - STAMP_BAND * 2) / scaleX);
   const bounds = planBandedSlices(ink, { totalHeight: total, firstHeight: firstHeightPx, middleHeight: middleHeightPx });
+  const [sealSafe, signatureSafe] = await Promise.all([toDataUrlSafe(seal), toDataUrlSafe(signature)]);
   const [sealImage, signatureImage] = await Promise.all([
-    loadImageSafely(seal),
-    loadImageSafely(signature),
+    loadImageSafely(sealSafe),
+    loadImageSafely(signatureSafe),
   ]);
   const pages = [];
   const pageCount = bounds.length - 1;
