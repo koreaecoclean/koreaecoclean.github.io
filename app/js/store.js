@@ -8323,7 +8323,7 @@ export class Store {
       await this.adapter.put('sites', { ...site, assignments, handover: handoverNext, handoverHistory });
       if (accepted.contractId) {
         const contract = await this.getStaffContract(accepted.contractId);
-        if (contract && contract.status !== 'signed') {
+        if (contract && contract.status !== 'signed' && contract.status !== 'void') {
           await this.adapter.put(
             'staffContracts',
             normalizeStaffContract({
@@ -11459,6 +11459,9 @@ export class Store {
     const contract = await this.getStaffContract(id);
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
     if (contract.status === 'signed') return contract;
+    if (contract.status === 'void') {
+      throw new StoreError('void-contract', '무효 처리된 계약서는 다시 보낼 수 없습니다. 새로 만들어진 초안을 보내 주세요.');
+    }
     const next = { ...contract, status: 'sent', updatedAt: new Date().toISOString() };
     await this.adapter.put('staffContracts', next);
     this._notify();
@@ -11469,6 +11472,9 @@ export class Store {
     denyStaff(actor, '직원 계약서 초대코드');
     const contract = await this.getStaffContract(id);
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
+    if (contract.status === 'void') {
+      throw new StoreError('void-contract', '무효 처리된 계약서의 초대코드는 다시 만들지 않습니다.');
+    }
     const now = new Date().toISOString();
     const next = {
       ...contract,
@@ -14298,7 +14304,7 @@ export class Store {
     )) {
       const shaped = normalizeStaffContract(contract);
       if (shaped.settlementType === type) continue;
-      if (shaped.status === 'signed') continue; // 서명이 끝난 계약서는 그대로 둡니다.
+      if (shaped.status === 'signed' || shaped.status === 'void') continue; // 서명이 끝났거나 무효 처리된 계약서는 그대로 둡니다.
       await this.adapter.put('staffContracts', { ...shaped, settlementType: type, updatedAt: now });
     }
     this._notify();
