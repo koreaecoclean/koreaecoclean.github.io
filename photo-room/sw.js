@@ -1,6 +1,6 @@
 /* 사진방 service worker — 화면 파일만 기기에 캐시합니다.
    기록·사진은 항상 서버와 직접 주고받으므로 여기서 캐시하지 않습니다. */
-const CACHE = 'kec-photo-room-v3';
+const CACHE = 'kec-photo-room-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './js/store.js',
   './js/photos.js',
   './js/share.js',
+  './js/videos.js',
   './data/catalog.json',
   './manifest.json',
   './assets/logo.png',

@@ -190,6 +190,8 @@ async function ensureUploadGrant(authToken) {
   return true;
 }
 
+export const VIDEO_PREFIX = 'photo-room/videos';
+
 /** 압축한 사진 1장을 사진 저장소에 올리고 공개 주소를 돌려줍니다. */
 export async function uploadPhoto(blob, recordId, index) {
   const token = await storageToken();
@@ -211,6 +213,97 @@ export async function uploadPhoto(blob, recordId, index) {
     path,
     url: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* 영상 올리기 (v2.33.0)                                                */
+/* ------------------------------------------------------------------ */
+
+function putObject(path, blob, type, onProgress) {
+  return storageToken()
+    .then(async (token) => {
+      await ensureUploadGrant(token);
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, true);
+        xhr.setRequestHeader('apikey', SUPABASE_KEY);
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('Content-Type', type || 'application/octet-stream');
+        xhr.setRequestHeader('cache-control', 'max-age=31536000');
+        xhr.setRequestHeader('x-upsert', 'true');
+        xhr.upload.onprogress = (e) => {
+          if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve(true);
+          else reject(new RpcError(`영상 저장 실패 (${xhr.status})`, xhr.status, xhr.responseText));
+        };
+        xhr.onerror = () => reject(new RpcError('영상 저장 실패 — 연결을 확인해 주세요.', 0, null));
+        xhr.send(blob);
+      });
+    });
+}
+
+/**
+ * 영상 1개를 사진방 저장소에 올립니다.
+ *  ① 영상 파일  ② 썸네일 사진  ③ 기록(사진방 서버) 순서.
+ */
+export async function uploadVideo({ file, poster, dur, id, siteName, staff, onProgress }) {
+  const ext = (/\.[a-z0-9]{2,4}$/i.exec(file.name || '') || ['.mp4'])[0].toLowerCase();
+  const okExt = ['.mp4', '.mov', '.m4v', '.webm', '.3gp'].includes(ext) ? ext : '.mp4';
+  const path = `${PHOTO_PREFIX}/vid-${id}${okExt}`;
+  const posterPath = `${PHOTO_PREFIX}/vid-${id}.jpg`;
+  await putObject(path, file, file.type || 'video/mp4', (p) => onProgress && onProgress(p * 0.96));
+  let posterUrl = '';
+  if (poster) {
+    try {
+      await putObject(posterPath, poster, 'image/jpeg', (p) => onProgress && onProgress(0.96 + p * 0.04));
+      posterUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${posterPath}`;
+    } catch {
+      posterUrl = '';
+    }
+  }
+  return {
+    path,
+    url: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`,
+    poster: posterUrl,
+    posterPath: poster ? posterPath : '',
+  };
+}
+
+/** 영상 기록 한 건 저장 — 사진방 서버의 기존 ‘사진’ 칸을 media:'video'로 구분해 씁니다. */
+export function saveVideo({ id, up, dur, size, name, siteName, staff }) {
+  return saveRow('photo', id, {
+    media: 'video',
+    url: up.url,
+    path: up.path,
+    poster: up.poster,
+    posterPath: up.posterPath,
+    dur: Math.round(Number(dur || 0) * 10) / 10,
+    size: Number(size || 0),
+    name: name || '현장 영상',
+    siteName: siteName || '',
+    staff: staff || '',
+    createdAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteVideo(row) {
+  const d = (row && row.data) || {};
+  const token = state.token;
+  try {
+    const auth = await storageToken();
+    await ensureUploadGrant(auth);
+    for (const p of [d.path, d.posterPath].filter(Boolean)) {
+      await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${p}`, {
+        method: 'DELETE',
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${auth}` },
+      });
+    }
+  } catch {
+    /* 저장소에서 못 지워도 기록은 지웁니다 */
+  }
+  return deleteRow('photo', row.id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -324,6 +417,10 @@ export async function deleteRow(kind, id) {
 }
 
 /* 조회 도우미 */
+/** v2.33.0 — 현장 영상(개별) — 최신 순. */
+export const videosNewest = () =>
+  photosNewest().filter((row) => (row.data || {}).media === 'video');
+
 /** v2.32.0 — 보고서 사진(개별) — 최신 순. */
 export const photosNewest = () =>
   [...state.photos].sort((a, b) => Date.parse(b.data?.createdAt || b.updatedAt) - Date.parse(a.data?.createdAt || a.updatedAt));

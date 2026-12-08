@@ -10,6 +10,7 @@ import { CATEGORY_LABEL } from './config.js';
 import { findExactSite, suggestSites, normalizeName, toChosung } from './korean.js';
 import * as store from './store.js';
 import { compressAll, kb, downloadBlob } from './photos.js';
+import { probeVideo, durLabel, sizeLabel, isVideoFile, MAX_BYTES, MAX_MB } from './videos.js';
 import { shareText, shareFiles, shareToast, toast, copyText } from './share.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -45,6 +46,8 @@ const app = {
   photoSite: '',
   photoDate: '',
   photos: [], // { blob, name, size, width, height, previewUrl, source }
+  video: null, // 올리기 전 고른 영상 { file, dur, poster, posterUrl, size, name }
+  videoBusy: false,
   lastFiles: [], // 방금 만든 기록의 사진 File (공유용)
   uploading: false,
 };
@@ -83,7 +86,7 @@ function buildStaffSelects() {
   const options = app.catalog.staff
     .map((s) => `<option value="${esc(s.id)}">${esc(s.name)}${s.title ? ' ' + esc(s.title) : ''}</option>`)
     .join('');
-  for (const id of ['#start-staff', '#end-staff', '#plan-staff']) {
+  for (const id of ['#start-staff', '#end-staff', '#plan-staff', '#video-staff']) {
     const el = $(id);
     if (!el) continue;
     el.innerHTML = options || '<option value="">담당자를 불러오는 중…</option>';
@@ -321,6 +324,7 @@ function setView(name) {
   }
   if (name === 'plan') prefillPlan();
   if (name === 'photos') renderPhotos();
+  if (name === 'videos') renderVideos();
   window.scrollTo({ top: 0 });
 }
 
@@ -330,6 +334,7 @@ function renderAll() {
   renderRecent();
   renderPlan();
   renderPhotos();
+  renderVideos();
   updateMeChip();
   updateSyncChip();
 }
@@ -338,7 +343,7 @@ function renderAll() {
 /* 보고서 사진 (v2.32.0) — 보고서에서 자동 등록된 개별 사진                 */
 /* ------------------------------------------------------------------ */
 function photoRowsFiltered() {
-  const all = store.photosNewest();
+  const all = store.photosNewest().filter((row) => (row.data || {}).media !== 'video');
   return all.filter((row) => {
     const d = row.data || {};
     if (app.photoFilter === 'unused' && d.used) return false;
@@ -352,7 +357,7 @@ function photoRowsFiltered() {
 function renderPhotoSiteOptions() {
   const sel = $('#photo-site');
   if (!sel) return;
-  const names = Array.from(new Set(store.photosNewest().map((row) => (row.data || {}).siteName).filter(Boolean))).sort((a, b) =>
+  const names = Array.from(new Set(store.photosNewest().filter((row) => (row.data || {}).media !== 'video').map((row) => (row.data || {}).siteName).filter(Boolean))).sort((a, b) =>
     String(a).localeCompare(String(b), 'ko')
   );
   const current = app.photoSite || '';
@@ -366,7 +371,7 @@ function renderPhotos() {
   if (!grid) return;
   renderPhotoSiteOptions();
   const rows = photoRowsFiltered();
-  const all = store.photosNewest();
+  const all = store.photosNewest().filter((row) => (row.data || {}).media !== 'video');
   const used = all.filter((row) => (row.data || {}).used).length;
   const summary = $('#photo-summary');
   if (summary) {
@@ -400,6 +405,148 @@ function renderPhotos() {
       </article>`;
     })
     .join('');
+}
+
+/* ------------------------------------------------------------------ */
+/* 현장 영상 (v2.33.0)                                                  */
+/* ------------------------------------------------------------------ */
+function renderVideos() {
+  const box = $('#video-list');
+  if (!box) return;
+  const rows = store.videosNewest();
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty-line">아직 올린 영상이 없습니다. 위에서 첫 영상을 올려 보세요.</div>';
+    return;
+  }
+  box.innerHTML = rows
+    .map((row) => {
+      const d = row.data || {};
+      const poster = d.poster || '';
+      return `<article class="video-item" data-video-row="${esc(row.id)}">
+        <div class="vi-thumb">
+          ${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" />` : '<div style="width:100%;height:100%"></div>'}
+          <span class="dur">${esc(durLabel(d.dur))}</span>
+        </div>
+        <div class="vi-body">
+          <b>${esc(d.siteName || d.name || '현장 영상')}</b>
+          <small>${esc(String(d.createdAt || '').slice(0, 10))}${d.staff ? ' · ' + esc(d.staff) : ''} · ${esc(sizeLabel(d.size))}</small>
+          <small>스튜디오에서 장면으로 꺼내 쓸 수 있습니다</small>
+        </div>
+        <div class="vi-acts">
+          <button type="button" data-video-play="${esc(row.id)}">▶ 보기</button>
+          <button type="button" class="del" data-video-delete="${esc(row.id)}">삭제</button>
+        </div>
+      </article>`;
+    })
+    .join('');
+}
+
+function drawVideoPreview() {
+  const box = $('#video-preview');
+  const btn = $('#video-submit');
+  if (!box) return;
+  if (!app.video) {
+    box.hidden = true;
+    box.innerHTML = '';
+    if (btn) btn.hidden = true;
+    return;
+  }
+  const v = app.video;
+  box.hidden = false;
+  box.innerHTML = `
+    ${v.posterUrl ? `<img src="${esc(v.posterUrl)}" alt="" />` : '<div style="width:74px;height:110px;border-radius:8px;background:#000"></div>'}
+    <div class="vp-body">
+      <b>${esc(v.name)}</b>
+      <small>${esc(durLabel(v.dur))} · ${esc(sizeLabel(v.size))}</small>
+      ${v.tooBig ? `<span class="warn">${MAX_MB}MB가 넘어 올릴 수 없습니다. 폰에서 짧게 잘라 다시 골라 주세요.</span>` : '<small>올릴 준비가 되었습니다.</small>'}
+    </div>`;
+  if (btn) {
+    btn.hidden = !!v.tooBig;
+    btn.disabled = false;
+    btn.textContent = '이 영상 올리기';
+  }
+}
+
+async function pickVideoFile(file) {
+  if (!file) return;
+  if (!isVideoFile(file)) {
+    toast('영상 파일(mp4·mov)을 골라 주세요.');
+    return;
+  }
+  app.video = { file, name: file.name || '현장 영상', size: file.size, dur: 0, poster: null, posterUrl: '', tooBig: file.size > MAX_BYTES };
+  drawVideoPreview();
+  const box = $('#video-preview');
+  if (box && !app.video.tooBig) box.querySelector('.vp-body small:last-child').textContent = '영상을 읽는 중…';
+  try {
+    const info = await probeVideo(file, (msg) => {
+      const el2 = $('#video-preview .vp-body small:last-child');
+      if (el2) el2.textContent = msg;
+    });
+    app.video.dur = info.dur;
+    app.video.poster = info.poster;
+    if (info.poster) app.video.posterUrl = URL.createObjectURL(info.poster);
+  } catch {
+    /* 길이를 못 재도 올릴 수 있습니다 */
+  }
+  drawVideoPreview();
+}
+
+async function submitVideo() {
+  const v = app.video;
+  const btn = $('#video-submit');
+  if (!v || !v.file || app.videoBusy) return;
+  if (!store.state.token) {
+    toast('사진방 코드가 필요합니다. 위의 [기기 저장]을 눌러 코드를 넣어 주세요.');
+    return;
+  }
+  const site = ($('#video-site').value || '').trim();
+  const staffId = $('#video-staff').value;
+  const staff = staffById(staffId);
+  app.videoBusy = true;
+  btn.disabled = true;
+  btn.textContent = '올리는 중 0%';
+  const id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try {
+    const up = await store.uploadVideo({
+      file: v.file,
+      poster: v.poster,
+      dur: v.dur,
+      id,
+      onProgress: (p) => { btn.textContent = `올리는 중 ${Math.round(p * 100)}%`; },
+    });
+    store.saveVideo({
+      id, up, dur: v.dur, size: v.size, name: v.name, siteName: site,
+      staff: staff ? staff.name : '',
+    });
+    toast('영상을 올렸습니다. 스튜디오의 [사진방 영상]에서 꺼내 쓸 수 있습니다.', 3600);
+    app.video = null;
+    $('#video-file').value = '';
+    drawVideoPreview();
+    renderVideos();
+    renderAll();
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : '');
+    if (/too large|exceeded|413|maximum/i.test(msg)) {
+      toast(`영상이 너무 큽니다. ${MAX_MB}MB까지 올릴 수 있으니 짧게 잘라 다시 올려 주세요.`, 4200);
+    } else if (/타입|mime|content/i.test(msg)) {
+      toast('이 영상 형식은 올릴 수 없습니다. mp4로 저장해 다시 올려 주세요.', 4000);
+    } else {
+      toast('영상을 올리지 못했습니다. 연결을 확인하고 다시 시도해 주세요.', 4000);
+    }
+    btn.disabled = false;
+    btn.textContent = '이 영상 올리기';
+  } finally {
+    app.videoBusy = false;
+  }
+}
+
+function openVideoPlayer(rowId) {
+  const row = store.state.photos.find((x) => x.id === rowId);
+  const d = (row && row.data) || {};
+  $('#video-modal-title').textContent = d.siteName || d.name || '현장 영상';
+  const player = $('#video-player');
+  player.src = d.url || '';
+  showModal('#video-modal');
 }
 
 /* ------------------------------------------------------------------ */
@@ -788,7 +935,7 @@ function showStaffPicker() {
     btn.onclick = () => {
       app.me = btn.dataset.staff;
       store.rememberStaffId(app.me);
-      for (const id of ['#start-staff', '#end-staff', '#plan-staff']) {
+      for (const id of ['#start-staff', '#end-staff', '#plan-staff', '#video-staff']) {
         if ($(id)) $(id).value = app.me;
       }
       hideModal('#staff-modal');
@@ -890,6 +1037,41 @@ function bind() {
   $('#start-submit').onclick = submitStart;
   $('#end-submit').onclick = submitEnd;
   $('#plan-submit').onclick = submitPlan;
+
+  /* 영상 (v2.33.0) */
+  const vfile = $('#video-file');
+  if (vfile) {
+    vfile.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      await pickVideoFile(f);
+      e.target.value = '';
+    });
+  }
+  if ($('#video-submit')) $('#video-submit').onclick = submitVideo;
+  if ($('#video-list')) {
+    $('#video-list').onclick = async (event) => {
+      const play = event.target.closest('[data-video-play]');
+      if (play) { openVideoPlayer(play.dataset.videoPlay); return; }
+      const del = event.target.closest('[data-video-delete]');
+      if (del) {
+        const row = store.state.photos.find((x) => x.id === del.dataset.videoDelete);
+        const name = (row && row.data && (row.data.siteName || row.data.name)) || '영상';
+        const ok = window.confirm(`${name} 영상을 사진방에서 지울까요?\n지우면 되돌릴 수 없습니다.`);
+        if (!ok) return;
+        const done = await store.deleteVideo(row);
+        toast(done ? '영상을 지웠습니다.' : '지우지 못했습니다. 사진방 코드를 확인해 주세요.');
+        renderVideos();
+        renderAll();
+      }
+    };
+  }
+  if ($('#video-close')) {
+    $('#video-close').onclick = () => {
+      const p = $('#video-player');
+      if (p) { try { p.pause(); } catch {} p.removeAttribute('src'); }
+      hideModal('#video-modal');
+    };
+  }
 
   $('#start-site').addEventListener('input', () => liveHint('#start-site', '#start-hint'));
   $('#end-site').addEventListener('input', () => liveHint('#end-site', '#end-hint'));
