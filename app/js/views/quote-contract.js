@@ -1023,7 +1023,7 @@ function manageBlock(agreement) {
           ? `<div class="stack-10">
                <dl class="kv kv--left">
                  <dt>무효 사유</dt><dd>${esc(agreement.voidReason || '-')}</dd>
-                 <dt>처리</dt><dd>${esc(agreement.voidedByName || '대표')} · ${esc(String(agreement.voidedAt || '').slice(0, 16).replace('T', ' '))}</dd>
+                 <dt>처리</dt><dd>${esc(agreement.voidedByName || '대표')} · ${esc(kstStamp(agreement.voidedAt))}</dd>
                  <dt>기존 서명</dt><dd>${esc(fmtDateDot(agreement.signedDate) || '기록 없음')} — 서명 · 문서 확인값은 증빙으로 보존</dd>
                  <dt>새 계약서</dt><dd>${esc(agreement.replacedByNo || '없음')}</dd>
                </dl>
@@ -1069,7 +1069,7 @@ function manageBlock(agreement) {
                <ul class="site-history__list">
                  ${history
                    .map(
-                     (row) => `<li><span class="site-history__when">${esc(String(row.at || '').slice(0, 16).replace('T', ' '))}</span>
+                     (row) => `<li><span class="site-history__when">${esc(kstStamp(row.at))}</span>
                        <span class="site-history__what"><strong>${esc(row.actor || '')}</strong> ${esc(row.action)}</span>
                        ${row.note ? `<span class="site-history__note">${esc(row.note)}</span>` : ''}
                        ${(row.changes || []).slice(0, 4).map((change) => `<span class="site-history__note">· ${esc(change.field)}: ${esc(change.from)} → <strong>${esc(change.to)}</strong></span>`).join('')}</li>`,
@@ -2175,6 +2175,14 @@ function setGateAlert(text) {
   box.textContent = text || '';
 }
 
+/** UTC ISO 시각을 한국 시간(YYYY-MM-DD HH:MM)으로 — 이력 · 처리 시각 표시용. */
+function kstStamp(value) {
+  const raw = String(value || '');
+  const time = new Date(raw).getTime();
+  if (!Number.isFinite(time)) return raw.slice(0, 16).replace('T', ' ');
+  return new Date(time + 9 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 /** v2.33.0 — 체결본 무효 처리 패널 (대표 화면). 서명본은 지우지 않고 증빙으로 남깁니다. */
 function staffVoidPanelHtml(contract) {
   if (contract.status === 'signed') {
@@ -2202,7 +2210,7 @@ function staffVoidPanelHtml(contract) {
         </div>
         <dl class="kv kv--left">
           <dt>무효 사유</dt><dd>${esc(contract.voidReason || '-')}</dd>
-          <dt>처리</dt><dd>${esc(contract.voidedByName || '대표')} · ${esc(String(contract.voidedAt || '').slice(0, 16).replace('T', ' '))}</dd>
+          <dt>처리</dt><dd>${esc(contract.voidedByName || '대표')} · ${esc(kstStamp(contract.voidedAt))}</dd>
           <dt>기존 서명</dt><dd>${esc(fmtDateDot(contract.signedDate) || '기록 없음')} — 서명 이미지 · 이력은 증빙으로 보존</dd>
           <dt>새 계약서</dt><dd>${esc(contract.replacedByNo || '없음')}</dd>
         </dl>
