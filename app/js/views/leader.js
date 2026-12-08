@@ -1999,7 +1999,7 @@ export function createLeaderView(container) {
                 <div class="my-doc-row__right">
                   <span class="badge ${status.badge}">${esc(status.label)}</span>
                   <button class="btn btn--sm btn--ghost" type="button" data-open-staff-contract="${esc(contract.id)}">
-                    ${contract.status === 'signed' || contract.status === 'void' ? '계약서 보기' : '확인 · 서명'}
+                    ${contract.status === 'sent' ? '확인 · 서명' : '계약서 보기'}
                   </button>
                 </div>
               </div>`;
