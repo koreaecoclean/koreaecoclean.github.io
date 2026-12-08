@@ -1019,9 +1019,27 @@ function manageBlock(agreement) {
       </div>
       ${!closed
         ? `<details class="settings" open><summary>계약 내용 수정 (서명 전)</summary><div class="settings__body">${editFields}</div></details>`
-        : `<div class="btn-row btn-row--stack">
+        : agreement.status === 'void'
+          ? `<div class="stack-10">
+               <dl class="kv kv--left">
+                 <dt>무효 사유</dt><dd>${esc(agreement.voidReason || '-')}</dd>
+                 <dt>처리</dt><dd>${esc(agreement.voidedByName || '대표')} · ${esc(String(agreement.voidedAt || '').slice(0, 16).replace('T', ' '))}</dd>
+                 <dt>기존 서명</dt><dd>${esc(fmtDateDot(agreement.signedDate) || '기록 없음')} — 서명 · 문서 확인값은 증빙으로 보존</dd>
+                 <dt>새 계약서</dt><dd>${esc(agreement.replacedByNo || '없음')}</dd>
+               </dl>
+               ${agreement.replacedById ? `<button class="btn btn--primary btn--sm" type="button" data-doc-action="open-replacement-agreement">새 초안 ${esc(agreement.replacedByNo || '')} 열기</button>` : ''}
+             </div>`
+          : `<div class="btn-row btn-row--stack">
              <button class="btn btn--ghost btn--sm" type="button" data-doc-action="verify-hash">문서 확인값 검증</button>
            </div>
+           <details class="settings"><summary>계약서 무효 처리 (잘못 체결 → 새 계약서)</summary>
+             <div class="settings__body">
+               <p class="tiny muted">필수 항목이 빈 채로 체결됐다면 이 체결본을 <strong>무효</strong>로 보관하고 같은 조건의 새 계약서로 다시 서명받습니다. 서명 · 기록은 지우지 않습니다.</p>
+               <div class="field"><label for="ct-void-reason">무효 사유 <span class="req">*</span></label>
+                 <input class="input" id="ct-void-reason" type="text" data-void-reason="agreement" placeholder="예: 사업자등록번호 · 주소 없이 체결되어 다시 작성"></div>
+               <button class="btn btn--danger btn--sm" type="button" data-doc-action="void-agreement">무효 처리하고 새 계약서 만들기</button>
+             </div>
+           </details>
            <details class="settings"><summary>계약 갱신 (새 기간 · 새 계약서)</summary>
              <div class="settings__body">
                <div class="field-row">
@@ -1191,6 +1209,38 @@ export async function openAgreementSheet(agreementId, options = {}) {
             : '문서 확인값이 일치하지 않습니다. 계약서 내용이 서명 뒤에 바뀌었는지 확인해 주세요.',
           { tone: result.ok ? 'default' : 'error', duration: 6000 },
         );
+        return;
+      }
+      if (action === 'void-agreement') {
+        const reasonInput = modal ? modal.querySelector('[data-void-reason="agreement"]') : null;
+        const reason = reasonInput ? String(reasonInput.value || '').trim() : '';
+        if (!reason) {
+          toast('무효 처리 사유를 적어 주세요.', { tone: 'error', duration: 7000 });
+          if (reasonInput) pointAtField(reasonInput);
+          return;
+        }
+        const ok = await confirmDialog({
+          title: '이 계약서를 무효 처리할까요?',
+          message: `${agreement.no} 체결본은 ‘무효’로 보관되고(서명 · 문서 확인값 보존) 같은 조건의 새 초안이 만들어집니다.\n고객에게는 아직 보내지 않습니다.`,
+          confirmLabel: '무효 처리 · 새 초안',
+          tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+          const result = await store.voidAgreement(agreement.id, { reason, actor: viewer });
+          const draftNo = result.draft ? result.draft.no : '';
+          toast(`${agreement.no} 무효 처리 완료 · 새 초안 ${draftNo} 를 만들었습니다.`, { duration: 9000 });
+          agreement = result.draft || result.agreement;
+          await reload();
+          draw();
+        } catch (error) {
+          toast((error && error.message) || '무효 처리하지 못했습니다.', { tone: 'error', duration: 8000 });
+        }
+        return;
+      }
+      if (action === 'open-replacement-agreement') {
+        if (!agreement.replacedById) return;
+        await openAgreementSheet(agreement.replacedById, { role, onChanged: reload });
         return;
       }
       if (action === 'send-agreement') {
@@ -1405,7 +1455,13 @@ export function staffSheetHtml(contract, siteNames = [], { editable = false } = 
     <article class="sheet doc doc--contract" data-doc="staff">
       <header class="doc__head">
         <h1>${esc(meta.label)}</h1>
-        <p class="doc__sub">${esc(contract.no || '')}</p>
+        <p class="doc__sub">${esc(contract.no || '')}${esc(
+          contract.status === 'signed'
+            ? ' · 체결 완료'
+            : contract.status === 'void'
+              ? ` · 무효 처리${contract.voidedAt ? ` (${fmtDateDot(String(contract.voidedAt).slice(0, 10))})` : ''}`
+              : '',
+        )}</p>
       </header>
 
       <table class="doc-table doc-table--kv">
@@ -1815,11 +1871,18 @@ export function subcontractSheetHtml(contract, { sites = [], editable = false, b
     )
     .join('');
   const signedDate = contract.signedDate || contract.startDate || '';
+  // v2.33.0 — 무효 처리된 서명본도 서명·일자를 지우지 않고 그대로 보여 줍니다(증빙).
+  const statusNote =
+    contract.status === 'signed'
+      ? ' · 체결 완료'
+      : contract.status === 'void'
+        ? ` · 무효 처리${contract.voidedAt ? ` (${fmtDateDot(String(contract.voidedAt).slice(0, 10))})` : ''}`
+        : '';
   return `
     <article class="sheet doc doc--contract doc--subcontract" data-doc="subcontract">
       <header class="doc__head">
         <h1>정기청소 도급계약서</h1>
-        <p class="doc__sub">${esc(contract.no || (blank ? '을 미정 (공란)' : ''))}${contract.status === 'signed' ? ' · 체결 완료' : ''}</p>
+        <p class="doc__sub">${esc(contract.no || (blank ? '을 미정 (공란)' : ''))}${esc(statusNote)}</p>
       </header>
 
       ${subcontractPartiesHtml(contract, editable)}
@@ -2005,9 +2068,11 @@ function staffGateHtml(contract, { editable }) {
     ? business
       ? '사업자 정산입니다. 상호 · 사업자등록번호 · 사업장 주소를 채워 주세요.'
       : '사업자등록증이 없으면 주민등록번호와 주소(사업장이 없으면 자택 주소)를 적어 주세요.'
-    : signed
-      ? '이미 체결된 계약서인데 아래 항목이 비어 있습니다. 고치려면 대표에게 알려 주세요.'
-      : '직원이 자기 화면에서 서명할 때 이 항목을 채웁니다. 지금은 비어 있어 서명·체결로 넘어가지 않습니다.';
+    : contract.status === 'void'
+      ? '무효 처리된 계약서입니다. 이 문서는 보관용이고, 새 초안에서 서명합니다.'
+      : signed
+        ? '이미 체결된 계약서인데 아래 항목이 비어 있습니다. 대표가 [계약서 무효 처리] 후 새 계약서로 다시 서명받아야 합니다.'
+        : '직원이 자기 화면에서 서명할 때 이 항목을 채웁니다. 지금은 비어 있어 서명·체결로 넘어가지 않습니다.';
   return `
     <section class="doc-gate${missing.size ? ' has-missing' : ''}" data-doc-gate>
       <h2 class="doc-gate__title">${esc(head)}</h2>
@@ -2085,6 +2150,43 @@ function setGateAlert(text) {
   box.textContent = text || '';
 }
 
+/** v2.33.0 — 체결본 무효 처리 패널 (대표 화면). 서명본은 지우지 않고 증빙으로 남깁니다. */
+function staffVoidPanelHtml(contract) {
+  if (contract.status === 'signed') {
+    return `
+      <section class="doc__manage" data-staff-void="${esc(contract.id)}">
+        <div class="doc__manage-head">
+          <h3>계약서 무효 처리 (대표)</h3>
+          <span class="badge badge--done">체결 완료</span>
+        </div>
+        <p class="hint">주민등록번호 · 자택주소처럼 <strong>필수 항목이 빈 채로 체결</strong>됐다면, 이 체결본을 <strong>무효</strong>로 보관하고 같은 조건의 <strong>새 계약서</strong>로 다시 서명받습니다. 기존 서명 · 기록은 지우지 않고 증빙으로 보존합니다.</p>
+        <div class="field">
+          <label for="staff-void-reason">무효 사유 <span class="req">*</span></label>
+          <input class="input" id="staff-void-reason" data-void-reason="staff" placeholder="예: 주민등록번호 · 자택주소 없이 체결되어 다시 작성">
+        </div>
+        <button class="btn btn--danger btn--sm" type="button" data-doc-action="void-staff">무효 처리하고 새 계약서 만들기</button>
+        <p class="hint">새 초안은 직원에게 자동으로 보내지 않습니다. 대표가 확인한 뒤 [직원에게 계약서 발송]을 눌러 주세요.</p>
+      </section>`;
+  }
+  if (contract.status === 'void') {
+    return `
+      <section class="doc__manage" data-staff-void="${esc(contract.id)}">
+        <div class="doc__manage-head">
+          <h3>무효 처리된 계약서</h3>
+          <span class="badge badge--wait">무효</span>
+        </div>
+        <dl class="kv kv--left">
+          <dt>무효 사유</dt><dd>${esc(contract.voidReason || '-')}</dd>
+          <dt>처리</dt><dd>${esc(contract.voidedByName || '대표')} · ${esc(String(contract.voidedAt || '').slice(0, 16).replace('T', ' '))}</dd>
+          <dt>기존 서명</dt><dd>${esc(fmtDateDot(contract.signedDate) || '기록 없음')} — 서명 이미지 · 이력은 증빙으로 보존</dd>
+          <dt>새 계약서</dt><dd>${esc(contract.replacedByNo || '없음')}</dd>
+        </dl>
+        ${contract.replacedById ? `<button class="btn btn--primary btn--sm" type="button" data-doc-action="open-replacement">새 초안 ${esc(contract.replacedByNo || '')} 열기</button>` : ''}
+      </section>`;
+  }
+  return '';
+}
+
 export async function openStaffContractSheet(staffId, options = {}) {
   const role = options.role || 'admin';
   const reload = options.onChanged || (() => {});
@@ -2158,9 +2260,72 @@ export async function openStaffContractSheet(staffId, options = {}) {
         if (pad && pad.pad) pad.pad.clear();
         return;
       }
+      if (action === 'save-staff-fields') {
+        if (role !== 'admin' || contract.status === 'signed' || contract.status === 'void') return;
+        const readField = (id) => {
+          const el = $(`#${id}`, modal);
+          return el ? String(el.value || '').trim() : '';
+        };
+        const patch = {
+          name: readField('sub-name') || contract.name,
+          phone: readField('sub-phone') || contract.phone,
+          address: readField('sub-address') || contract.address,
+        };
+        if (contract.settlementType === 'business') {
+          patch.companyName = readField('sub-company') || contract.companyName;
+          patch.bizNumber = readField('sub-biz') || contract.bizNumber;
+        } else {
+          patch.residentId = readField('sub-res') || contract.residentId;
+        }
+        try {
+          contract = await store.updateStaffContract(contract.id, patch, { actor: viewer });
+          toast('직원 계약서의 필수 정보를 저장했습니다. 바뀐 항목은 계약 이력에 남습니다.');
+          await reload();
+          draw();
+        } catch (error) {
+          toast((error && error.message) || '저장하지 못했습니다.', { tone: 'error', duration: 7000 });
+        }
+        return;
+      }
+      if (action === 'void-staff') {
+        if (role !== 'admin') {
+          toast('계약서 무효 처리는 대표만 할 수 있습니다.', { tone: 'error' });
+          return;
+        }
+        const reasonInput = modal ? modal.querySelector('[data-void-reason="staff"]') : null;
+        const reason = reasonInput ? String(reasonInput.value || '').trim() : '';
+        if (!reason) {
+          toast('무효 처리 사유를 적어 주세요.', { tone: 'error', duration: 7000 });
+          if (reasonInput) pointAtField(reasonInput);
+          return;
+        }
+        const ok = await confirmDialog({
+          title: '이 계약서를 무효 처리할까요?',
+          message: `${contract.no} 체결본은 ‘무효’로 보관되고(서명 · 기록 보존) 같은 조건의 새 초안이 만들어집니다.\n새 초안은 직원에게 아직 보내지 않습니다.`,
+          confirmLabel: '무효 처리 · 새 초안',
+          tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+          const result = await store.voidStaffContract(contract.id, { reason, actor: viewer });
+          const draftNo = result.draft ? result.draft.no : '';
+          toast(`${contract.no} 무효 처리 완료 · 새 초안 ${draftNo} 를 만들었습니다.`, { duration: 9000 });
+          contract = result.draft || result.contract;
+          await reload();
+          draw();
+        } catch (error) {
+          toast((error && error.message) || '무효 처리하지 못했습니다.', { tone: 'error', duration: 8000 });
+        }
+        return;
+      }
+      if (action === 'open-replacement') {
+        if (!contract.replacedById) return;
+        await openStaffContractSheet(contract.replacedById, { role, onChanged: reload });
+        return;
+      }
       if (action === 'annex-ack-yes' || action === 'annex-ack-no') {
-        if (contract.status === 'signed') {
-          toast('체결된 계약서는 확인 표시를 바꿀 수 없습니다.', { tone: 'error' });
+        if (contract.status === 'signed' || contract.status === 'void') {
+          toast('체결 · 무효 처리된 계약서는 확인 표시를 바꿀 수 없습니다.', { tone: 'error' });
           return;
         }
         const value = action === 'annex-ack-yes' ? 'yes' : 'no';
@@ -2265,24 +2430,39 @@ export async function openStaffContractSheet(staffId, options = {}) {
   };
 
   function draw() {
-    const editable = role === 'staff' && contract.status !== 'signed';
+    // v2.33.0 — 체결 · 무효 처리된 계약서는 잠금. 초안은 대표도 필수 정보를 채울 수 있습니다.
+    const preSign = contract.status !== 'signed' && contract.status !== 'void';
+    const staffSign = role === 'staff' && preSign;
+    const adminEdit = role === 'admin' && preSign;
+    const editable = staffSign || adminEdit;
     const actions =
       role === 'admin'
         ? [
             contract.status === 'draft' ? actionButton('직원에게 계약서 발송', 'send-staff') : '',
             contract.status === 'sent' ? '<p class="sheet-actions__note">직원 서명을 기다리는 중입니다.</p>' : '',
+            adminEdit ? actionButton('필수 정보 저장', 'save-staff-fields', { tone: 'ghost' }) : '',
+            contract.status === 'signed'
+              ? '<p class="sheet-actions__note">체결 완료 — 빈 항목이 있으면 아래 [계약서 무효 처리]로 새 계약서를 만들어 다시 서명받습니다.</p>'
+              : '',
+            contract.status === 'void'
+              ? '<p class="sheet-actions__note">무효 처리된 계약서입니다. 새 초안에서 다시 서명받아 주세요.</p>'
+              : '',
           ]
             .filter(Boolean)
             .join('')
-        : editable
+        : staffSign
           ? actionButton('직원 서명 완료', 'sign-staff')
           : contract.status === 'signed'
             ? `<p class="sheet-actions__note">체결 완료된 내 계약서입니다.${esc(saveNoteText(contract.id))}</p>`
-            : '';
+            : contract.status === 'void'
+              ? '<p class="sheet-actions__note">무효 처리된 계약서입니다. 대표가 새 계약서를 보내면 다시 서명할 수 있습니다.</p>'
+              : '';
 
     renderSheet({
-      title: `${meta.short} 계약서 · ${contract.name}`,
+      title: `${meta.short} 계약서 · ${contract.name}${contract.status === 'void' ? ' (무효)' : ''}`,
       html:
+        // v2.33.0 — 대표가 긴 계약서를 끝까지 내리지 않아도 되게 무효 처리 패널을 맨 위에 둡니다.
+        (role === 'admin' ? staffVoidPanelHtml(contract) : '') +
         (contract.employmentType === 'contract'
           ? subcontractSheetHtml(contract, {
               sites: sites.filter((site) => annexSiteIds.has(site.id)),
@@ -2291,8 +2471,10 @@ export async function openStaffContractSheet(staffId, options = {}) {
           : staffSheetHtml(contract, siteNames, { editable })) +
         // v2.32.0 — 서명 전 확인 카드(빈 항목 + 동의). 직원 화면에서는 항상,
         //  대표 화면에서는 비어 있는 항목이 있을 때만 보여 줍니다.
-        (editable || missingFromContract(contract).length ? staffGateHtml(contract, { editable }) : '') +
-        (editable
+        (staffSign || adminEdit || missingFromContract(contract).length
+          ? staffGateHtml(contract, { editable: staffSign })
+          : '') +
+        (staffSign
           ? `<div class="sheet-actions__pad">${signatureFieldTemplate('내 전자서명 (을)', '서명 박스를 누르면 넓은 서명 창이 열립니다.')}</div>`
           : ''),
       actions,

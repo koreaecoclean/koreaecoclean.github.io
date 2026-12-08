@@ -3438,11 +3438,13 @@ export const AGREEMENT_STATUS = {
   signed: { label: '체결 완료', badge: 'badge--done' },
   renewed: { label: '갱신 완료', badge: 'badge--wait' },
   terminated: { label: '계약 종료', badge: 'badge--wait' },
+  // v2.33.0 — 잘못 체결된 계약서를 무효로 보관합니다(서명본은 증빙으로 남김).
+  void: { label: '무효 처리', badge: 'badge--wait' },
 };
 
 /** 서명이 끝나 더 이상 서명·수정 화면을 열지 않는 계약 상태. */
 export function isAgreementClosed(status) {
-  return status === 'signed' || status === 'renewed' || status === 'terminated';
+  return status === 'signed' || status === 'renewed' || status === 'terminated' || status === 'void';
 }
 
 /** 서명 증빙 — 서명자 · 일시 · 문서 해시(무결성 확인값). */
@@ -3464,6 +3466,8 @@ export const STAFF_STATUS = {
   draft: { label: '작성 중', badge: 'badge--wait' },
   sent: { label: '서명 대기', badge: 'badge--wait' },
   signed: { label: '체결 완료', badge: 'badge--done' },
+  // v2.33.0 — 빈칸으로 넘어간 체결본을 무효로 보관하고 새 초안을 만듭니다.
+  void: { label: '무효 처리', badge: 'badge--wait' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -3680,6 +3684,15 @@ export function normalizeAgreement(input) {
     renewedTo: toText(source.renewedTo),
     terminatedAt: toText(source.terminatedAt),
     terminateReason: toText(source.terminateReason),
+    // v2.33.0 — 체결본 무효 처리 · 대체(재작성) 관계. 서명 · 문서 확인값은 그대로 보존합니다.
+    voidedAt: toText(source.voidedAt),
+    voidedByName: toText(source.voidedByName),
+    voidReason: toText(source.voidReason),
+    voidedFromStatus: toText(source.voidedFromStatus),
+    replacesId: toText(source.replacesId),
+    replacesNo: toText(source.replacesNo),
+    replacedById: toText(source.replacedById),
+    replacedByNo: toText(source.replacedByNo),
     createdAt: toText(source.createdAt),
     updatedAt: toText(source.updatedAt),
     source: toText(source.source) || 'app',
@@ -3883,6 +3896,15 @@ export function normalizeStaffContract(input) {
     signedDate: toText(source.signedDate),
     signedByName: toText(source.signedByName),
     signedAt: toText(source.signedAt),
+    // v2.33.0 — 체결본 무효 처리 · 대체(재작성) 관계. 서명은 증빙으로 그대로 보존합니다.
+    voidedAt: toText(source.voidedAt),
+    voidedByName: toText(source.voidedByName),
+    voidReason: toText(source.voidReason),
+    voidedFromStatus: toText(source.voidedFromStatus),
+    replacesId: toText(source.replacesId),
+    replacesNo: toText(source.replacesNo),
+    replacedById: toText(source.replacedById),
+    replacedByNo: toText(source.replacedByNo),
     createdAt: toText(source.createdAt),
     updatedAt: toText(source.updatedAt),
     source: toText(source.source) || 'app',
@@ -7466,7 +7488,7 @@ export class Store {
     const siteContracts = contracts.filter(
       (row) => row.siteIds.includes(site.id) || (site.staffContractIds || []).includes(row.id),
     );
-    const linked = siteContracts.filter((row) => row.accountId && byId(row.accountId));
+    const linked = siteContracts.filter((row) => row.accountId && byId(row.accountId) && row.status !== 'void');
     if (linked.length) {
       const signed = linked.find((row) => row.status === 'signed') || linked[0];
       const account = byId(signed.accountId);
@@ -7758,6 +7780,11 @@ export class Store {
     const changed = [];
     const linkedIds = new Set(site.staffContractIds || []);
     for (const contract of rows) {
+      // v2.33.0 — 무효 처리된 계약서는 별첨을 더하거나 빼지 않습니다(당시 기록 보존).
+      if (contract.status === 'void') {
+        if (contract.siteIds.includes(site.id)) linkedIds.add(contract.id);
+        continue;
+      }
       const mine = contract.accountId
         ? managerIds.has(contract.accountId)
         : managers.some((account) => account.name === contract.name);
@@ -10065,7 +10092,11 @@ export class Store {
     const agreement = await this.getAgreement(id);
     if (!agreement) throw new StoreError('no-contract', '계약서를 찾을 수 없습니다.');
     if (isAgreementClosed(agreement.status)) {
-      throw new StoreError('already-signed', '체결·갱신·종료된 계약서는 수정할 수 없습니다.');
+      throw new StoreError('already-signed', '체결·갱신·종료·무효 처리된 계약서는 수정할 수 없습니다. 잘못된 체결본은 [계약서 무효 처리]로 새 계약서를 만들어 다시 서명받아 주세요.');
+    }
+    // v2.33.0 — 계약 상태는 서명 · 무효 처리로만 바뀝니다(이 저장 경로로 signed 를 넣지 못하게).
+    if (Object.prototype.hasOwnProperty.call(patch || {}, 'status')) {
+      throw new StoreError('status-locked', '계약 상태는 서명·무효 처리로만 바뀝니다.');
     }
     const next = normalizeAgreement({
       ...agreement,
@@ -10381,6 +10412,9 @@ export class Store {
     }
     if (agreement.status === 'renewed' || agreement.status === 'terminated') {
       throw new StoreError('contract-closed', '갱신·종료된 계약서에는 다시 서명할 수 없습니다.');
+    }
+    if (agreement.status === 'void') {
+      throw new StoreError('contract-void', '무효 처리된 계약서에는 서명할 수 없습니다. 새로 만들어진 계약서로 서명해 주세요.');
     }
     // 서명 창에서 [서명 적용]을 누른 서명만 계약서에 들어갑니다.
     if (!toText(payload.signature)) {
@@ -10836,6 +10870,125 @@ export class Store {
     return { agreement: normalizeAgreement(next), site };
   }
 
+  /**
+   * v2.33.0 — 잘못 체결된 고객 계약서를 **무효 처리**하고 새 초안을 만듭니다(대표 전용).
+   *  · 서명 · 문서 확인값(해시) · 이력은 지우지 않고 그대로 보존합니다(감사용).
+   *  · 같은 조건을 복사한 새 번호의 초안을 만들고, 업장 · 견적은 새 초안을 가리키게 합니다.
+   *  · 고객에게 따로 알림 · 발송은 하지 않습니다(대표가 확인한 뒤 [계약서 발송]).
+   */
+  async voidAgreement(id, { reason = '', actor = null, recreate = true } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 무효 처리는 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const reasonText = toText(reason);
+    if (!reasonText) {
+      throw new StoreError('void-reason-required', '무효 처리 사유를 적어 주세요.');
+    }
+    const agreement = await this.getAgreement(id);
+    if (!agreement) throw new StoreError('no-contract', '계약서를 찾을 수 없습니다.');
+    if (agreement.status === 'void') {
+      throw new StoreError('already-void', '이미 무효 처리된 계약서입니다.');
+    }
+    if (!isAgreementClosed(agreement.status)) {
+      throw new StoreError('void-needs-signed', '체결된 계약서만 무효 처리할 수 있습니다. 초안은 그대로 고쳐 쓰세요.');
+    }
+
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || toText(actor && actor.title) || '대표';
+    const previous = normalizeAgreement({
+      ...agreement,
+      status: 'void',
+      voidedAt: now,
+      voidedByName: who,
+      voidReason: reasonText,
+      voidedFromStatus: agreement.status,
+      updatedAt: now,
+      history: withHistory(agreement.history, makeHistoryEntry({
+        actor: who,
+        action: '계약서 무효 처리',
+        note: `${agreement.no} · 사유: ${reasonText} · 기존 서명(${agreement.signedDate || ''}) · 문서 확인값(${agreement.docHash ? `${agreement.docHash.slice(0, 12)}…` : '없음'})은 증빙으로 보존합니다`,
+      })),
+    });
+
+    let draft = null;
+    if (recreate) {
+      draft = normalizeAgreement({
+        ...agreement,
+        id: uid('contract'),
+        no: await this._nextDocNumber('contracts', 'CT'),
+        status: 'draft',
+        signedDate: '',
+        signature: '',
+        signedByName: '',
+        signedAt: '',
+        signatureAudit: normalizeSignatureAudit({}),
+        docHash: '',
+        docAlgo: '',
+        docHashAt: '',
+        voidedAt: '',
+        voidedByName: '',
+        voidReason: '',
+        voidedFromStatus: '',
+        replacedById: '',
+        replacedByNo: '',
+        replacesId: agreement.id,
+        replacesNo: agreement.no,
+        renewedFrom: '',
+        renewedAt: '',
+        renewedTo: '',
+        terminatedAt: '',
+        terminateReason: '',
+        docVersion: (agreement.docVersion || 1) + 1,
+        createdAt: now,
+        updatedAt: now,
+        source: 'app',
+        history: withHistory([], makeHistoryEntry({
+          actor: who,
+          action: '계약서 재작성 초안',
+          note: `${agreement.no} 무효 처리 후 새 초안 · 사유: ${reasonText} · 같은 조건을 복사했습니다`,
+        })),
+      });
+      previous.replacedById = draft.id;
+      previous.replacedByNo = draft.no;
+    }
+
+    await this.adapter.put('contracts', previous);
+    if (draft) {
+      await this.adapter.put('contracts', draft);
+      if (draft.siteId) {
+        const site = await this.getSite(draft.siteId, { raw: true });
+        if (site) {
+          await this.adapter.put('sites', { ...site, contractId: draft.id });
+          await this.recordHistory('sites', site.id, {
+            actor: who,
+            action: '고객 계약서 무효 · 재작성',
+            note: `${previous.no} 무효 → ${draft.no} 새 초안`,
+          }).catch(() => null);
+        }
+      }
+      if (draft.quoteId) {
+        const quote = await this.getQuote(draft.quoteId).catch(() => null);
+        if (quote) {
+          await this.adapter.put('quotes', normalizeQuote({
+            ...quote,
+            contractId: draft.id,
+            updatedAt: now,
+            history: withHistory(quote.history, makeHistoryEntry({
+              actor: who,
+              action: '계약서 무효 · 재작성',
+              note: `${previous.no} → ${draft.no}`,
+            })),
+          }));
+        }
+      }
+    }
+    this._notify();
+    return {
+      agreement: normalizeAgreement(await this.adapter.get('contracts', previous.id)),
+      draft: draft ? normalizeAgreement(await this.adapter.get('contracts', draft.id)) : null,
+    };
+  }
+
   /* ---------------- staff contracts (직원 계약 · 직원관리방) ---------------- */
 
   async listStaffContracts({ accountId = null, siteId = null, status = null } = {}, { actor = null } = {}) {
@@ -10978,7 +11131,15 @@ export class Store {
     }
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
     if (contract.status === 'signed') {
-      throw new StoreError('already-signed', '체결된 계약서는 수정할 수 없습니다.');
+      throw new StoreError('already-signed', '체결된 계약서는 수정할 수 없습니다. 대표가 [무효 처리]한 뒤 새 계약서로 다시 서명받아야 합니다.');
+    }
+    if (contract.status === 'void') {
+      throw new StoreError('void-contract', '무효 처리된 계약서는 고칠 수 없습니다. 새로 만들어진 초안을 사용해 주세요.');
+    }
+    // v2.33.0 — 상태값은 이 저장 경로에서 바꾸지 않습니다.
+    //  (status 를 직접 'signed' 로 넣으면 필수 항목 검사를 건너뛰게 되므로 막습니다.)
+    if (Object.prototype.hasOwnProperty.call(patch || {}, 'status')) {
+      throw new StoreError('status-locked', '계약 상태는 서명·무효 처리로만 바뀝니다.');
     }
     const now = new Date().toISOString();
     const next = normalizeStaffContract({
@@ -10991,21 +11152,42 @@ export class Store {
       createdAt: contract.createdAt,
       updatedAt: now,
     });
-    const changes = [];
-    const amounts = [
-      ['monthlyAmount', '월 도급금액'],
-      ['dailyAmount', '일당'],
-      ['hourlyAmount', '시급'],
-    ];
-    for (const [key, label] of amounts) {
-      if (contract[key] !== next[key]) changes.push({ field: label, from: String(contract[key]), to: String(next[key]) });
-    }
-    if (contract.employmentType !== next.employmentType) {
-      changes.push({ field: '계약 유형', from: contract.employmentType, to: next.employmentType });
-    }
+    // v2.33.0 — 금액뿐 아니라 사람이 고친 모든 칸을 이력에 남깁니다.
+    const changeLabels = {
+      name: '성명',
+      phone: '연락처',
+      address: '주소',
+      residentId: '주민등록번호',
+      birthDate: '생년월일',
+      bizNumber: '사업자등록번호',
+      companyName: '상호',
+      ceoName: '대표자',
+      bankName: '은행',
+      bankAccount: '계좌번호',
+      accountHolder: '예금주',
+      employmentType: '계약 유형',
+      settlementType: '정산 방식',
+      monthlyAmount: '월 도급금액',
+      dailyAmount: '일당',
+      hourlyAmount: '시급',
+      startDate: '시작일',
+      endDate: '종료일',
+      workDays: '근무일',
+      workHours: '작업시간',
+      scope: '업무 범위',
+      process: '청소공정',
+      safety: '안전수칙',
+      specialTerms: '특약사항',
+      siteIds: '별첨 업장',
+    };
+    const changes = diffFields(
+      Object.fromEntries(Object.keys(changeLabels).map((key) => [key, contract[key]])),
+      Object.fromEntries(Object.keys(changeLabels).map((key) => [key, next[key]])),
+      changeLabels,
+    );
     if (changes.length) {
       next.history = withHistory(contract.history, makeHistoryEntry({
-        actor: toText(patch.actor) || '대표',
+        actor: toText(actor && actor.name) || toText(patch.actor) || '대표',
         action: '직원 계약 수정',
         changes,
       }));
@@ -11029,6 +11211,116 @@ export class Store {
     }
     this._notify();
     return normalizeStaffContract(await this.adapter.get('staffContracts', next.id));
+  }
+
+  /**
+   * v2.33.0 — 잘못 체결된 직원 계약서를 **무효 처리**하고 새 초안을 만듭니다(대표 전용).
+   *
+   *  · 사장님 지시(2026-12-08): 주민번호 · 자택주소가 빈 채로 넘어간 체결본은
+   *    그 자리에서 고치는 것이 아니라 **무효로 폐기하고 처음부터 다시 작성·재서명**합니다.
+   *  · 기존 서명 이미지 · 서명일 · 이력은 **지우지 않고 그대로 보존**합니다(감사용).
+   *  · 같은 상대 · 같은 조건을 복사해 새 번호의 초안을 만들고 두 문서를 서로 연결합니다.
+   *  · 직원에게 발송 · 알림은 하지 않습니다(대표가 확인한 뒤 직접 [계약서 발송]).
+   */
+  async voidStaffContract(id, { reason = '', actor = null, recreate = true } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '계약서 무효 처리는 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const reasonText = toText(reason);
+    if (!reasonText) {
+      throw new StoreError('void-reason-required', '무효 처리 사유를 적어 주세요.');
+    }
+    const contract = await this.getStaffContract(id);
+    if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
+    if (contract.status === 'void') {
+      throw new StoreError('already-void', '이미 무효 처리된 계약서입니다.');
+    }
+    if (contract.status !== 'signed') {
+      throw new StoreError('void-needs-signed', '체결된 계약서만 무효 처리할 수 있습니다. 초안은 그대로 고쳐 쓰세요.');
+    }
+
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || toText(actor && actor.title) || '대표';
+    const previous = normalizeStaffContract({
+      ...contract,
+      status: 'void',
+      voidedAt: now,
+      voidedByName: who,
+      voidReason: reasonText,
+      voidedFromStatus: contract.status,
+      updatedAt: now,
+      history: withHistory(
+        contract.history,
+        makeHistoryEntry({
+          actor: who,
+          action: '계약서 무효 처리',
+          note: `${contract.no} · 사유: ${reasonText} · 기존 서명(${contract.signedDate || ''})과 서명 이미지는 증빙으로 보존합니다`,
+        }),
+      ),
+    });
+
+    let draft = null;
+    if (recreate) {
+      draft = normalizeStaffContract({
+        ...contract,
+        id: uid('staff'),
+        no: await this._nextDocNumber('staffContracts', 'S'),
+        status: 'draft',
+        signature: '',
+        signedDate: '',
+        signedByName: '',
+        signedAt: '',
+        annexAck: '',
+        annexAckedAt: '',
+        voidedAt: '',
+        voidedByName: '',
+        voidReason: '',
+        voidedFromStatus: '',
+        replacedById: '',
+        replacedByNo: '',
+        replacesId: contract.id,
+        replacesNo: contract.no,
+        inviteCode: await this._nextStaffInviteCode(),
+        inviteIssuedAt: now,
+        inviteUsedAt: '',
+        inviteUsedBy: '',
+        createdAt: now,
+        updatedAt: now,
+        source: 'app',
+        history: withHistory([], makeHistoryEntry({
+          actor: who,
+          action: '계약서 재작성 초안',
+          note: `${contract.no} 무효 처리 후 새 초안 · 사유: ${reasonText} · 같은 조건을 복사했습니다`,
+        })),
+      });
+      previous.replacedById = draft.id;
+      previous.replacedByNo = draft.no;
+    }
+
+    await this.adapter.put('staffContracts', previous);
+    if (draft) {
+      await this.adapter.put('staffContracts', draft);
+      // 새 초안도 같은 업장 별첨에 연결합니다(기존 계약 id 는 기록으로 남겨 둡니다).
+      for (const siteId of draft.siteIds) {
+        const site = await this.getSite(siteId);
+        if (!site) continue;
+        const linked = new Set(site.staffContractIds || []);
+        if (!linked.has(draft.id)) {
+          linked.add(draft.id);
+          await this.adapter.put('sites', { ...site, staffContractIds: [...linked] });
+        }
+        await this.recordHistory('sites', siteId, {
+          actor: who,
+          action: '팀장 계약서 무효 · 재작성',
+          note: `${previous.no} 무효 → ${draft.no} 새 초안`,
+        }).catch(() => null);
+      }
+    }
+    this._notify();
+    return {
+      contract: normalizeStaffContract(await this.adapter.get('staffContracts', previous.id)),
+      draft: draft ? normalizeStaffContract(await this.adapter.get('staffContracts', draft.id)) : null,
+    };
   }
 
   /* ---------------- v2.19.0 — 계약서 삭제 (대표 전용) ---------------- */
@@ -11266,6 +11558,9 @@ export class Store {
     const contract = await this.getStaffContract(id);
     if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
     if (contract.status === 'signed') return contract;
+    if (contract.status === 'void') {
+      throw new StoreError('void-contract', '무효 처리된 계약서에는 서명할 수 없습니다. 새로 만들어진 계약서로 서명해 주세요.');
+    }
     if (!toText(payload.signature)) {
       throw new StoreError('signature-empty', '서명란에 서명해 주세요.');
     }
@@ -11315,6 +11610,8 @@ export class Store {
       } else if (digitsOf(next.residentId).length !== 13) {
         missingSign.push('주민등록번호(13자리)');
       }
+      // v2.33.0 — 동의 체크 없이 저장되는 경로를 막습니다(화면 우회 포함).
+      if (!toText(payload.consentAt)) missingSign.push('계약 내용 동의 체크');
       if (missingSign.length) {
         throw new StoreError(
           'missing-required',
