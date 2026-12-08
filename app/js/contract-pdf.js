@@ -146,7 +146,7 @@ export function planBandedSlices(inkCounts, { start = 0, totalHeight, firstHeigh
  * 서명처럼 **다른 주소(Supabase Storage)** 에 있는 그림을 PDF 용지에 그대로 넣기 위해
  * 미리 data URL 로 바꿔 둡니다. (그림을 그대로 두면 캔버스가 오염되어 PDF 로 저장할 수 없습니다.)
  */
-async function inlineForeignImages(root) {
+async function inlineAllImages(root) {
   const images = Array.from(root.querySelectorAll('img'));
   await Promise.all(
     images.map(async (img) => {
@@ -158,7 +158,7 @@ async function inlineForeignImages(root) {
       } catch (error) {
         return;
       }
-      if (absolute.origin === window.location.origin) return;
+      // 같은 주소의 그림(회사 직인 등)도 data URL 로 바꿔 두면 html2canvas 가 확실히 그립니다.
       try {
         const response = await fetch(absolute.href, { mode: 'cors', credentials: 'omit' });
         if (!response.ok) throw new Error('not ok');
@@ -295,7 +295,7 @@ export async function buildContractPdf({ element, title = 'contract', signature 
   stage.style.width = `${contentWidth}px`;
   const clone = element.cloneNode(true);
   clone.querySelectorAll('[data-no-print], .doc__manage, .no-pdf').forEach((node) => node.remove());
-  await inlineForeignImages(clone);
+  await inlineAllImages(clone);
   stage.appendChild(clone);
   document.body.appendChild(stage);
   let rendered = null;
