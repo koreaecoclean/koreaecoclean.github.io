@@ -82,7 +82,7 @@
 
 - `docs/field-report-v232.sql` — 사진방 `photo_room_items` 에 `kind='photo'` 를 더하고 `kec_photo_room_put` · `kec_photo_room_push_report` 를 만듭니다(2026-12-08 라이브 적용 완료, 기존 테이블·정책 무변경).
 - 팀장 보고서에 `leaderId` 를 함께 적어 서버 RLS(`kec_can_write`)가 팀장 보고를 통과시키도록 고쳤습니다. (그 전에는 팀장 보고가 서버에 저장되지 않고 **403** 으로 거절되어 기기에만 남았습니다.)
-- 서비스 워커 캐시 `v2.32.1`(다른 작업과 함께 올라감) · 사진방 캐시 `kec-photo-room-v3`.
+- 서비스 워커 캐시 `v2.33.3`(v2.33 계약서 무효 처리 이후) · 사진방 캐시 `kec-photo-room-v3`.
 
 ### v2.31.0 — 계약서 시트 뒤에 가려 보이지 않던 알림 (2026-12-08)
 
