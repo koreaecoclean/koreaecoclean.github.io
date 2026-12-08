@@ -307,6 +307,69 @@ export async function ocrBizLicense(file, { onProgress = null } = {}) {
 }
 
 /**
+ * v2.34.0 — 서류 한 장을 여러 토막으로 나눠 읽는 **공통 OCR**.
+ *
+ *  사업자등록증 · 신분증 · 통장 사본은 모두 표/칸이 있는 서식이라
+ *  한 장을 통째로 읽으면 작은 글씨(번호 · 이름)를 놓칩니다.
+ *  그래서 표의 가로줄을 찾아 줄마다 잘라 읽고, 읽은 값을 parse 로 칸에 나눈 뒤
+ *  merge 로 합칩니다. 줄을 못 찾으면 위·아래 네 토막으로 나눠 읽습니다.
+ *
+ * @param {File|Blob} file 사진
+ * @param {{onProgress?:Function, parse:Function, merge?:Function, isDone?:Function}} options
+ * @returns {Promise<{text:string, fields:object, rows:number}>}
+ */
+export async function ocrDocument(file, { onProgress = null, parse, merge = null, isDone = null } = {}) {
+  const report = typeof onProgress === 'function' ? onProgress : () => {};
+  const parseText = typeof parse === 'function' ? parse : (text) => ({ text });
+  const mergeFields = typeof merge === 'function' ? merge : (base, next) => ({ ...base, ...next });
+  const finished = typeof isDone === 'function' ? isDone : () => false;
+
+  report(0.02, '사진 다듬는 중');
+  const canvas = await preprocessBizLicense(file);
+  report(0.08, '인식 도구 준비 중');
+  const Tesseract = await loadTesseract();
+
+  const box = contentBox(canvas);
+  const rows = rowBands(canvas);
+  const bands = rows.length
+    ? rows.map((row) => ({ y0: (row[0] - box.y) / box.h, y1: (row[1] - box.y) / box.h }))
+    : [
+        { y0: 0.0, y1: 0.3 },
+        { y0: 0.25, y1: 0.55 },
+        { y0: 0.5, y1: 0.78 },
+        { y0: 0.72, y1: 1.0 },
+      ];
+  const texts = [];
+  let fields = parseText('');
+  for (let index = 0; index < bands.length; index += 1) {
+    const from = 0.1 + (index / bands.length) * 0.82;
+    report(from, `글자 읽는 중 (${index + 1}/${bands.length}줄)`);
+    const crop = cropCanvas(canvas, box, bands[index].y0, bands[index].y1, 2);
+    const result = await Tesseract.recognize(crop, 'kor+eng', {
+      logger: (message) => {
+        if (!message || typeof message.progress !== 'number') return;
+        const span = 0.8 / bands.length;
+        report(Math.min(0.92, from + message.progress * span), '글자 읽는 중');
+      },
+    });
+    const text = (result && result.data && result.data.text) || '';
+    texts.push(text);
+    fields = mergeFields(fields, parseText(text));
+    if (finished(fields)) break;
+  }
+  // 핵심 값(번호)을 아직 못 읽었으면 한 장 전체로 한 번 더.
+  if (!finished(fields)) {
+    report(0.94, '한 번 더 확인 중');
+    const result = await Tesseract.recognize(canvas, 'kor+eng', {});
+    const text = (result && result.data && result.data.text) || '';
+    texts.push(text);
+    fields = mergeFields(fields, parseText(text));
+  }
+  report(0.97, '칸 나누는 중');
+  return { text: texts.join('\n'), fields, rows: bands.length, engine: 'tesseract.js' };
+}
+
+/**
  * 표의 가로줄을 찾아 줄 사이 구간([y0, y1] 픽셀)을 돌려줍니다.
  * 줄이 없으면 빈 배열 — 호출한 쪽이 토막 읽기로 넘어갑니다.
  */
@@ -395,7 +458,7 @@ export function contentBox(canvas) {
 }
 
 /** 상자(box) 안에서 위에서부터 y0~y1 구간만큼 떼어 scale 배로 키웁니다. */
-function cropCanvas(canvas, box, y0, y1, scale = 2) {
+export function cropCanvas(canvas, box, y0, y1, scale = 2) {
   const top = box.y + box.h * y0;
   const height = Math.max(24, box.h * (y1 - y0));
   const out = document.createElement('canvas');

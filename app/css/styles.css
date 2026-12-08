@@ -6484,3 +6484,108 @@ body.coord-picker-open { overflow: hidden; }
 .rdoc .rdoc-schedule th:nth-child(4) { width: 24%; }
 .rdoc .rdoc-schedule td:nth-child(3) strong { white-space: nowrap; }
 .rdoc .rdoc-schedule td:nth-child(4) { color: #5c6b61; }
+
+/* ---------- 31. v2.34.0 — 서류로 자동 채우기 · 확인 팝업 · 작성 완료 · 간인 PDF ---------- */
+.self-fill {
+  margin: 0 0 14px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f6fbf7, #ffffff);
+}
+.self-fill .section-head { margin-bottom: 6px; }
+.self-fill__grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+.self-fill__pick { display: block; }
+.self-fill__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px dashed var(--line-strong, #c9d6cd);
+  border-radius: 12px;
+  background: #fff;
+}
+.self-fill__card.is-done { border-style: solid; border-color: var(--brand-300, #9fceb1); background: #f3faf5; }
+.self-fill__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.self-fill__head strong { font-size: 13px; font-weight: 900; }
+.self-fill__card .btn { align-self: flex-start; }
+
+.doc-gate__email { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; }
+.doc-gate__email-label { font-size: 12.5px; font-weight: 900; color: var(--ink); }
+.doc-gate__email .input { width: 100%; }
+
+.done-card {
+  margin: 0 0 14px;
+  padding: 14px 15px;
+  border: 1px solid var(--brand-300, #9fceb1);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #eef8f1, #ffffff);
+}
+.done-card__head { display: flex; align-items: flex-start; gap: 10px; }
+.done-card__mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-600, #237a45);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 900;
+  flex: none;
+}
+.done-card h2 { font-size: 16px; font-weight: 900; letter-spacing: -.02em; }
+.done-card p { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.done-card .kv { margin-top: 10px; }
+.done-card .btn-row { margin-top: 10px; }
+
+/* 확인 팝업 — 자동으로 읽은 값을 한 번 더 확인 */
+.extract-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 380;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(18, 32, 24, .55);
+}
+.extract-pop__card {
+  width: min(480px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(12, 30, 20, .28);
+}
+.extract-pop__title { font-size: 17px; font-weight: 900; letter-spacing: -.02em; }
+.extract-pop__sub { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.extract-pop__rows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.extract-pop__row { display: flex; flex-direction: column; gap: 4px; }
+.extract-pop__row.is-empty .extract-pop__label { color: var(--danger, #b23c2f); }
+.extract-pop__label { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.extract-pop__row .input { width: 100%; font-size: 14px; }
+.extract-pop__note { margin-top: 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.extract-pop__ask { margin-top: 12px; font-size: 13.5px; font-weight: 900; color: var(--ink); }
+.extract-pop__actions { display: flex; gap: 8px; margin-top: 10px; }
+.extract-pop__actions .btn { flex: 1; }
+
+/* 계약서 PDF — 화면 밖 A4 폭으로 복제해 그림 (사용자에게 보이지 않음) */
+.pdf-stage {
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  padding: 0;
+  background: #fff;
+  z-index: -1;
+  pointer-events: none;
+}
+.pdf-stage .doc-input {
+  border: 0 !important;
+  border-bottom: 1px solid #c9d6cd !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 2px !important;
+  font-size: 10.5pt;
+}
+.pdf-stage .doc__seal-img--inline { vertical-align: middle; width: 18mm; height: 18mm; }

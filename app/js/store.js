@@ -3673,6 +3673,13 @@ export function normalizeAgreement(input) {
     signature: toText(source.signature),
     signedByName: toText(source.signedByName),
     signedAt: toText(source.signedAt),
+    // v2.34.0 — 갑(고객)이 직접 적은 이메일 · 동의 체크 · 메일 발송 결과
+    clientEmail: toText(source.clientEmail) || toText(source.contactEmail),
+    consentAt: toText(source.consentAt),
+    emailStatus: toText(source.emailStatus),
+    emailSentAt: toText(source.emailSentAt),
+    emailTriedAt: toText(source.emailTriedAt),
+    emailError: toText(source.emailError),
     // 3단계 — 서명 증빙(서명자·일시·문서 무결성 해시)과 계약 상태 이력
     signatureAudit: normalizeSignatureAudit(source.signatureAudit),
     docHash: toText(source.docHash),
@@ -3896,7 +3903,15 @@ export function normalizeStaffContract(input) {
     signedDate: toText(source.signedDate),
     signedByName: toText(source.signedByName),
     signedAt: toText(source.signedAt),
-    // v2.33.0 — 체결본 무효 처리 · 대체(재작성) 관계. 서명은 증빙으로 그대로 보존합니다.
+    // v2.34.0 — 본인이 직접 적은 이메일 · 서류 자동 채움 · 동의 체크 · 메일 발송 결과
+    email: toText(source.email),
+    consentAt: toText(source.consentAt),
+    docKind: source.docKind === 'business_license' || source.docKind === 'id_card' ? source.docKind : '',
+    docFilledAt: toText(source.docFilledAt),
+    emailStatus: toText(source.emailStatus),
+    emailSentAt: toText(source.emailSentAt),
+    emailTriedAt: toText(source.emailTriedAt),
+    emailError: toText(source.emailError),
     voidedAt: toText(source.voidedAt),
     voidedByName: toText(source.voidedByName),
     voidReason: toText(source.voidReason),
@@ -10435,6 +10450,20 @@ export class Store {
     if (!client.businessName) {
       throw new StoreError('company-empty', '사업자명(상호)을 입력해 주세요.');
     }
+    // v2.34.0 — 고객(갑)이 직접 작성하는 화면에서는 사업자등록번호 · 주소 · 이메일 ·
+    //  “위 내용에 모두 동의합니다” 체크까지 있어야 체결됩니다(화면 우회 방지).
+    if (isCustomerActor(actor)) {
+      const missingSign = [];
+      if (String(client.bizNumber || '').replace(/[^0-9]/g, '').length !== 10) missingSign.push('사업자등록번호 10자리');
+      if (!String(client.address || '').trim()) missingSign.push('사업장 주소');
+      if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(toText(payload.email) || toText(agreement.clientEmail))) {
+        missingSign.push('이메일 주소');
+      }
+      if (!toText(payload.consentAt)) missingSign.push('위 내용 동의 체크');
+      if (missingSign.length) {
+        throw new StoreError('missing-required', `${missingSign.join(' · ')}이(가) 비어 있어 계약을 체결할 수 없습니다.`);
+      }
+    }
 
     const signedDate = toText(payload.signedDate) || todayISO();
     const now = new Date().toISOString();
@@ -10627,6 +10656,9 @@ export class Store {
       clientCeo: client.ceo,
       clientUpjong: client.upjong,
       clientJongmok: client.jongmok,
+      // v2.34.0 — 갑이 직접 적은 이메일 · 동의 체크 시각
+      clientEmail: toText(payload.email) || agreement.clientEmail,
+      consentAt: toText(payload.consentAt) || agreement.consentAt,
       signedDate,
       signedByName: client.ceo || agreement.contactName || agreement.signedByName,
       signature: signature || agreement.signature,
@@ -11214,6 +11246,168 @@ export class Store {
   }
 
   /**
+   * v2.34.0 — 직원이 자기 계약서의 “을” 정보를 서류(신분증 · 사업자등록증 · 통장 사본)로
+   * 직접 채워 저장합니다. 대표 지시: “본인들이 작성을 해서 계약서를 쓸 수 있게끔”.
+   *
+   *  · 본인 계약서만 · 서명 전(초안 발송 뒤)에만 저장합니다.
+   *  · 상태(status)는 이 경로에서 바꾸지 않습니다 — 체결은 서명으로만.
+   *  · 금액 · 계약 조건은 직원이 고칠 수 없습니다(대표가 정한 값 그대로).
+   */
+  async saveStaffSelfProfile(id, patch = {}, { actor = null } = {}) {
+    const contract = await this.getStaffContract(id);
+    requireOwnStaffRecord(actor, contract, '다른 직원의 계약서');
+    if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
+    if (!isStaffActor(actor) && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '본인 계약서 정보만 저장할 수 있습니다.');
+    }
+    if (contract.status === 'signed' || contract.status === 'void') {
+      throw new StoreError('already-signed', '체결·무효 처리된 계약서는 고칠 수 없습니다.');
+    }
+    const allowed = [
+      'name',
+      'phone',
+      'address',
+      'residentId',
+      'birthDate',
+      'bizNumber',
+      'companyName',
+      'ceoName',
+      'bankName',
+      'bankAccount',
+      'accountHolder',
+      'email',
+      'docKind',
+      'docFilledAt',
+    ];
+    const picked = {};
+    for (const key of allowed) {
+      if (patch && Object.prototype.hasOwnProperty.call(patch, key)) picked[key] = toText(patch[key]);
+    }
+    if (!Object.keys(picked).length) return contract;
+    // 형식 검사 — 잘못된 번호로 체결되지 않게 저장 전에 막습니다.
+    if (picked.residentId && String(picked.residentId).replace(/[^0-9]/g, '').length !== 13) {
+      throw new StoreError('resident-invalid', '주민등록번호 13자리를 확인해 주세요.');
+    }
+    if (picked.bizNumber && String(picked.bizNumber).replace(/[^0-9]/g, '').length !== 10) {
+      throw new StoreError('biz-invalid', '사업자등록번호 10자리를 확인해 주세요.');
+    }
+    if (picked.email && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(picked.email)) {
+      throw new StoreError('email-invalid', '이메일 주소 형식을 확인해 주세요.');
+    }
+    if (picked.bankAccount && String(picked.bankAccount).replace(/[^0-9]/g, '').length < 8) {
+      throw new StoreError('account-invalid', '계좌번호를 확인해 주세요.');
+    }
+    const now = new Date().toISOString();
+    const next = normalizeStaffContract({
+      ...contract,
+      ...picked,
+      id: contract.id,
+      inviteCode: contract.inviteCode,
+      createdAt: contract.createdAt,
+      updatedAt: now,
+      history: withHistory(contract.history, makeHistoryEntry({
+        actor: toText(actor && actor.name) || contract.name || '직원',
+        action: '본인 서류로 계약 정보 입력',
+        note: [picked.docKind === 'business_license' ? '사업자등록증' : picked.docKind === 'id_card' ? '신분증' : '', picked.bankAccount ? '통장 사본' : '']
+          .filter(Boolean)
+          .join(' · ') || '직접 입력',
+      })),
+    });
+    await this.adapter.put('staffContracts', next);
+    this._notify();
+    return normalizeStaffContract(await this.adapter.get('staffContracts', next.id));
+  }
+
+  /**
+   * v2.34.0 — 고객(갑)이 자기 계약서의 사업자 정보 · 이메일을 직접 채워 저장합니다.
+   * 계약 금액 · 기간 같은 조건은 고칠 수 없습니다.
+   */
+  async saveAgreementClientProfile(id, patch = {}, { actor = null } = {}) {
+    const agreement = await this.getAgreement(id);
+    if (!agreement) throw new StoreError('no-contract', '계약서를 찾을 수 없습니다.');
+    if (!isCustomerActor(actor) && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '고객 계약서 정보는 본인 또는 대표만 저장할 수 있습니다.');
+    }
+    if (isCustomerActor(actor) && !this._agreementAllowed(agreement, actor)) {
+      throw new StoreError('permission-denied', '다른 고객·다른 업장의 계약서는 고칠 수 없습니다.');
+    }
+    if (isAgreementClosed(agreement.status)) {
+      throw new StoreError('already-signed', '체결된 계약서는 고칠 수 없습니다.');
+    }
+    if (isCustomerActor(actor) && agreement.status !== 'sent') {
+      throw new StoreError('contract-not-sent', '대표가 계약서를 보낸 뒤에 저장할 수 있습니다.');
+    }
+    const allowed = ['clientAddress', 'clientBusinessName', 'clientBizNumber', 'clientCeo', 'clientUpjong', 'clientJongmok', 'clientEmail', 'consentAt', 'bizInfo', 'bizLicense'];
+    const picked = {};
+    for (const key of allowed) {
+      if (patch && Object.prototype.hasOwnProperty.call(patch, key)) {
+        picked[key] = key === 'bizInfo' || key === 'bizLicense' ? patch[key] : toText(patch[key]);
+      }
+    }
+    if (!Object.keys(picked).length) return agreement;
+    if (picked.clientBizNumber && String(picked.clientBizNumber).replace(/[^0-9]/g, '').length !== 10) {
+      throw new StoreError('biz-invalid', '사업자등록번호 10자리를 확인해 주세요.');
+    }
+    if (picked.clientEmail && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(picked.clientEmail)) {
+      throw new StoreError('email-invalid', '이메일 주소 형식을 확인해 주세요.');
+    }
+    const now = new Date().toISOString();
+    const next = normalizeAgreement({
+      ...agreement,
+      ...picked,
+      id: agreement.id,
+      quoteId: agreement.quoteId,
+      createdAt: agreement.createdAt,
+      updatedAt: now,
+      history: withHistory(agreement.history, makeHistoryEntry({
+        actor: toText(actor && actor.name) || agreement.clientBusinessName || '고객',
+        action: '고객 사업자 정보 · 이메일 저장',
+        note: [picked.clientBusinessName, picked.clientBizNumber, picked.clientEmail].filter(Boolean).join(' · ') || '직접 입력',
+      })),
+    });
+    await this.adapter.put('contracts', next);
+    this._notify();
+    return normalizeAgreement(await this.adapter.get('contracts', next.id));
+  }
+
+  /**
+   * 계약서 메일 발송 결과만 기록합니다(발송 완료 · 실패 · 경로 없음).
+   * collection: 'staffContracts' | 'contracts'
+   */
+  async markContractEmail(collection, id, patch = {}, { actor = null } = {}) {
+    const now = new Date().toISOString();
+    const picked = {};
+    for (const key of ['email', 'emailStatus', 'emailSentAt', 'emailTriedAt', 'emailError']) {
+      if (patch && Object.prototype.hasOwnProperty.call(patch, key)) picked[key] = toText(patch[key]);
+    }
+    if (!Object.keys(picked).length) return null;
+    if (collection === 'staffContracts') {
+      const contract = await this.getStaffContract(id);
+      requireOwnStaffRecord(actor, contract, '다른 직원의 계약서');
+      if (!contract) throw new StoreError('no-staff-contract', '직원 계약서를 찾을 수 없습니다.');
+      if (!isStaffActor(actor) && !isCeoActor(actor)) {
+        throw new StoreError('permission-denied', '본인 계약서의 발송 결과만 기록할 수 있습니다.');
+      }
+      const next = normalizeStaffContract({ ...contract, ...picked, id: contract.id, updatedAt: now });
+      await this.adapter.put('staffContracts', next);
+      this._notify();
+      return next;
+    }
+    const agreement = await this.getAgreement(id);
+    if (!agreement) throw new StoreError('no-contract', '계약서를 찾을 수 없습니다.');
+    if (isCustomerActor(actor) && !this._agreementAllowed(agreement, actor)) {
+      throw new StoreError('permission-denied', '다른 고객·다른 업장의 계약서입니다.');
+    }
+    if (!isCustomerActor(actor) && !isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '고객 계약서 발송 결과는 본인 또는 대표만 기록할 수 있습니다.');
+    }
+    const next = normalizeAgreement({ ...agreement, ...picked, id: agreement.id, updatedAt: now });
+    await this.adapter.put('contracts', next);
+    this._notify();
+    return next;
+  }
+
+  /**
    * v2.33.0 — 잘못 체결된 직원 계약서를 **무효 처리**하고 새 초안을 만듭니다(대표 전용).
    *
    *  · 사장님 지시(2026-12-08): 주민번호 · 자택주소가 빈 채로 넘어간 체결본은
@@ -11591,6 +11785,10 @@ export class Store {
       bankName: toText(payload.bankName) || contract.bankName,
       bankAccount: toText(payload.bankAccount) || contract.bankAccount,
       accountHolder: toText(payload.accountHolder) || contract.accountHolder,
+      // v2.34.0 — 본인이 직접 적은 이메일 · 동의 체크 시각 · 어떤 서류로 채웠는지
+      email: toText(payload.email) || contract.email,
+      consentAt: toText(payload.consentAt) || contract.consentAt,
+      docKind: payload.docKind === 'business_license' || payload.docKind === 'id_card' ? payload.docKind : contract.docKind,
       status: 'signed',
       signature: signature || contract.signature,
       signedDate: toText(payload.signedDate) || todayISO(),
@@ -11622,6 +11820,10 @@ export class Store {
       }
       // v2.33.0 — 동의 체크 없이 저장되는 경로를 막습니다(화면 우회 포함).
       if (!toText(payload.consentAt)) missingSign.push('계약 내용 동의 체크');
+      // v2.34.0 — 직원 화면에서는 본인 이메일을 직접 적습니다(계약서 PDF를 받을 주소).
+      if (isStaffActor(actor) && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(toText(payload.email) || toText(next.email))) {
+        missingSign.push('이메일 주소');
+      }
       if (missingSign.length) {
         throw new StoreError(
           'missing-required',

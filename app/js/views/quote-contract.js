@@ -29,6 +29,10 @@ import {
   CONTRACT_FOOTER,
   CONTRACT_CLAUSES,
 } from '../contract-text.js';
+import { DOC_KINDS, BANKS, readContractDoc, confirmExtractedValues, isEmailValid, digitsOf } from '../contract-fill.js';
+import { buildContractPdf, contractPdfName, openOrDownloadPdf, downloadPdf } from '../contract-pdf.js';
+import { sendContractPdfEmail, contractMailMessage, mailResultPatch, mailStatusText, mailEndpointConfigured } from '../contract-mail.js';
+import { uploadDoc } from '../staff-docs.js';
 
 /* ------------------------------------------------------------------ */
 /* modal shell                                                         */
@@ -54,7 +58,14 @@ function ensureModal() {
   modal.addEventListener('click', (event) => {
     const action = event.target.closest('[data-sheet]')?.dataset.sheet;
     if (action === 'close') closeSheet();
-    if (action === 'print') window.print();
+    if (action === 'print') printCurrentDoc();
+    // v2.34.0 — 서류 사진 고르기 버튼 → 숨은 파일 선택창 열기
+    const pick = event.target.closest('[data-doc-pick]');
+    if (pick) {
+      const input = modal.querySelector(`[data-doc-file="${pick.dataset.docPick}"]`);
+      if (input) input.click();
+      return;
+    }
     const docAction = event.target.closest('[data-doc-action]')?.dataset.docAction;
     if (docAction && active && typeof active.onAction === 'function') {
       // v2.30.3 — 저장이 실패하거나 예외가 나도 버튼이 죽은 것처럼 보이지 않게 알립니다.
@@ -72,6 +83,19 @@ function ensureModal() {
     }
   });
   document.body.appendChild(modal);
+  // v2.34.0 — 서류 사진을 고르면 그 종류로 읽습니다.
+  modal.addEventListener('change', (event) => {
+    const input = event.target.closest('[data-doc-file]');
+    if (!input || !input.files || !input.files[0]) return;
+    const kind = input.dataset.docFile;
+    const file = input.files[0];
+    input.value = '';
+    if (active && typeof active.onFile === 'function') {
+      Promise.resolve(active.onFile(file, kind)).catch((error) => {
+        toast((error && error.message) || '서류를 읽지 못했습니다.', { tone: 'error', duration: 7000 });
+      });
+    }
+  });
   return modal;
 }
 
@@ -92,6 +116,30 @@ export function closeSheet() {
 export function openDocumentSheet({ title, html, actions = '', onAction = null }) {
   active = { onAction };
   renderSheet({ title, html, actions });
+}
+
+/**
+ * v2.34.0 — “인쇄 / PDF”는 계약서일 때 간인이 찍힌 PDF로 만듭니다.
+ *  · 장과 장 사이에 회사 직인 · 서명이 반씩 걸쳐 찍힙니다.
+ *  · PDF 도구를 불러오지 못하면 브라우저 인쇄로 넘어갑니다.
+ */
+async function printCurrentDoc() {
+  const doc = modal && modal.querySelector('article.doc');
+  if (!doc) {
+    window.print();
+    return;
+  }
+  const signatureImg = doc.querySelector('img.sign-pad__image');
+  const signature = (signatureImg && signatureImg.src) || '';
+  const title = (modal.querySelector('[data-sheet-title]') || {}).textContent || '계약서';
+  try {
+    toast('계약서 PDF를 만드는 중입니다…', { duration: 3000 });
+    const pdf = await buildContractPdf({ element: doc, title, signature });
+    openOrDownloadPdf(pdf.blob, `${String(title).replace(/[\\/:*?"<>|]/g, '-')}.pdf`);
+    toast(`PDF ${pdf.pageCount}장을 만들었습니다. 장 경계마다 직인 · 서명 간인이 찍혔습니다.`, { duration: 7000 });
+  } catch (error) {
+    window.print();
+  }
 }
 
 function renderSheet({ title, html, actions = '', afterMount = null }) {
@@ -925,10 +973,11 @@ function partyRows(agreement, editable) {
       ? `<tr><th>${label}</th><td><input class="doc-input" id="${id}" type="text" value="${esc(value)}" placeholder="${esc(placeholder || '')}"></td></tr>`
       : `<tr><th>${label}</th><td>${esc(value || '-')}</td></tr>`;
   return `
-    <tr><th rowspan="5" class="doc-table__side">갑</th><th>주&nbsp;&nbsp;소</th><td>${editable ? `<input class="doc-input" id="ct-address" type="text" value="${esc(agreement.clientAddress)}" placeholder="사업장 주소">` : esc(agreement.clientAddress || '-')}</td></tr>
+    <tr><th rowspan="6" class="doc-table__side">갑</th><th>주&nbsp;&nbsp;소</th><td>${editable ? `<input class="doc-input" id="ct-address" type="text" value="${esc(agreement.clientAddress)}" placeholder="사업장 주소">` : esc(agreement.clientAddress || '-')}</td></tr>
     <tr><th>사 업 자 명</th><td>${editable ? `<input class="doc-input" id="ct-business" type="text" value="${esc(agreement.clientBusinessName)}" placeholder="사업자명(상호)">` : esc(agreement.clientBusinessName || '-')}</td></tr>
     <tr><th>사업자등록번호</th><td>${editable ? `<input class="doc-input" id="ct-biz" type="text" value="${esc(agreement.clientBizNumber)}" placeholder="000-00-00000">` : esc(agreement.clientBizNumber || '-')}</td></tr>
     <tr><th>대&nbsp;&nbsp;표&nbsp;&nbsp;자</th><td>${editable ? `<input class="doc-input" id="ct-ceo" type="text" value="${esc(agreement.clientCeo)}" placeholder="대표자 성명">` : esc(agreement.clientCeo || '-')}</td></tr>
+    <tr><th>이&nbsp;&nbsp;메&nbsp;&nbsp;일</th><td>${esc(agreement.clientEmail || '미정')}</td></tr>
     <tr><th>업&nbsp;&nbsp;태 / 종목</th><td>${editable ? `<input class="doc-input" id="ct-upjong" type="text" value="${esc(agreement.clientUpjong)}" placeholder="업태"> / <input class="doc-input" id="ct-jongmok" type="text" value="${esc(agreement.clientJongmok)}" placeholder="종목">` : esc([agreement.clientUpjong, agreement.clientJongmok].filter(Boolean).join(' / ') || '-')}</td></tr>
     <tr><th rowspan="5" class="doc-table__side">을</th><th>주&nbsp;&nbsp;소</th><td>${esc(agreement.supplierAddress)}</td></tr>
     <tr><th>사 업 자 명</th><td>${esc(agreement.supplierBusinessName)}</td></tr>
@@ -1082,7 +1131,7 @@ function manageBlock(agreement) {
     </section>`;
 }
 
-export function agreementSheetHtml(agreement, { role = 'admin' } = {}) {
+export function agreementSheetHtml(agreement, { role = 'admin', quote = null } = {}) {
   const editable = role === 'customer' && agreement.status === 'sent';
   const clauses = CONTRACT_CLAUSES.map((clause) => clauseHtml(clause, agreement)).join('');
   return `
@@ -1106,6 +1155,8 @@ export function agreementSheetHtml(agreement, { role = 'admin' } = {}) {
 
       ${clauses}
 
+      ${quoteAnnexHtml(quote, agreement)}
+
       <section class="doc__clause doc__clause--sign">
         <p class="doc__sign-date">${editable ? `<input class="doc-input doc-input--date" id="ct-signed-date" type="date" value="${esc(agreement.signedDate || new Date().toISOString().slice(0, 10))}">` : esc(fmtDateDot(agreement.signedDate))} 체결</p>
         <table class="doc-table doc-table--party">${partyRows(agreement, editable)}</table>
@@ -1118,6 +1169,89 @@ export function agreementSheetHtml(agreement, { role = 'admin' } = {}) {
         <p>${esc(CONTRACT_FOOTER)}</p>
       </footer>
     </article>`;
+}
+
+/**
+ * 별첨 — 견적서. 대표 지시: “견적서 첨부하고 동의하시냐”
+ *  계약서 PDF에도 같은 표가 함께 나가므로, 고객은 견적 내용을 보고 동의할 수 있습니다.
+ *  (견적서 원본 파일을 그대로 붙일지는 대표가 아직 정하지 않았습니다 — 보고에 적었습니다.)
+ */
+function quoteAnnexHtml(quote, agreement) {
+  if (!quote) return '';
+  const row = (label, value) => `<tr><th>${esc(label)}</th><td>${esc(value || '-')}</td></tr>`;
+  return `
+    <section class="doc__clause doc-annex" data-quote-annex>
+      <h3>별첨 1. 견적서 (${esc(quote.no || '')})</h3>
+      <p>아래 견적 내용을 계약 조건으로 합니다. 갑은 이 견적을 확인하고 계약에 동의합니다.</p>
+      <table class="doc-table doc-table--amount">
+        ${row('견적번호', quote.no)}
+        ${row('월 계약금액', `${fmtWon(quote.amount)} ${quote.vatIncluded ? '부가세 포함' : '부가세 별도'}`)}
+        ${row('청소 주기', quote.frequency || agreement.frequency)}
+        ${row('청소 범위', quote.scope || agreement.scope)}
+        ${row('추가 업무', quote.extraScope || agreement.extraScope || '현장 협의')}
+        ${row('작업시간', agreement.workHours || '현장 협의')}
+        ${row('계약기간', `${agreement.startDate || '-'} ~ ${agreement.endDate || '-'} (${agreement.months}개월)`)}
+        ${row('지급일', `매월 ${agreement.billingDay || '1'}일 · ${agreement.bankName || ''} ${agreement.bankAccount || ''}`)}
+      </table>
+    </section>`;
+}
+
+/** 고객(갑) 서명 전 확인 — 사업자 정보 · 이메일 · “위 내용에 모두 동의합니다(견적 포함)” */
+function agreementGateHtml(agreement, { editable = false } = {}) {
+  const checks = agreementGateChecks(agreement);
+  const rows = checks
+    .map(
+      (row) => `
+      <li class="doc-gate__item${row.ok ? '' : ' is-empty'}" data-agree-gate="${esc(row.id)}">
+        <span class="doc-gate__mark" aria-hidden="true">${row.ok ? '☑' : '□'}</span>
+        <span class="doc-gate__label">${esc(row.label)}</span>
+        <span class="doc-gate__value">${row.ok ? esc(row.value || '확인') : '미입력'}</span>
+      </li>`,
+    )
+    .join('');
+  return `
+    <section class="doc-gate" data-agree-doc-gate>
+      <h2 class="doc-gate__title">서명 전 확인 — 갑(고객) ${checks.length}항목</h2>
+      <p class="doc-gate__note">사업자등록증을 올리면 상호 · 사업자등록번호 · 대표자 · 주소가 자동으로 채워집니다. 확인 팝업에서 “맞습니다”를 누르면 등록됩니다.</p>
+      <ul class="doc-gate__list">${rows}</ul>
+      ${
+        editable
+          ? `<label class="doc-gate__email" for="ct-email">
+               <span class="doc-gate__email-label">계약서 받을 이메일 <span class="req">*</span></span>
+               <input class="input" id="ct-email" type="email" inputmode="email" autocomplete="email"
+                 value="${esc(agreement.clientEmail || '')}" placeholder="name@example.com">
+               <span class="tiny muted">작성 완료되면 이 주소로 계약서 PDF를 보내 드립니다.</span>
+             </label>
+             <label class="doc-gate__consent" for="ct-consent">
+               <input type="checkbox" id="ct-consent" data-agree-consent>
+               <span class="doc-gate__consent-text">
+                 <strong>위 내용과 첨부된 견적서를 모두 확인하였으며 이에 동의합니다.</strong>
+                 <em>이 칸을 체크해야 서명 · 체결할 수 있습니다.</em>
+               </span>
+             </label>`
+          : ''
+      }
+      <p class="doc-gate__alert" data-agree-gate-alert hidden></p>
+    </section>`;
+}
+
+/** 갑 칸 채움 상태 — 화면 입력값이 있으면 그것으로, 없으면 계약서 저장값으로. */
+function agreementGateChecks(agreement, read = null) {
+  const value = (id, key) => {
+    const live = read ? read(id) : '';
+    return String(live || agreement[key] || '').trim();
+  };
+  const list = [
+    { id: 'ct-business', key: 'clientBusinessName', label: '사업자명(상호)', ok: (v) => !!v, value: '' },
+    { id: 'ct-biz', key: 'clientBizNumber', label: '사업자등록번호', ok: (v) => onlyDigits(v).length === 10, value: '' },
+    { id: 'ct-ceo', key: 'clientCeo', label: '대표자', ok: (v) => !!v, value: '' },
+    { id: 'ct-address', key: 'clientAddress', label: '사업장 주소', ok: (v) => v.length >= 5, value: '' },
+    { id: 'ct-email', key: 'clientEmail', label: '계약서 받을 이메일', ok: (v) => isEmailValid(v), value: '' },
+  ];
+  return list.map((row) => {
+    const v = value(row.id, row.key);
+    return { ...row, value: v, ok: row.ok(v) };
+  });
 }
 
 export async function openAgreementSheet(agreementId, options = {}) {
@@ -1135,9 +1269,89 @@ export async function openAgreementSheet(agreementId, options = {}) {
     toast('계약서를 찾을 수 없습니다.', { tone: 'error' });
     return;
   }
+  // v2.34.0 — 별첨 견적서(갑이 보고 동의하는 내용)
+  let quote = agreement.quoteId ? await store.getQuote(agreement.quoteId).catch(() => null) : null;
+
+  /** 서명 전 확인 — 갑 정보 · 이메일 · “위 내용에 모두 동의합니다(견적 포함)” */
+  function checkAgreementGate() {
+    const read = (id) => ($(`#${id}`, modal)?.value || '');
+    const checks = agreementGateChecks(agreement, read);
+    const missing = checks.filter((row) => !row.ok);
+    checks.forEach((row) => {
+      const item = $(`[data-agree-gate="${row.id}"]`, modal);
+      if (!item) return;
+      item.classList.toggle('is-empty', !row.ok);
+      const mark = item.querySelector('.doc-gate__mark');
+      if (mark) mark.textContent = row.ok ? '☑' : '□';
+      const out = item.querySelector('.doc-gate__value');
+      if (out) out.textContent = row.ok ? row.value : '미입력';
+    });
+    const alertBox = $('[data-agree-gate-alert]', modal);
+    if (missing.length) {
+      const labels = missing.map((row) => row.label);
+      if (alertBox) {
+        alertBox.hidden = false;
+        alertBox.textContent = `입력이 필요한 항목 ${missing.length}개 — ${labels.join(', ')}.`;
+      }
+      toast(`${missing[0].label}을(를) 확인해 주세요. (${labels.join(', ')})`, { tone: 'error', duration: 8000 });
+      const input = $(`#${missing[0].id}`, modal);
+      if (input) pointAtField(input);
+      return false;
+    }
+    const consent = $('#ct-consent', modal);
+    if (!consent || !consent.checked) {
+      if (alertBox) {
+        alertBox.hidden = false;
+        alertBox.textContent = '위 내용과 첨부된 견적서를 확인하신 뒤 동의에 체크해 주세요.';
+      }
+      toast('위 내용과 견적서를 확인하신 뒤 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      pointAtField($('.doc-gate__consent', modal));
+      return false;
+    }
+    if (alertBox) alertBox.hidden = true;
+    return true;
+  }
 
   active = {
+    async onFile(file, kind) {
+      if (role !== 'customer' || agreement.status !== 'sent') return;
+      await fillFromDocFile({
+        file,
+        kind,
+        contract: agreement,
+        collection: 'contracts',
+        actor: viewer,
+        viewer,
+        redraw: async () => {
+          agreement = await store.getAgreement(agreement.id, { actor: agreementActor }).catch(() => agreement);
+          draw();
+        },
+      });
+    },
     async onAction(action) {
+      if (action === 'save-contract-pdf') {
+        await saveContractPdfNow({ contract: agreement, role });
+        return;
+      }
+      if (action === 'send-contract-mail') {
+        if (agreement.status !== 'signed') {
+          toast('서명이 끝난 계약서만 보낼 수 있습니다.', { tone: 'error' });
+          return;
+        }
+        toast('계약서 PDF를 만들어 보내는 중입니다…', { duration: 4000 });
+        try {
+          const out = await sendSignedContract({ contract: agreement, collection: 'contracts', actor: viewer, role });
+          toast(out.ok ? `계약서를 ${agreement.clientEmail} 로 보냈습니다.` : `메일을 보내지 못했습니다 — ${out.message}`, {
+            tone: out.ok ? 'default' : 'error',
+            duration: 9000,
+          });
+          agreement = await store.getAgreement(agreement.id, { actor: agreementActor }).catch(() => agreement);
+          draw();
+        } catch (error) {
+          toast((error && error.message) || '메일을 보내지 못했습니다.', { tone: 'error', duration: 8000 });
+        }
+        return;
+      }
       if (action === 'clear-sign') {
         const pad = $('[data-signature-pad]', modal);
         if (pad && pad.pad) pad.pad.clear();
@@ -1251,6 +1465,8 @@ export async function openAgreementSheet(agreementId, options = {}) {
         return;
       }
       if (action === 'sign-agreement') {
+        // v2.34.0 — 사업자 정보 · 이메일 · 동의 체크가 모두 있어야 서명으로 넘어갑니다.
+        if (!checkAgreementGate()) return;
         const pad = $('[data-signature-pad]', modal);
         if (!pad || !pad.pad) return;
         if (pad.pad.isEmpty()) {
@@ -1264,13 +1480,14 @@ export async function openAgreementSheet(agreementId, options = {}) {
         const upjong = $('#ct-upjong', modal)?.value.trim() || '';
         const jongmok = $('#ct-jongmok', modal)?.value.trim() || '';
         const signedDate = $('#ct-signed-date', modal)?.value || '';
+        const email = $('#ct-email', modal)?.value.trim() || '';
         if (!businessName) {
           toast('사업자명(상호)을 확인해 주세요.', { tone: 'error' });
           return;
         }
         const ok = await confirmDialog({
           title: '계약을 체결할까요?',
-          message: '서명한 계약서는 수정할 수 없습니다. 체결과 동시에 정기청소 현장이 등록됩니다.',
+          message: `계약서를 ${email} 로 보내 드립니다. 서명한 계약서는 수정할 수 없고, 체결과 동시에 정기청소 현장이 등록됩니다.`,
           confirmLabel: '계약 체결',
         });
         if (!ok) return;
@@ -1284,6 +1501,8 @@ export async function openAgreementSheet(agreementId, options = {}) {
             upjong,
             jongmok,
             signedDate,
+            email,
+            consentAt: new Date().toISOString(),
           }, { actor: viewer });
           // v2.30.3 — 현장 등록까지 마쳤다고 말하기 전에 서버에 남았는지 확인합니다.
           const saved = await confirmServerSaved('contracts', result.agreement.id, 'status', 'signed');
@@ -1294,8 +1513,19 @@ export async function openAgreementSheet(agreementId, options = {}) {
           } else {
             toast(`계약 체결은 이 기기에 저장했습니다. 서버 반영 실패 — ${saved.message}`, { tone: 'error', duration: 9000 });
           }
+          agreement = result.agreement;
           await reload();
-          closeSheet();
+          draw();
+          await autoMailAfterSign({
+            collection: 'contracts',
+            contract: agreement,
+            actor: viewer,
+            role: 'customer',
+            redraw: async () => {
+              agreement = await store.getAgreement(agreement.id, { actor: agreementActor }).catch(() => agreement);
+              draw();
+            },
+          });
         } catch (error) {
           toast(error.message || '계약을 체결하지 못했습니다.', { tone: 'error' });
         }
@@ -1324,11 +1554,47 @@ export async function openAgreementSheet(agreementId, options = {}) {
 
     renderSheet({
       title: `도급 계약서 · ${agreement.clientBusinessName || '고객사'}`,
-      html: agreementSheetHtml(agreement, { role }),
+      html:
+        (role === 'customer' && agreement.status === 'signed' ? contractCompletionHtml({ contract: agreement, role: 'customer' }) : '') +
+        (role === 'customer' && agreement.status === 'sent'
+          ? selfFillPanelHtml({
+              kinds: ['business_license'],
+              email: agreement.clientEmail,
+              docKind: agreement.bizInfo && agreement.bizInfo.companyName ? 'business_license' : '',
+              filled: { business_license: !!(agreement.bizInfo && agreement.bizInfo.companyName) },
+              note: '고객사(갑)의 사업자등록증입니다. 올리면 상호 · 사업자등록번호 · 대표자 · 사업장 주소를 읽어 채웁니다.',
+            })
+          : '') +
+        agreementSheetHtml(agreement, { role, quote }) +
+        (role === 'customer' && (agreement.status === 'sent' || agreement.status === 'signed')
+          ? agreementGateHtml(agreement, { editable: agreement.status === 'sent' })
+          : '') +
+        (role === 'customer' && agreement.status === 'sent'
+          ? `<div class="sheet-actions__pad">${signatureFieldTemplate('갑(고객) 전자서명', '서명 박스를 누르면 넓은 서명 창이 열립니다.')}</div>`
+          : ''),
       actions,
       afterMount: (box) => {
         const holder = $('[data-signature-pad]', box);
         if (holder) createSignatureField(holder);
+        // 입력하는 대로 확인 카드(□ → ☑)를 바로 바꿉니다.
+        if (box.__agGateInput) {
+          box.removeEventListener('input', box.__agGateInput);
+          box.removeEventListener('change', box.__agGateInput);
+        }
+        box.__agGateInput = () => {
+          const read = (id) => ($(`#${id}`, box)?.value || '');
+          agreementGateChecks(agreement, read).forEach((row) => {
+            const item = $(`[data-agree-gate="${row.id}"]`, box);
+            if (!item) return;
+            item.classList.toggle('is-empty', !row.ok);
+            const mark = item.querySelector('.doc-gate__mark');
+            if (mark) mark.textContent = row.ok ? '☑' : '□';
+            const out = item.querySelector('.doc-gate__value');
+            if (out) out.textContent = row.ok ? row.value : '미입력';
+          });
+        };
+        box.addEventListener('input', box.__agGateInput);
+        box.addEventListener('change', box.__agGateInput);
       },
     });
   }
@@ -1505,6 +1771,7 @@ export function staffSheetHtml(contract, siteNames = [], { editable = false } = 
               editable,
               { placeholder: '은행명 계좌번호 / 예금주' },
             )}
+            <dt>이메일</dt><dd>${contract.email ? esc(contract.email) : '미정'}${contract.emailStatus === 'sent' ? ' · 계약서 발송 완료' : ''}</dd>
           </dl>
         </section>
       </div>
@@ -2005,6 +2272,248 @@ function onlyDigits(value) {
   return String(value == null ? '' : value).replace(/[^0-9]/g, '');
 }
 
+/* ------------------------------------------------------------------ */
+/* v2.34.0 — 서류로 자동 채우기 · 작성 완료 · 메일 발송                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 서류 업로드 판 — 직원(신분증 또는 사업자등록증 + 통장 사본)과
+ * 고객사(사업자등록증)가 같은 판을 씁니다.
+ */
+function selfFillPanelHtml({ kinds = ['id_card', 'business_license', 'bankbook'], email = '', docKind = '', filled = {}, note = '' } = {}) {
+  const card = (kind) => {
+    const meta = DOC_KINDS[kind];
+    const done = !!filled[kind];
+    return `
+      <div class="self-fill__card${done ? ' is-done' : ''}" data-self-fill-card="${esc(kind)}">
+        <div class="self-fill__head">
+          <strong>${esc(meta.label)}</strong>
+          <span class="badge ${done ? 'badge--done' : 'badge--wait'}">${done ? '등록됨' : '미등록'}</span>
+        </div>
+        <p class="tiny muted">${esc(meta.hint)}</p>
+        <button class="btn btn--primary btn--sm" type="button" data-doc-pick="${esc(kind)}">${done ? '다시 올리기' : '사진 올리기'}</button>
+        <input type="file" accept="image/*" capture="environment" hidden data-doc-file="${esc(kind)}">
+      </div>`;
+  };
+  const hasId = kinds.includes('id_card');
+  const hasBiz = kinds.includes('business_license');
+  return `
+    <section class="self-fill" data-self-fill>
+      <div class="section-head">
+        <h2>📷 서류로 자동 채우기</h2>
+        <p>${docKind ? `${esc(docKind === 'business_license' ? '사업자등록증' : '신분증')}으로 채움` : '사진에서 칸을 읽어 채웁니다'}</p>
+      </div>
+      <p class="tiny muted">사진을 올리면 성명 · 주민등록번호 · 주소(또는 상호 · 사업자등록번호 · 대표자) · 은행 · 계좌번호 · 예금주를 읽어 채우고, <strong>맞는지 한 번 더 확인하는 팝업</strong>이 뜽니다. 읽지 못한 칸은 직접 고칠 수 있습니다.</p>
+      <div class="self-fill__grid">
+        ${hasId && hasBiz ? `<div class="self-fill__pick"><span class="tiny muted">둘 중 하나만 올리면 됩니다 — 4대보험 근로자는 신분증, 3.3% 프리랜서·개인사업자는 사업자등록증</span></div>` : ''}
+        ${kinds.filter((kind) => kind !== 'bankbook').map(card).join('')}
+        ${kinds.includes('bankbook') ? card('bankbook') : ''}
+      </div>
+      ${note ? `<p class="tiny muted">${esc(note)}</p>` : ''}
+      <p class="tiny muted">🔒 서류는 비공개 보관함에 저장되고 대표와 본인만 볼 수 있습니다. 파일 주소는 열 때마다 5분만 유효합니다.</p>
+    </section>`;
+}
+
+/** 서류 읽기 → 확인 팝업 → 계약서 칸 저장 (직원 · 고객 공통) */
+async function fillFromDocFile({ file, kind, contract, collection, actor, viewer, redraw }) {
+  if (!file) return;
+  const item = DOC_KINDS[kind] || DOC_KINDS.id_card;
+  toast(`${item.label} 사진을 읽고 있습니다… 조금 걸릴 수 있습니다.`, { duration: 4000 });
+  let values = {};
+  try {
+    values = await readContractDoc(file, kind, {});
+  } catch (error) {
+    toast((error && error.message) || '사진을 읽지 못했습니다. 직접 입력해 주세요.', { tone: 'error', duration: 7000 });
+    return;
+  }
+  const readFound = (values.found || []).length > 0;
+  const emailNow = String((modal && $('#staff-email', modal)?.value) || '').trim();
+  const confirmed = await confirmExtractedValues({
+    kind,
+    values,
+    title: '내용이 맞습니까?',
+    subtitle: readFound
+      ? `${item.label} 사진에서 읽은 값입니다. 틀린 칸은 그 자리에서 고쳐 주세요.`
+      : `${item.label} 사진에서 값을 읽지 못했습니다. 아래 칸에 직접 입력해 주세요.`,
+    note: '맞다고 하면 이 값으로 계약서가 채워지고, 서명하면 그대로 체결됩니다.',
+    extraRows: emailNow !== undefined ? [{ key: 'email', label: '계약서를 받을 이메일', value: emailNow, placeholder: 'name@example.com' }] : [],
+  });
+  if (!confirmed) return;
+  const email = String(confirmed.email || '').trim();
+  if (email && !isEmailValid(email)) {
+    toast('이메일 주소 형식이 맞지 않습니다. 다시 확인해 주세요.', { tone: 'error', duration: 7000 });
+    return;
+  }
+  // 서류 원본은 비공개 보관함에 남깁니다(실패해도 칸 채우기는 계속).
+  const accountId = String(contract.accountId || (viewer && viewer.accountId) || '');
+  let stored = '';
+  if (accountId) {
+    try {
+      await uploadDoc({ accountId, docType: kind, blob: file, fileName: file.name || `${kind}.jpg`, mime: file.type || '' });
+      stored = 'saved';
+    } catch (error) {
+      stored = 'local';
+    }
+  } else {
+    stored = 'nofolder';
+  }
+  const patch = {};
+  if (kind === 'id_card') {
+    patch.name = confirmed.name || '';
+    patch.residentId = confirmed.residentId || '';
+    patch.address = confirmed.address || '';
+    patch.docKind = 'id_card';
+  } else if (kind === 'business_license') {
+    patch.companyName = confirmed.companyName || '';
+    patch.bizNumber = confirmed.bizNumber || '';
+    patch.ceoName = confirmed.ceoName || '';
+    patch.address = confirmed.address || '';
+    patch.docKind = 'business_license';
+  } else {
+    patch.bankName = confirmed.bankName || '';
+    patch.bankAccount = confirmed.bankAccount || '';
+    patch.accountHolder = confirmed.accountHolder || '';
+  }
+  if (email) patch.email = email;
+  patch.docFilledAt = new Date().toISOString();
+  try {
+    if (collection === 'contracts') {
+      await store.saveAgreementClientProfile(contract.id, {
+        clientBusinessName: patch.companyName,
+        clientBizNumber: patch.bizNumber,
+        clientCeo: patch.ceoName,
+        clientAddress: patch.address,
+        clientEmail: email || undefined,
+        bizInfo: { companyName: patch.companyName, bizNumber: patch.bizNumber, ceoName: patch.ceoName, address: patch.address, source: 'ocr', edited: true },
+      }, { actor });
+    } else {
+      await store.saveStaffSelfProfile(contract.id, patch, { actor });
+    }
+    toast(
+      stored === 'saved'
+        ? '서류에서 읽은 값으로 계약서를 채우고 보관했습니다. 내용을 확인하고 서명해 주세요.'
+        : stored === 'local'
+          ? '계약서는 채웠습니다. 서류 사진은 보관함에 올리지 못했습니다(서버 연결 확인).'
+          : '계약서는 채웠습니다. 서류 사진은 계약서에 붙일 계정을 찾지 못해 보관하지 않았습니다.',
+      { duration: 8000 },
+    );
+    if (typeof redraw === 'function') await redraw();
+  } catch (error) {
+    toast((error && error.message) || '계약서 칸을 저장하지 못했습니다.', { tone: 'error', duration: 7000 });
+  }
+}
+
+/** 계약서 JSON → 발송용 PDF 한 장 묶음 */
+async function contractPdfOf({ contract, role }) {
+  const doc = modal && modal.querySelector('article.doc');
+  if (!doc) throw new Error('계약서 서식을 찾지 못했습니다.');
+  const name = role === 'staff' ? contract.name : contract.clientBusinessName;
+  return buildContractPdf({
+    element: doc,
+    title: contractPdfName(contract.no, name),
+    signature: contract.signature || '',
+  });
+}
+
+/** 체결된 계약서 → 그 이메일로 PDF 발송 · 결과를 계약서에 기록 */
+async function sendSignedContract({ contract, collection, actor, role }) {
+  const to = String(contract.email || contract.clientEmail || '').trim();
+  if (!isEmailValid(to)) {
+    toast('계약서를 받을 이메일 주소를 확인해 주세요.', { tone: 'error', duration: 7000 });
+    return { ok: false, code: 'no-address' };
+  }
+  const pdf = await contractPdfOf({ contract, role });
+  const fileName = contractPdfName(contract.no, role === 'staff' ? contract.name : contract.clientBusinessName);
+  const sentDate = String(contract.signedDate || new Date().toISOString().slice(0, 10));
+  const { subject, text } = contractMailMessage({
+    no: contract.no,
+    name: role === 'staff' ? contract.name : contract.clientBusinessName,
+    startDate: contract.startDate,
+    endDate: contract.endDate,
+    counterpart: role === 'staff' ? '코리아 에코크린' : '코리아 에코크린',
+    sentDate,
+    roleLabel: role === 'staff' ? '직원 도급계약서' : '도급계약서',
+  });
+  const result = await sendContractPdfEmail({ to, pdf: pdf.blob, fileName, subject, text });
+  await store.markContractEmail(collection, contract.id, { ...mailResultPatch(result), email: to }, { actor }).catch(() => null);
+  return { ...result, blob: pdf.blob, fileName, pageCount: pdf.pageCount };
+}
+
+/** 체결 직후 자동 발송 — 연결된 발송 서버가 없으면 그 사실을 화면에 남기고 PDF 저장을 권합니다. */
+async function autoMailAfterSign({ collection, contract, actor, role, redraw }) {
+  const email = String(contract.email || contract.clientEmail || '').trim();
+  const configured = await mailEndpointConfigured();
+  if (!configured) {
+    await store
+      .markContractEmail(collection, contract.id, {
+        email: email || undefined,
+        emailStatus: 'no-endpoint',
+        emailTriedAt: new Date().toISOString(),
+        emailError: '앱에 메일 발송 서버가 연결되어 있지 않습니다.',
+      }, { actor })
+      .catch(() => null);
+    toast('계약서는 체결되었습니다. 다만 앱에 메일 발송 서버가 아직 연결되지 않아 메일은 보내지 못했습니다. [계약서 PDF 저장]으로 보관해 주세요.', {
+      tone: 'error',
+      duration: 11000,
+    });
+    if (redraw) await redraw();
+    return;
+  }
+  try {
+    const out = await sendSignedContract({ contract, collection, actor, role });
+    toast(out.ok ? `계약서 PDF를 ${email} 로 보냈습니다.` : `메일을 보내지 못했습니다 — ${out.message}`, {
+      tone: out.ok ? 'default' : 'error',
+      duration: 9000,
+    });
+  } catch (error) {
+    toast(`메일을 보내지 못했습니다 — ${(error && error.message) || 'PDF 생성 오류'}`, { tone: 'error', duration: 9000 });
+  }
+  if (redraw) await redraw();
+}
+
+/** 작성 완료 판 — 계약번호 · 기간 · 상대 · 발송일 · 이메일 · 발송 결과 · PDF 저장/다시 보내기 */
+function contractCompletionHtml({ contract, role }) {
+  const email = String(contract.email || contract.clientEmail || '');
+  const counterpart = role === 'staff' ? '코리아 에코크린' : '코리아 에코크린';
+  const sentDate = String(contract.signedDate || '');
+  const sent = contract.emailStatus === 'sent';
+  return `
+    <section class="done-card${sent ? ' is-sent' : ''}" data-contract-done>
+      <div class="done-card__head">
+        <span class="done-card__mark" aria-hidden="true">${sent ? '✓' : '✓'}</span>
+        <div>
+          <h2>작성 완료</h2>
+          <p>${esc(role === 'staff' ? '내 계약서가 체결되었습니다.' : '계약이 체결되었습니다.')} 본인 보관용 계약서입니다.</p>
+        </div>
+      </div>
+      <dl class="kv kv--left">
+        <dt>계약번호</dt><dd>${esc(contract.no || '-')}</dd>
+        <dt>계약기간</dt><dd>${esc(contract.startDate || '-')} ~ ${esc(contract.endDate || '-')}</dd>
+        <dt>상대</dt><dd>${esc(counterpart)}</dd>
+        <dt>발송일</dt><dd>${esc(sentDate || '-')}</dd>
+        <dt>이메일</dt><dd>${esc(email || '없음')}</dd>
+        <dt>발송</dt><dd data-mail-status>${esc(mailStatusText(contract))}</dd>
+      </dl>
+      <div class="btn-row">
+        <button class="btn btn--primary btn--sm" type="button" data-doc-action="save-contract-pdf">계약서 PDF 저장</button>
+        <button class="btn btn--${sent ? 'quiet' : 'ghost'} btn--sm" type="button" data-doc-action="send-contract-mail">${sent ? '이메일로 다시 보내기' : '이메일로 보내기 (다시 시도)'}</button>
+      </div>
+      <p class="hint">PDF는 편지 봉투 크기(A4)로, 장과 장 사이에 회사 직인과 본인 서명이 간인으로 찍혀 나갑니다.</p>
+    </section>`;
+}
+
+/** 계약서 PDF 저장(내려받기) */
+async function saveContractPdfNow({ contract, role }) {
+  try {
+    toast('계약서 PDF를 만드는 중입니다…', { duration: 3000 });
+    const pdf = await contractPdfOf({ contract, role });
+    downloadPdf(pdf.blob, contractPdfName(contract.no, role === 'staff' ? contract.name : contract.clientBusinessName));
+    toast(`계약서 PDF를 저장했습니다 (${pdf.pageCount}장).`, { duration: 6000 });
+  } catch (error) {
+    toast((error && error.message) || 'PDF를 만들지 못했습니다.', { tone: 'error', duration: 7000 });
+  }
+}
+
 /**
  * “을”(직원)에게 반드시 받아야 하는 칸 — 정산 방식에 따라 달라집니다.
  *  · 사업자(business)      — 상호 · 사업자등록번호(10자리) · 사업장 주소
@@ -2029,6 +2538,8 @@ function staffRequiredSpecs(contract) {
     minLength: 5,
   });
   specs.push({ id: 'sub-phone', key: 'phone', label: '연락처', ask: '연락처를', minDigits: 9 });
+  // v2.34.0 — 완료된 계약서 PDF를 받을 본인 이메일(직접 입력)
+  specs.push({ id: 'staff-email', key: 'email', label: '계약서 받을 이메일', ask: '계약서를 받을 이메일을', email: true });
   return specs;
 }
 
@@ -2036,6 +2547,7 @@ function staffRequiredSpecs(contract) {
 function specFilled(spec, value) {
   const text = String(value == null ? '' : value).trim();
   if (!text) return false;
+  if (spec.email) return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(text);
   if (spec.digits) return onlyDigits(text).length === spec.digits;
   if (spec.minDigits) return onlyDigits(text).length >= spec.minDigits;
   if (spec.minLength) return text.length >= spec.minLength;
@@ -2103,6 +2615,16 @@ function staffGateHtml(contract, { editable }) {
       <h2 class="doc-gate__title">${esc(head)}</h2>
       <p class="doc-gate__note">${esc(note)}</p>
       <ul class="doc-gate__list">${rows}</ul>
+      ${
+        editable
+          ? `<label class="doc-gate__email" for="staff-email">
+               <span class="doc-gate__email-label">계약서 받을 이메일 <span class="req">*</span></span>
+               <input class="input" id="staff-email" type="email" inputmode="email" autocomplete="email"
+                 value="${esc(contract.email || '')}" placeholder="name@example.com">
+               <span class="tiny muted">작성 완료되면 이 주소로 계약서 PDF를 보내 드립니다. 본인이 직접 적어 주세요.</span>
+             </label>`
+          : ''
+      }
       ${
         editable
           ? `<label class="doc-gate__consent" for="staff-consent">
@@ -2287,7 +2809,46 @@ export async function openStaffContractSheet(staffId, options = {}) {
   }
 
   active = {
+    async onFile(file, kind) {
+      if (contract.status === 'signed' || contract.status === 'void') return;
+      if (role !== 'staff' && role !== 'admin') return;
+      await fillFromDocFile({
+        file,
+        kind,
+        contract,
+        collection: 'staffContracts',
+        actor: viewer && viewer.role === 'leader' ? viewer : viewer,
+        viewer,
+        redraw: async () => {
+          contract = await store.getStaffContract(contract.id, { actor: viewer && viewer.role === 'leader' ? viewer : null }).catch(() => contract);
+          draw();
+        },
+      });
+    },
     async onAction(action) {
+      if (action === 'save-contract-pdf') {
+        await saveContractPdfNow({ contract, role });
+        return;
+      }
+      if (action === 'send-contract-mail') {
+        if (contract.status !== 'signed') {
+          toast('서명이 끝난 계약서만 보낼 수 있습니다.', { tone: 'error' });
+          return;
+        }
+        toast('계약서 PDF를 만들어 보내는 중입니다…', { duration: 4000 });
+        try {
+          const out = await sendSignedContract({ contract, collection: 'staffContracts', actor: viewer, role });
+          toast(out.ok ? `계약서를 ${contract.email} 로 보냈습니다.` : `메일을 보내지 못했습니다 — ${out.message}`, {
+            tone: out.ok ? 'default' : 'error',
+            duration: 9000,
+          });
+          contract = await store.getStaffContract(contract.id, { actor: viewer && viewer.role === 'leader' ? viewer : null }).catch(() => contract);
+          draw();
+        } catch (error) {
+          toast((error && error.message) || '메일을 보내지 못했습니다.', { tone: 'error', duration: 8000 });
+        }
+        return;
+      }
       if (action === 'clear-sign') {
         const pad = $('[data-signature-pad]', modal);
         if (pad && pad.pad) pad.pad.clear();
@@ -2419,6 +2980,9 @@ export async function openStaffContractSheet(staffId, options = {}) {
         }
         // 동의 체크 시각 — 계약 이력에 함께 남깁니다.
         profile.consentAt = new Date().toISOString();
+        // v2.34.0 — 본인이 직접 적은 이메일 · 어떤 서류로 채웠는지
+        profile.email = readField('staff-email') || contract.email;
+        profile.docKind = contract.docKind;
         // 두 번 눌러 두 번 저장되지 않게 잠급니다.
         const button = modal.querySelector('[data-doc-action="sign-staff"]');
         if (button && button.dataset.busy === '1') return;
@@ -2458,6 +3022,17 @@ export async function openStaffContractSheet(staffId, options = {}) {
         }
         await reload();
         draw();
+        // v2.34.0 — 체결 직후 그 이메일로 계약서 PDF를 보냅니다(발송 결과를 화면에 남깁니다).
+        await autoMailAfterSign({
+          collection: 'staffContracts',
+          contract,
+          actor: viewer && viewer.role === 'leader' ? viewer : null,
+          role: 'staff',
+          redraw: async () => {
+            contract = await store.getStaffContract(contract.id, { actor: viewer && viewer.role === 'leader' ? viewer : null }).catch(() => contract);
+            draw();
+          },
+        });
       }
     },
   };
@@ -2496,6 +3071,21 @@ export async function openStaffContractSheet(staffId, options = {}) {
     renderSheet({
       title: `${meta.short} 계약서 · ${contract.name}${contract.status === 'void' ? ' (무효)' : ''}`,
       html:
+        // v2.34.0 — 체결된 계약서는 맨 위에 작성 완료 판(계약번호 · 메일 · PDF).
+        (role === 'staff' && contract.status === 'signed' ? contractCompletionHtml({ contract, role: 'staff' }) : '') +
+        // v2.34.0 — 직원이 서류 사진으로 본인 칸을 직접 채우는 판.
+        (staffSign
+          ? selfFillPanelHtml({
+              kinds: ['id_card', 'business_license', 'bankbook'],
+              email: contract.email,
+              docKind: contract.docKind,
+              filled: {
+                id_card: contract.docKind === 'id_card',
+                business_license: contract.docKind === 'business_license',
+                bankbook: !!contract.bankAccount,
+              },
+            })
+          : '') +
         // v2.33.0 — 대표가 긴 계약서를 끝까지 내리지 않아도 되게 무효 처리 패널을 맨 위에 둡니다.
         (role === 'admin' ? staffVoidPanelHtml(contract) : '') +
         (contract.employmentType === 'contract'
