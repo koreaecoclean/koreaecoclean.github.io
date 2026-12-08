@@ -11561,6 +11561,10 @@ export class Store {
     if (contract.status === 'void') {
       throw new StoreError('void-contract', '무효 처리된 계약서에는 서명할 수 없습니다. 새로 만들어진 계약서로 서명해 주세요.');
     }
+    // v2.33.1 — 대표가 발송한 계약서에만 서명합니다(무효 후 새 초안을 발송 전에 서명하지 못하게).
+    if (isStaffActor(actor) && contract.status !== 'sent') {
+      throw new StoreError('contract-not-sent', '대표가 계약서를 보내면 서명할 수 있습니다.');
+    }
     if (!toText(payload.signature)) {
       throw new StoreError('signature-empty', '서명란에 서명해 주세요.');
     }

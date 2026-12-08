@@ -2432,7 +2432,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
   function draw() {
     // v2.33.0 — 체결 · 무효 처리된 계약서는 잠금. 초안은 대표도 필수 정보를 채울 수 있습니다.
     const preSign = contract.status !== 'signed' && contract.status !== 'void';
-    const staffSign = role === 'staff' && preSign;
+    const staffSign = role === 'staff' && contract.status === 'sent';
     const adminEdit = role === 'admin' && preSign;
     const editable = staffSign || adminEdit;
     const actions =
@@ -2456,7 +2456,9 @@ export async function openStaffContractSheet(staffId, options = {}) {
             ? `<p class="sheet-actions__note">체결 완료된 내 계약서입니다.${esc(saveNoteText(contract.id))}</p>`
             : contract.status === 'void'
               ? '<p class="sheet-actions__note">무효 처리된 계약서입니다. 대표가 새 계약서를 보내면 다시 서명할 수 있습니다.</p>'
-              : '';
+              : contract.status === 'draft'
+                ? '<p class="sheet-actions__note">대표가 계약서를 보내면 이 자리에서 서명할 수 있습니다.</p>'
+                : '';
 
     renderSheet({
       title: `${meta.short} 계약서 · ${contract.name}${contract.status === 'void' ? ' (무효)' : ''}`,
