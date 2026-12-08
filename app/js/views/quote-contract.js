@@ -1460,7 +1460,11 @@ export function staffSheetHtml(contract, siteNames = [], { editable = false } = 
             ? ' · 체결 완료'
             : contract.status === 'void'
               ? ` · 무효 처리${contract.voidedAt ? ` (${fmtDateDot(String(contract.voidedAt).slice(0, 10))})` : ''}`
-              : '',
+              : contract.status === 'draft'
+                ? ' · 작성 중'
+                : contract.status === 'sent'
+                  ? ' · 서명 대기'
+                  : '',
         )}</p>
       </header>
 
@@ -1497,7 +1501,7 @@ export function staffSheetHtml(contract, siteNames = [], { editable = false } = 
             <dt>계좌</dt>${subcontractField(
               'sub-account',
               '계좌',
-              `${contract.bankName || ''} ${contract.bankAccount || ''} ${contract.accountHolder ? `(${contract.accountHolder})` : ''}`.trim(),
+              paymentAccountText(contract),
               editable,
               { placeholder: '은행명 계좌번호 / 예금주' },
             )}
@@ -1668,6 +1672,23 @@ function subcontractField(id, label, value, editable, { placeholder = '', type =
   }${inputmode ? ` inputmode="${esc(inputmode)}" autocomplete="off"` : ''} aria-label="${esc(label)}"></dd>`;
 }
 
+/** 입금 계좌 한 줄 — 은행명 · 예금주가 이미 계좌 문자열에 들어 있으면 두 번 찍지 않습니다. */
+function paymentAccountText(contract) {
+  const bank = String(contract.bankName || '').trim();
+  const account = String(contract.bankAccount || '').trim();
+  const holder = String(contract.accountHolder || '').trim();
+  const parts = [];
+  if (account) {
+    if (bank && !account.includes(bank)) parts.push(bank);
+    parts.push(account);
+  } else {
+    if (bank) parts.push(bank);
+    if (holder) parts.push(`(${holder})`);
+  }
+  if (account && holder && !account.includes(holder)) parts.push(`(${holder})`);
+  return parts.join(' ').trim();
+}
+
 function subcontractPartiesHtml(contract, editable) {
   // v2.32.0 — 정산 방식에 따라 "을"에게 받는 번호가 다릅니다(사업자등록번호 / 주민등록번호).
   const business = contract.settlementType === 'business';
@@ -1708,7 +1729,7 @@ function subcontractPartiesHtml(contract, editable) {
           <dt>입금 계좌</dt>${subcontractField(
             'sub-account',
             '입금 계좌',
-            `${contract.bankName || ''} ${contract.bankAccount || ''} ${contract.accountHolder ? `(${contract.accountHolder})` : ''}`.trim(),
+            paymentAccountText(contract),
             editable,
             { placeholder: '은행명 계좌번호 / 예금주' },
           )}
@@ -1877,7 +1898,11 @@ export function subcontractSheetHtml(contract, { sites = [], editable = false, b
       ? ' · 체결 완료'
       : contract.status === 'void'
         ? ` · 무효 처리${contract.voidedAt ? ` (${fmtDateDot(String(contract.voidedAt).slice(0, 10))})` : ''}`
-        : '';
+        : contract.status === 'draft'
+          ? ' · 작성 중 (대표 확인)'
+          : contract.status === 'sent'
+            ? ' · 서명 대기'
+            : '';
   return `
     <article class="sheet doc doc--contract doc--subcontract" data-doc="subcontract">
       <header class="doc__head">
