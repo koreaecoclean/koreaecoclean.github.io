@@ -2797,6 +2797,14 @@ export async function openStaffContractSheet(staffId, options = {}) {
       if (input) pointAtField(input);
       return false;
     }
+    // v2.34.0 — 통장 사본 계좌가 없으면 체결하지 않습니다(대표 지시: “그리고 통장 사본”).
+    const accountTyped = String((modal && $('#sub-account', modal)?.value) || contract.bankAccount || '');
+    if (onlyDigits(accountTyped).length < 8) {
+      setGateAlert('통장 사본을 올려 계좌번호를 채워 주세요. 계좌가 없으면 대표에게 알려 주세요.');
+      toast('통장 사본의 계좌번호가 필요합니다. [서류로 자동 채우기]에서 통장 사진을 올려 주세요.', { tone: 'error', duration: 9000 });
+      pointAtField(modal ? $('[data-self-fill]', modal) : null);
+      return false;
+    }
     const consent = modal ? $('#staff-consent', modal) : null;
     if (!consent || !consent.checked) {
       setGateAlert('계약 내용을 확인하신 뒤 동의에 체크해 주세요.');
