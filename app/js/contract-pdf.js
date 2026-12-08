@@ -141,6 +141,45 @@ export function planBandedSlices(inkCounts, { start = 0, totalHeight, firstHeigh
   return bounds;
 }
 
+
+/**
+ * 서명처럼 **다른 주소(Supabase Storage)** 에 있는 그림을 PDF 용지에 그대로 넣기 위해
+ * 미리 data URL 로 바꿔 둡니다. (그림을 그대로 두면 캔버스가 오염되어 PDF 로 저장할 수 없습니다.)
+ */
+async function inlineForeignImages(root) {
+  const images = Array.from(root.querySelectorAll('img'));
+  await Promise.all(
+    images.map(async (img) => {
+      const src = img.getAttribute('src') || '';
+      if (!src || src.startsWith('data:')) return;
+      let absolute = '';
+      try {
+        absolute = new URL(src, window.location.href);
+      } catch (error) {
+        return;
+      }
+      if (absolute.origin === window.location.origin) return;
+      try {
+        const response = await fetch(absolute.href, { mode: 'cors', credentials: 'omit' });
+        if (!response.ok) throw new Error('not ok');
+        const blob = await response.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('read fail'));
+          reader.readAsDataURL(blob);
+        });
+        img.setAttribute('src', dataUrl);
+        img.removeAttribute('crossorigin');
+      } catch (error) {
+        // 가져오지 못한 그림은 지웁니다 — 그림 하나 때문에 PDF 전체를 잃지 않게.
+        img.removeAttribute('src');
+        img.style.visibility = 'hidden';
+      }
+    }),
+  );
+}
+
 function canvasFactory(width, height) {
   const out = document.createElement('canvas');
   out.width = Math.max(1, Math.round(width));
@@ -234,6 +273,7 @@ export async function buildContractPdf({ element, title = 'contract', signature 
   stage.style.width = `${contentWidth}px`;
   const clone = element.cloneNode(true);
   clone.querySelectorAll('[data-no-print], .doc__manage, .no-pdf').forEach((node) => node.remove());
+  await inlineForeignImages(clone);
   stage.appendChild(clone);
   document.body.appendChild(stage);
   let rendered = null;
