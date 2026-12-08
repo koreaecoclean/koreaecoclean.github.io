@@ -261,7 +261,7 @@ function quoteCardTemplate(quote, agreement) {
         agreement && !isAgreementClosed(agreement.status)
           ? `<p class="hint">계약서 ${esc(agreement.no)} · ${esc((AGREEMENT_STATUS[agreement.status] || {}).label || '')}${agreement.status === 'draft' ? ' — 고객에게 발송하면 서명할 수 있습니다.' : ''}</p>`
           : agreement
-            ? `<p class="hint">계약서 ${esc(agreement.no)} · ${esc((AGREEMENT_STATUS[agreement.status] || {}).label || '체결')} ${esc(agreement.signedDate || '')} · 현장 자동 등록 완료</p>`
+            ? `<p class="hint">계약서 ${esc(agreement.no)} · ${esc((AGREEMENT_STATUS[agreement.status] || {}).label || '체결')} ${esc(agreement.signedDate || '')} · ${agreement.status === 'void' ? `무효 처리됨${agreement.replacedByNo ? ` — 새 계약서 ${esc(agreement.replacedByNo)}` : ''}` : '현장 자동 등록 완료'}</p>`
             : ''
       }
     </article>`;
@@ -325,7 +325,7 @@ export function customerInvitePanelTemplate({ quotes }) {
 }
 
 export function quotePanelTemplate({ quotes, agreements, state }) {
-  const signed = agreements.filter((row) => isAgreementClosed(row.status)).length;
+  const signed = agreements.filter((row) => row.status === 'signed' || row.status === 'renewed' || row.status === 'terminated').length;
   const sent = quotes.filter((row) => row.status === 'sent' || row.status === 'accepted').length;
   return `
     <section class="panel quote-panel" data-quote-panel>
