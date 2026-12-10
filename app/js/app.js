@@ -577,10 +577,17 @@ async function boot() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && (activeTab === 'customer' || activeTab === 'leader')) {
-      views[activeTab].render();
-    }
+    if (document.visibilityState !== 'visible') return;
+    if (activeTab === 'customer' || activeTab === 'leader') views[activeTab].render();
+    // 앱으로 돌아올 때도 매출 자료를 한 번 더 맞춥니다(3분에 한 번).
+    import('./revenue-sync.js').then((mod) => mod.syncRevenue()).catch(() => null);
   });
+
+  // v2.36.0 — 대표가 앱을 열면 등록된 업장·계약 금액을 홈페이지 관리자 통계로 보냅니다.
+  //  (앱 화면과 관계없이 조용히 돌고, 실패해도 앱 사용에 지장이 없습니다.)
+  import('./revenue-sync.js')
+    .then((mod) => mod.syncRevenueOnBoot())
+    .catch(() => null);
 }
 
 boot();

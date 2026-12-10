@@ -719,3 +719,168 @@ img { max-width: 100%; }
   .preview-frame { height: 360px; }
   .save-bar { position: static; }
 }
+
+/* ============================================================
+   2026-12-10 — 매출 통계 · 전체 편집기
+   ============================================================ */
+
+/* ---------------- 매출 · 팀장 지급 ---------------- */
+
+.panel-sep {
+  border: 0;
+  border-top: 1px dashed #cddcee;
+  margin: 26px 0 22px;
+}
+
+.rev-month {
+  min-width: 108px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy-800);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.money-grid .kpi-value { font-size: 22px; white-space: normal; word-break: keep-all; }
+.money-col .bar-stack { overflow: hidden; border-radius: 6px 6px 0 0; }
+.money-col .bar-seg { width: 100%; display: block; }
+
+.money-table td.money { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: #12385f; }
+.money-table td.money.is-neg { color: #d24a63; }
+.money-table td.detail small { display: block; color: #8b9bb4; font-size: 11.5px; }
+
+.table-note {
+  margin: 10px 2px 4px;
+  font-size: 11.5px;
+  color: #8b9bb4;
+  line-height: 1.6;
+}
+
+.channel-row span em.tiny { display: block; font-style: normal; font-size: 10.5px; color: #9aabc4; }
+
+/* ---------------- 편집 — 섹션 목록 ---------------- */
+
+.save-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 14px;
+  font-size: 12.5px;
+}
+.save-line .save-state { margin-right: 0; }
+.saved-at { color: #0f9d6f; font-weight: 600; }
+
+.sec-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  max-height: 176px;
+  overflow-y: auto;
+}
+
+.sec-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f7faff;
+  color: #33465f;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sec-item:hover { border-color: #bcd3ee; background: #eef5ff; }
+.sec-item.is-active { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 6px 14px rgba(37, 99, 235, .22); }
+.sec-num {
+  display: inline-grid;
+  place-items: center;
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, .12);
+  color: var(--blue);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.sec-item.is-active .sec-num { background: rgba(255, 255, 255, .25); color: #fff; }
+
+.sec-body { display: flex; flex-direction: column; gap: 14px; }
+.sec-group[hidden] { display: none !important; }
+.group-note { font-size: 11.5px; color: #8b9bb4; margin: -6px 0 12px; }
+.field-wide { margin-bottom: 12px; }
+
+/* ---------------- 편집 — 사진·영상 ---------------- */
+
+.media-box {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfdff;
+}
+
+.media-preview {
+  width: 118px;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #e8eef7;
+  display: grid;
+  place-items: center;
+}
+.media-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-empty { font-size: 11px; color: #93a4bd; }
+
+.media-body { min-width: 0; }
+.media-name {
+  font-size: 11.5px;
+  color: #6b7f9c;
+  margin-bottom: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
+.btn-sm { height: 32px; padding: 0 11px; font-size: 12.5px; border-radius: 9px; }
+.media-url {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 7px 9px;
+  color: #45586f;
+}
+.media-field.is-uploading .media-preview { opacity: .55; }
+.media-field.is-uploading .media-name { color: var(--blue); font-weight: 700; }
+
+.preview-scroll { border-radius: 12px; overflow: hidden; }
+
+@media (max-width: 1080px) {
+  .money-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 860px) {
+  .sec-nav { max-height: 128px; }
+  .money-grid .kpi-value { font-size: 20px; }
+  .media-box { grid-template-columns: 96px minmax(0, 1fr); }
+  .media-preview { width: 96px; height: 70px; }
+}
+
+@media (max-width: 520px) {
+  .money-grid { grid-template-columns: minmax(0, 1fr); }
+  .money-table th:nth-child(3), .money-table td:nth-child(3) { display: none; }
+}

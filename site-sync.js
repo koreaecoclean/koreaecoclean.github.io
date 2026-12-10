@@ -363,6 +363,21 @@
     });
   }
 
+  /* 매출 — 현장 앱이 시트에 올려 둔 계약 금액을 읽어 옵니다(관리자 전용). */
+  function remoteRevenue(pin) {
+    var endpoint = state.endpoint || (state.config.sync && state.config.sync.endpoint) || '';
+    if (!endpoint) return Promise.resolve({ rows: [], syncedAt: '' });
+    return withTimeout(fetch(gasUrl(endpoint, { action: 'getRevenue', pin: pin || state.pin || '', t: Date.now() }), { cache: 'no-store', credentials: 'omit' })
+      .then(readJson), 25000)
+      .then(function (data) {
+        if (data && data.ok === false) throw new Error(data.message || '매출 자료를 읽지 못했습니다.');
+        return {
+          rows: (data && data.rows) || [],
+          syncedAt: (data && data.syncedAt) || ''
+        };
+      });
+  }
+
   /* 되돌리기 — 저장 이력(버전) 목록과 그때의 설정 */
   function remoteVersions(pin) {
     var endpoint = state.endpoint || (state.config.sync && state.config.sync.endpoint) || '';
@@ -1043,7 +1058,14 @@
     window.addEventListener('message', function (e) {
       if (e.origin !== location.origin) return;
       var data = e.data;
-      if (!data || data.type !== 'kec:config') return;
+      if (!data || (data.type !== 'kec:config' && data.type !== 'kec:focus')) return;
+      if (data.type === 'kec:focus') {
+        try {
+          var target = data.selector ? document.querySelector(data.selector) : null;
+          if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (error) { /* 무시 */ }
+        return;
+      }
       state.preview = true;
       state.overridden = true;
       state.tracking = false;
@@ -1080,6 +1102,7 @@
       state.config = clone(DEFAULTS);
     },
     remoteEvents: remoteEvents,
+    remoteRevenue: remoteRevenue,
     remoteVersions: remoteVersions,
     remoteVersion: remoteVersion,
     readSiteContent: readSiteContent,
