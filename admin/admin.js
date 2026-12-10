@@ -882,7 +882,7 @@
         { k: 'credentials.title', label: '제목' },
         { k: 'credentials.desc', label: '설명 (두 문장)', type: 'html' },
         { k: 'credentials.note', label: '아래 안내문' }
-      ].concat(repeat(4, function (i) {
+      ].concat(repeat(5, function (i) {   /* 5번째 = 방화관리사 2급(등록번호 나오면 여기에 입력) */
         return [
           { k: 'credentials.' + i + '.name', label: '자격증 ' + (i + 1) + ' · 이름' },
           { k: 'credentials.' + i + '.number', label: '자격증 ' + (i + 1) + ' · 등록번호' },
@@ -945,29 +945,6 @@
       ]
     },
     {
-      id: 'area', name: '서비스 지역', anchor: '#area',
-      fields: [
-        { k: 'area.eyebrow', label: '작은 제목 (Service Area)' },
-        { k: 'area.title', label: '제목' },
-        { k: 'area.desc', label: '설명', type: 'area' },
-        { k: 'area.mapTitle', label: '지도 카드 · 회사명' },
-        { k: 'area.mapAddress', label: '지도 카드 · 주소' },
-        { k: 'area.mapImage', label: '지도 사진', type: 'image' }
-      ]
-    },
-    {
-      id: 'faq', name: '자주 묻는 질문', anchor: '#faq',
-      fields: [
-        { k: 'faq.eyebrow', label: '작은 제목 (FAQ)' },
-        { k: 'faq.title', label: '제목' }
-      ].concat(repeat(6, function (i) {
-        return [
-          { k: 'faq.' + i + '.q', label: '질문 ' + (i + 1) },
-          { k: 'faq.' + i + '.a', label: '답변 ' + (i + 1), type: 'area' }
-        ];
-      }).reduce(function (a, b) { return a.concat(b); }, []))
-    },
-    {
       id: 'booking', name: '예약 · 이벤트', anchor: '#booking',
       fields: [
         { k: 'booking.eyebrow', label: '작은 제목 (Booking)' },
@@ -1000,6 +977,29 @@
         { k: 'clients.title', label: '제목' },
         { k: 'clients.desc', label: '설명', type: 'area' }
       ]
+    },
+    {
+      id: 'area', name: '서비스 지역', anchor: '#area',
+      fields: [
+        { k: 'area.eyebrow', label: '작은 제목 (Service Area)' },
+        { k: 'area.title', label: '제목' },
+        { k: 'area.desc', label: '설명', type: 'area' },
+        { k: 'area.mapTitle', label: '지도 카드 · 회사명' },
+        { k: 'area.mapAddress', label: '지도 카드 · 주소' },
+        { k: 'area.mapImage', label: '지도 사진', type: 'image' }
+      ]
+    },
+    {
+      id: 'faq', name: '자주 묻는 질문', anchor: '#faq',
+      fields: [
+        { k: 'faq.eyebrow', label: '작은 제목 (FAQ)' },
+        { k: 'faq.title', label: '제목' }
+      ].concat(repeat(6, function (i) {
+        return [
+          { k: 'faq.' + i + '.q', label: '질문 ' + (i + 1) },
+          { k: 'faq.' + i + '.a', label: '답변 ' + (i + 1), type: 'area' }
+        ];
+      }).reduce(function (a, b) { return a.concat(b); }, []))
     },
     {
       id: 'footer', name: '사업장 정보 (푸터)', anchor: '.site-footer',
