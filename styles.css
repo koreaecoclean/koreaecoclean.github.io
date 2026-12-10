@@ -2426,21 +2426,21 @@ button { font-family: inherit; }
   transform: translateZ(0);
 }
 
-/* 영상 패널: 화면 높이를 꽉 채워 오른쪽 끝에 붙습니다 (세로 영상이라 폭은 비율보다 조금 넓게 잡고
-   위아래를 살짝 잘라 씀 — 자막은 가운데라 잘리지 않음) */
+/* 영상 패널: 가로(16:9) 영상이라 비율 그대로 오른쪽에 카드처럼 띄웁니다
+   (영상비율을 유지해 로고·문구가 잘리지 않게 함) */
 .hero-video-panel {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: clamp(420px, 40vw, 820px);
+  top: calc((100% - var(--hero-title-h, 300px)) / 2);
+  right: clamp(18px, 3.2vw, 52px);
+  /* 제목 스크림(--hero-title-h)을 빼고 남는 높이 안에서 16:9로 가장 크게 */
+  width: min(clamp(520px, 52vw, 940px), calc((100% - var(--hero-title-h, 300px) - 48px) * 16 / 9));
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   background: #040c18;
-  border: 1px solid rgba(255, 255, 255, .14);
-  border-right: 0;
-  border-radius: 30px 0 0 30px;
-  box-shadow: -50px 0 90px -54px rgba(0, 0, 0, .95);
-  transform: translateZ(0);
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 26px;
+  box-shadow: -40px 34px 90px -46px rgba(0, 0, 0, .95), 0 18px 46px -30px rgba(0, 0, 0, .8);
+  transform: translateY(-50%) translateZ(0);
 }
 .hero-video-panel video {
   width: 100%;
@@ -3148,33 +3148,36 @@ button { font-family: inherit; }
 /* ---------------- 반응형 ---------------- */
 
 @media (max-width: 980px) {
-  /* 모바일·태블릿: 영상이 첫 화면을 가득 채우고, 그 아래에 제목만 겹칩니다 */
+  /* 모바일·태블릿: 가로 영상을 위에 온전히 보여 주고, 그 아래에 제목이 이어집니다 */
   .hero.hero-video {
     --hero-chrome: 104px;
-    height: calc(100vh - var(--hero-chrome));
-    height: calc(100svh - var(--hero-chrome));
-    min-height: 460px;
+    height: auto;
+    min-height: 0;
     padding: 0;
   }
   .hero-media {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
+    position: relative;
+    inset: auto;
+    overflow: visible;
+    transform: none;
   }
   .hero-video-panel {
-    position: absolute;
-    inset: 0;
+    position: relative;
+    inset: auto;
+    top: auto;
+    right: auto;
     width: 100%;
-    aspect-ratio: auto;
+    aspect-ratio: 16 / 9;
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    transform: none;
   }
   .hero-video-panel video {
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
-    /* 세로 영상이 화면을 가득 채우도록 (좌우는 아주 조금 잘림) */
+    /* 가로 영상 비율 그대로 (잘림 없음) */
     object-fit: cover;
     object-position: center;
   }
@@ -3188,7 +3191,12 @@ button { font-family: inherit; }
   .hero-controls { top: 12px; right: 12px; bottom: auto; }
   .hero-ctrl { width: 38px; height: 38px; }
   .hero-ctrl svg { width: 15px; height: 15px; }
-  .hero-title { padding: 88px 0 96px; } /* 카톡 상담 버튼(아래 28~78px) 위로 */
+  .hero-title {
+    position: static;
+    padding: 26px 0 30px;
+    /* 아래 소개 섹션 색(#061729)으로 이어지게 */
+    background: linear-gradient(180deg, rgba(4, 16, 32, 0) 0%, rgba(6, 23, 41, .86) 62%, #061729 100%);
+  }
   .hero-video h1 { font-size: calc(clamp(2rem, 7.6vw, 2.9rem) * var(--hero-title-scale, 1)); }
 
   /* 영상 아래 소개 블록은 한 줄로 */
@@ -3232,8 +3240,7 @@ button { font-family: inherit; }
   .event-bar-more { display: none; }
 
   .hero.hero-video { padding: 0; }
-  /* 하단 고정 상담바(약 66px) + 카톡 버튼(아래 84~130px)에 제목이 가리지 않도록 */
-  .hero-title { padding: 78px 0 calc(150px + env(safe-area-inset-bottom)); }
+  .hero-title { padding: 24px 0 26px; }
   .hero-video h1 { font-size: calc(clamp(1.95rem, 8.4vw, 2.5rem) * var(--hero-title-scale, 1)); }
   .hero-intro .hero-badge { margin-bottom: 14px; font-size: 11.5px; padding: 6px 12px; }
   .hero-intro .hero-actions .btn { flex: 1 1 0; padding: 13px 12px; font-size: 14px; white-space: nowrap; }
@@ -3897,8 +3904,9 @@ button { font-family: inherit; }
 }
 .tag-short { display: none; }
 @media (max-width: 980px) {
-  .hero-ctrl.hero-sound { height: 38px; padding: 0 11px 0 9px; gap: 5px; }
-  .hero-sound-label { font-size: 11px; }
+  /* 좁은 화면에서는 소리 버튼을 아이콘만 보이게 (영상 속 로고를 가리지 않도록) */
+  .hero-ctrl.hero-sound { height: 38px; width: 38px; padding: 0; gap: 0; justify-content: center; }
+  .hero-sound-label { display: none; }
   .tag-long { display: none; }
   .tag-short { display: inline; }
 }

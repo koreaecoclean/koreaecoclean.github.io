@@ -563,7 +563,7 @@
     renderPreview();
   }
 
-  /* ---------- 히어로 현장 영상 ---------- */
+  /* ---------- 히어로 브랜드 영상 ---------- */
   var heroVideo = doc.getElementById('heroVideo');
   var heroMedia = doc.getElementById('heroMedia');
   var heroPlay = doc.getElementById('heroPlay');
@@ -577,6 +577,11 @@
       var top = heroSection.getBoundingClientRect().top + (window.pageYOffset || 0);
       if (top > 0 && top < window.innerHeight) {
         heroSection.style.setProperty('--hero-chrome', Math.round(top) + 'px');
+      }
+      /* 제목이 겹치는 아래쪽 영역 높이 — 영상 카드가 그 위에만 놓이도록 */
+      var heroTitleEl = heroSection.querySelector('.hero-title');
+      if (heroTitleEl) {
+        heroSection.style.setProperty('--hero-title-h', Math.round(heroTitleEl.getBoundingClientRect().height) + 'px');
       }
     };
     syncHeroChrome();
@@ -594,7 +599,7 @@
     heroMedia.classList.toggle('is-paused', paused);
     if (heroPlay) {
       heroPlay.setAttribute('aria-pressed', paused ? 'true' : 'false');
-      heroPlay.setAttribute('aria-label', paused ? '현장 영상 재생' : '현장 영상 일시정지');
+      heroPlay.setAttribute('aria-label', paused ? '브랜드 영상 재생' : '브랜드 영상 일시정지');
     }
   }
 
@@ -633,7 +638,7 @@
       var on = !heroVideo.muted;
       heroMedia.classList.toggle('is-sound', on);
       heroSound.setAttribute('aria-pressed', on ? 'true' : 'false');
-      heroSound.setAttribute('aria-label', on ? '현장 영상 소리 끄기' : '현장 영상 소리 켜기');
+      heroSound.setAttribute('aria-label', on ? '브랜드 영상 소리 끄기' : '브랜드 영상 소리 켜기');
       var label = heroSound.querySelector('.hero-sound-label');
       if (label) label.textContent = on ? '소리 끄기' : '소리 켜기';
     }
