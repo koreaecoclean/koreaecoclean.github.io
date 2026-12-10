@@ -262,8 +262,36 @@
     }
   }
 
+  /* 처음 화면 그대로의 값을 한 번 기억해 둡니다 — 나중에 설정이 비워지면 이 값으로 되돌립니다. */
+  var originals = { text: {}, media: {}, captured: false };
+
+  function captureOriginals() {
+    if (originals.captured) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kec-text]'), function (node) {
+      var key = node.getAttribute('data-kec-text');
+      if (key && originals.text[key] === undefined) originals.text[key] = node.innerHTML;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kec-media]'), function (node) {
+      var key = node.getAttribute('data-kec-media');
+      if (key && originals.media[key] === undefined) {
+        originals.media[key] = { src: node.getAttribute('src') || '', poster: node.getAttribute('poster') || '' };
+      }
+    });
+    originals.captured = true;
+  }
+
   function applyText(map) {
-    if (!isObject(map)) return;
+    captureOriginals();
+    map = isObject(map) ? map : {};
+
+    /* 설정에서 빠진 자리는 홈페이지 원래 글자로 되돌립니다. */
+    Object.keys(originals.text).forEach(function (key) {
+      if (map[key] !== undefined) return;
+      Array.prototype.forEach.call(nodesFor('data-kec-text', key), function (node) {
+        if (node.innerHTML !== originals.text[key]) node.innerHTML = originals.text[key];
+      });
+    });
+
     Object.keys(map).forEach(function (key) {
       var list = nodesFor('data-kec-text', key);
       if (!list.length) return;
@@ -275,12 +303,31 @@
   }
 
   function applyMedia(map) {
-    if (!isObject(map)) return;
+    captureOriginals();
+    map = isObject(map) ? map : {};
+
+    /* 설정에서 빠진 자리는 원래 사진·영상으로 되돌립니다. */
+    Object.keys(originals.media).forEach(function (key) {
+      if (map[key] && map[key].src) return;
+      var base = originals.media[key];
+      Array.prototype.forEach.call(nodesFor('data-kec-media', key), function (node) {
+        var tag = node.tagName ? node.tagName.toLowerCase() : '';
+        if (base.src && node.getAttribute('src') !== base.src) {
+          node.setAttribute('src', base.src);
+          if (tag === 'video') {
+            if (base.poster) node.setAttribute('poster', base.poster);
+            try { node.load(); } catch (error) { /* 무시 */ }
+          }
+        } else if (tag === 'video' && base.poster && node.getAttribute('poster') !== base.poster) {
+          node.setAttribute('poster', base.poster);
+        }
+      });
+    });
+
     Object.keys(map).forEach(function (key) {
       var item = map[key];
       if (!item || !item.src) return;
-      var list = nodesFor('data-kec-media', key);
-      Array.prototype.forEach.call(list, function (node) {
+      Array.prototype.forEach.call(nodesFor('data-kec-media', key), function (node) {
         var tag = node.tagName ? node.tagName.toLowerCase() : '';
         if (tag === 'video') {
           if (node.getAttribute('src') !== item.src) {
@@ -290,9 +337,7 @@
           } else if (item.poster && node.getAttribute('poster') !== item.poster) {
             node.setAttribute('poster', item.poster);
           }
-        } else if (tag === 'img') {
-          if (node.getAttribute('src') !== item.src) node.setAttribute('src', item.src);
-        } else if (tag === 'source') {
+        } else if (tag === 'img' || tag === 'source') {
           if (node.getAttribute('src') !== item.src) node.setAttribute('src', item.src);
         }
       });
