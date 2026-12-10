@@ -371,7 +371,7 @@
       if (!event || !event.t) return;
       if (!map.has(event.id)) map.set(event.id, event);
     });
-    return Array.prototype.slice.call(map.values()).sort(function (a, b) { return b.t - a.t; });
+    return Array.from(map.values()).sort(function (a, b) { return b.t - a.t; });
   }
 
   function reload(silent) {
@@ -667,7 +667,7 @@
         map.set(name, item);
       });
     });
-    return Array.prototype.slice.call(map.values()).sort(function (a, b) { return b.pay - a.pay; });
+    return Array.from(map.values()).sort(function (a, b) { return b.pay - a.pay; });
   }
 
   function loadRevenue(force) {
@@ -1075,7 +1075,7 @@
   }
 
   function textFieldHtml(field) {
-    var value = textValue(field.k);
+    var value = toEditable(textValue(field.k));
     var id = 'f-' + field.k.replace(/\./g, '-');
     if (field.type === 'area' || field.type === 'html' || String(value).indexOf('\n') > -1) {
       return '<label class="field field-wide"><span>' + escapeHtml(field.label) + '</span>' +
@@ -1117,6 +1117,25 @@
         '</div>' +
       '</div>' +
     '</div>';
+  }
+
+  /* textarea 에 보여 줄 값 — 문단(<p>·<br>)만 있는 글은 읽기 좋게 풀어서 보여 줍니다. */
+  function toEditable(value) {
+    var raw = String(value == null ? '' : value);
+    if (!/<[a-z][^>]*>/i.test(raw)) return raw;
+    if (/<(?!\/?(?:p|br)\b)[a-z]/i.test(raw)) return raw;
+    var text = raw
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>/gi, '\n\n')
+      .replace(/<p[^>]*>/gi, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+    return text.replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function shortSrc(src) {
