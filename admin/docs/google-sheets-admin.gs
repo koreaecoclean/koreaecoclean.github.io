@@ -613,3 +613,10 @@ function setup() {
 function testPing() {
   return doGet({ parameter: { action: 'ping' } }).getContent();
 }
+
+/* 드라이브 권한을 한 번 허용받기 위한 함수 — 편집기에서 한 번 실행합니다.
+   (사진·영상 올리기를 처음 쓸 때 이 함수를 실행해 권한을 허용해야 합니다.) */
+function authorizeDrive() {
+  var folder = mediaFolder_();
+  return folder.getName();
+}
