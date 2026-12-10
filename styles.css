@@ -2989,12 +2989,21 @@ button { font-family: inherit; }
   text-align: center;
 }
 
-/* ---------------- 현장 영상 ---------------- */
+/* ---------------- 현장 영상 (다크 섹션 · 세로 영상 3편) ---------------- */
+
+.section-videos {
+  background:
+    radial-gradient(90% 80% at 100% 0%, rgba(37, 99, 235, .26), transparent 62%),
+    radial-gradient(120% 120% at 4% 100%, #0e2f59 0%, #071e39 46%, #030d1c 100%);
+}
+.section-videos .section-head { margin-bottom: clamp(30px, 3.6vw, 46px); }
 
 .video-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(14px, 2vw, 24px);
+  gap: clamp(14px, 2vw, 26px);
+  max-width: 940px;
+  margin: 0 auto;
 }
 .video-card { margin: 0; }
 .video-frame {
@@ -3002,14 +3011,21 @@ button { font-family: inherit; }
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: #0a1526;
-  aspect-ratio: 3 / 4;
-  box-shadow: var(--shadow-md);
+  aspect-ratio: 9 / 16;
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 30px 70px -34px rgba(0, 0, 0, .9), 0 6px 18px -10px rgba(0, 0, 0, .6);
+  transition: transform .35s var(--ease), box-shadow .35s ease, border-color .35s ease;
+}
+.video-card:hover .video-frame {
+  transform: translateY(-4px);
+  border-color: rgba(125, 211, 252, .42);
+  box-shadow: 0 38px 80px -34px rgba(0, 0, 0, .95), 0 10px 24px -12px rgba(0, 0, 0, .7);
 }
 .video-frame video {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 40%;
+  object-position: center;
   display: block;
 }
 .video-play {
@@ -3053,11 +3069,11 @@ button { font-family: inherit; }
 .video-card h3 {
   font-size: 1.05rem;
   margin: 15px 0 5px;
-  color: var(--green-900);
+  color: #fff;
 }
 .video-card p {
   font-size: .9rem;
-  color: var(--body);
+  color: rgba(255, 255, 255, .64);
   line-height: 1.7;
 }
 
@@ -3276,6 +3292,7 @@ button { font-family: inherit; }
 
   .video-grid {
     display: flex;
+    max-width: none;
     gap: 12px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
