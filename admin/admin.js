@@ -737,7 +737,7 @@
     } else {
       $('moneyChart').innerHTML = months.map(function (month, index) {
         var row = totals[index];
-        var height = Math.round((row.amount / max) * 100);
+        var height = Math.round((row.amount / max) * 88);
         var payShare = row.amount ? Math.round((row.leaderPay / row.amount) * height) : 0;
         var netShare = Math.max(0, height - payShare);
         return '<div class="bar-col money-col">' +
