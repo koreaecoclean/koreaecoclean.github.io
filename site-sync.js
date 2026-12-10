@@ -42,16 +42,17 @@
       href: '#booking'
     },
     heroTitle: {
-      line1: '매일의 공간을,',
-      line2: '17년의 기준',
-      line2Suffix: '으로.',
+      line1: '고객님의 공간을,',
+      line2: "17년의 '노하우'로",
+      line2Suffix: ' 완벽하게 케어합니다.',
       bottom: 0,
       align: 'left',
       scale: 1
     },
     heroLead:
-      '사람이 하루의 대부분을 보내는 공간을 정기적으로 관리합니다. ' +
-      '현장을 먼저 살피고, 그 공간에 맞는 순서와 약품을 정합니다.',
+      '사무실, 병원, 상가, 식당, 헬스장, 사우나 등등 사람이 하루의 대부분을 보내는 ' +
+      '공간을 정기적으로 케어합니다. 현장을 먼저 살피고, 그 공간에 맞는 청소공정으로 ' +
+      '쾌적한 공간을 선사합니다.',
     contact: {
       phoneDisplay: '0507-1317-8369',
       phoneTel: '0507-1317-8369',
@@ -94,6 +95,15 @@
       if (isObject(out[key]) && isObject(patch[key])) out[key] = merge(out[key], patch[key]);
       else if (patch[key] !== undefined && patch[key] !== null) out[key] = patch[key];
     });
+    return out;
+  }
+
+  /* 제목 둘째 줄 뒤에 붙는 말 — 앞 한 칸 띄어쓰기는 살리고 나머지만 정리합니다. */
+  function suffixText(value, max) {
+    var out = String(value == null ? '' : value).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ');
+    out = out.replace(/\s+$/, '');
+    if (!out.trim()) return '';
+    if (max && out.length > max) out = out.slice(0, max).replace(/\s+$/, '');
     return out;
   }
 
@@ -148,7 +158,7 @@
     cfg.heroTitle = {
       line1: text(title.line1, 40),
       line2: text(title.line2, 40),
-      line2Suffix: text(title.line2Suffix, 16),
+      line2Suffix: suffixText(title.line2Suffix, 17),
       bottom: Math.round(clamp(title.bottom, 0, 240)),
       align: title.align === 'center' ? 'center' : 'left',
       scale: Math.round(clamp(title.scale, 0.6, 1.6) * 100) / 100
