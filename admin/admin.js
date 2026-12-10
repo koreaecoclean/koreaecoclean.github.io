@@ -693,7 +693,7 @@
     var buttons = [$('saveBtn'), $('saveBtn2')];
     buttons.forEach(function (button) { if (button) button.disabled = true; });
 
-    KEC.save(cfg, { pin: state.pin, by: 'admin', endpoint: state.endpoint, type: 'gas' }).then(function (result) {
+    KEC.save(cfg, { pin: state.pin, by: 'admin', endpoint: state.endpoint || KEC.endpoint || '', type: 'gas' }).then(function (result) {
       buttons.forEach(function (button) { if (button) button.disabled = false; });
       state.saved = result.config;
       setDirty(false);
@@ -924,7 +924,8 @@
   function start() {
     updateSyncBadge();
     KEC.load().then(function (cfg) {
-      state.endpoint = cfg.sync.endpoint || '';
+      /* 홈페이지 기본 설정(data/site-config.json)에만 들어 있는 웹 앱 주소도 함께 씁니다. */
+      state.endpoint = cfg.sync.endpoint || KEC.endpoint || '';
       KEC.setPin(state.pin);
       fillForm(cfg);
       pushPreview();
