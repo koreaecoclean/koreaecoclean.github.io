@@ -179,14 +179,17 @@
   function sessionValid() {
     try {
       var session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-      return !!session && Date.now() - session.at < SESSION_HOURS * 3600 * 1000;
+      if (!session || Date.now() - session.at >= SESSION_HOURS * 3600 * 1000) return null;
+      return session;
     } catch (error) {
-      return false;
+      return null;
     }
   }
 
-  function startSession() {
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ at: Date.now() })); } catch (error) { /* 무시 */ }
+  /* 탭을 열어 둔 동안만 비밀번호를 들고 있습니다(탭을 닫으면 사라집니다).
+     — 새로 고쳐도 시트 저장·조회를 다시 열쇠 없이 할 수 있게. */
+  function startSession(pin) {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ at: Date.now(), pin: String(pin || '') })); } catch (error) { /* 무시 */ }
   }
 
   function lockApp() {
@@ -202,7 +205,7 @@
     doc.body.classList.remove('locked');
     $('gate').hidden = true;
     $('app').hidden = false;
-    startSession();
+    startSession(state.pin);
   }
 
   var attempts = { count: 0, blockedUntil: 0 };
@@ -1762,6 +1765,14 @@
     } catch (error) { /* 무시 */ }
 
     if (sessionValid()) {
+      var session = sessionValid();
+      state.pin = (session && session.pin) || '';
+      KEC.setPin(state.pin);
+      if (!state.pin) {
+        /* 비밀번호를 들고 있지 않은 옛 세션은 다시 열어야 합니다(시트 저장에 필요). */
+        lockApp();
+        return;
+      }
       unlockApp();
       start();
     } else {
