@@ -59,6 +59,10 @@
       smsNumber: '050713178369',
       kakaoUrl: 'https://pf.kakao.com/_lzxoKb/chat'
     },
+    /* 섹션별 글자 — 키 하나가 홈페이지의 한 자리(data-kec-text)와 짝을 이룹니다. */
+    text: {},
+    /* 섹션별 사진·영상 — { src, poster } (data-kec-media) */
+    media: {},
     sync: { endpoint: '', type: 'gas' }
   };
 
@@ -128,6 +132,63 @@
       .replace(/<(?!\/?(?:b|strong|em|br)\s*>)[^>]*>/gi, '');
   }
 
+  /*
+   * 섹션 글자는 <p> <br> <b> <strong> <em> <i> <ul> <li> <span> 까지만 허용합니다.
+   * (관리자 화면에서 직접 쓴 글이라도 홈페이지에 넣기 전에 한 번 걸러 둡니다.)
+   */
+  var RICH_TAGS = ['p', 'br', 'b', 'strong', 'em', 'i', 'ul', 'li', 'span'];
+
+  function sanitizeRich(html) {
+    return String(html == null ? '' : html)
+      .replace(/<\s*(\/?)\s*(p|br|b|strong|em|i|ul|li|span)\b[^>]*>/gi, '<$1' + '$2>')
+      .replace(/<(?!\/?(?:p|br|b|strong|em|i|ul|li|span)\s*>)[^>]*>/gi, '');
+  }
+
+  /* 새로 쓴 글(태그 없이 줄바꿈만 있는 글)을 홈페이지 모양으로 바꿉니다. */
+  function toRichHtml(key, value) {
+    var raw = String(value == null ? '' : value);
+    if (/<[a-z][^>]*>/i.test(raw)) return sanitizeRich(raw);
+    var escaped = escapeHtml(raw).replace(/\r\n/g, '\n');
+    if (/\.body$/.test(key) || /\.a$/.test(key) || /\.desc$/.test(key)) {
+      var blocks = escaped.split(/\n{2,}/).filter(function (block) { return block.trim(); });
+      if (blocks.length > 1) return blocks.map(function (block) { return '<p>' + block.replace(/\n/g, '<br>') + '</p>'; }).join('');
+    }
+    return escaped.replace(/\n/g, '<br>');
+  }
+
+  function normalizeTextMap(map) {
+    var out = {};
+    if (!isObject(map)) return out;
+    Object.keys(map).forEach(function (key) {
+      if (!/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(key)) return;
+      var value = map[key];
+      if (typeof value !== 'string') return;
+      if (value.length > 4000) value = value.slice(0, 4000);
+      out[key] = value;
+    });
+    return out;
+  }
+
+  function normalizeMediaMap(map) {
+    var out = {};
+    if (!isObject(map)) return out;
+    Object.keys(map).forEach(function (key) {
+      if (!/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(key)) return;
+      var item = map[key];
+      if (!item) return;
+      if (typeof item === 'string') item = { src: item };
+      if (!isObject(item)) return;
+      var src = text(item.src, 800);
+      if (!src) return;
+      out[key] = {
+        src: src,
+        poster: text(item.poster, 800),
+        kind: item.kind === 'video' ? 'video' : 'image'
+      };
+    });
+    return out;
+  }
+
   function digits(value) {
     return String(value == null ? '' : value).replace(/[^0-9]/g, '');
   }
@@ -183,7 +244,146 @@
       type: sync.type === 'firebase' ? 'firebase' : 'gas'
     };
 
+    cfg.text = normalizeTextMap(cfg.text);
+    cfg.media = normalizeMediaMap(cfg.media);
+
     return cfg;
+  }
+
+  /* ---------------------------------------------------------- */
+  /* 섹션별 글자 · 사진 · 영상                                    */
+  /* ---------------------------------------------------------- */
+
+  function nodesFor(attr, key) {
+    try {
+      return document.querySelectorAll('[' + attr + '="' + key + '"]');
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function applyText(map) {
+    if (!isObject(map)) return;
+    Object.keys(map).forEach(function (key) {
+      var list = nodesFor('data-kec-text', key);
+      if (!list.length) return;
+      var html = toRichHtml(key, map[key]);
+      Array.prototype.forEach.call(list, function (node) {
+        if (node.innerHTML !== html) node.innerHTML = html;
+      });
+    });
+  }
+
+  function applyMedia(map) {
+    if (!isObject(map)) return;
+    Object.keys(map).forEach(function (key) {
+      var item = map[key];
+      if (!item || !item.src) return;
+      var list = nodesFor('data-kec-media', key);
+      Array.prototype.forEach.call(list, function (node) {
+        var tag = node.tagName ? node.tagName.toLowerCase() : '';
+        if (tag === 'video') {
+          if (node.getAttribute('src') !== item.src) {
+            node.setAttribute('src', item.src);
+            if (item.poster) node.setAttribute('poster', item.poster);
+            try { node.load(); } catch (error) { /* 무시 */ }
+          } else if (item.poster && node.getAttribute('poster') !== item.poster) {
+            node.setAttribute('poster', item.poster);
+          }
+        } else if (tag === 'img') {
+          if (node.getAttribute('src') !== item.src) node.setAttribute('src', item.src);
+        } else if (tag === 'source') {
+          if (node.getAttribute('src') !== item.src) node.setAttribute('src', item.src);
+        }
+      });
+    });
+  }
+
+  /* 관리자 화면에서 지금 홈페이지에 적힌 글자·사진을 그대로 읽어 옵니다.
+     — 편집 칸을 열었을 때 비어 있지 않고 '지금 홈페이지 모습'에서 시작하게. */
+  function readSiteContent() {
+    return withTimeout(fetch(CONFIG_FILE.replace('data/site-config.json', 'index.html') + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      })
+      .then(function (html) {
+        var parsed = new DOMParser().parseFromString(html, 'text/html');
+        var texts = {};
+        var media = {};
+        Array.prototype.forEach.call(parsed.querySelectorAll('[data-kec-text]'), function (node) {
+          var key = node.getAttribute('data-kec-text');
+          if (key) texts[key] = node.innerHTML;
+        });
+        Array.prototype.forEach.call(parsed.querySelectorAll('[data-kec-media]'), function (node) {
+          var key = node.getAttribute('data-kec-media');
+          if (!key) return;
+          media[key] = {
+            src: node.getAttribute('src') || '',
+            poster: node.getAttribute('poster') || '',
+            kind: node.tagName.toLowerCase() === 'video' ? 'video' : 'image'
+          };
+        });
+        return { texts: texts, media: media };
+      }), 12000);
+  }
+
+  /* 사진 · 영상 올리기 — 연결된 구글 시트(Apps Script)가 드라이브에 저장합니다. */
+  function uploadMedia(file, pin) {
+    var endpoint = state.endpoint || (state.config.sync && state.config.sync.endpoint) || '';
+    if (!endpoint) return Promise.reject(new Error('구글 시트 연결이 없어 사진을 올릴 수 없습니다.'));
+    if (!file) return Promise.reject(new Error('올릴 파일이 없습니다.'));
+
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('파일을 읽지 못했습니다.')); };
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var comma = result.indexOf(',');
+        var payload = {
+          action: 'uploadMedia',
+          pin: String(pin || state.pin || ''),
+          name: file.name || ('media-' + Date.now()),
+          mime: file.type || '',
+          data: comma > -1 ? result.slice(comma + 1) : result
+        };
+        withTimeout(fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        }).then(function (response) {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        }).then(function (data) {
+          if (!data || data.ok === false) throw new Error((data && data.message) || '올리지 못했습니다.');
+          resolve(data);
+        }).catch(function (error) { reject(error); }), 120000);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* 되돌리기 — 저장 이력(버전) 목록과 그때의 설정 */
+  function remoteVersions(pin) {
+    var endpoint = state.endpoint || (state.config.sync && state.config.sync.endpoint) || '';
+    if (!endpoint) return Promise.resolve([]);
+    return withTimeout(fetch(gasUrl(endpoint, { action: 'getVersions', pin: pin || state.pin || '', t: Date.now() }), { cache: 'no-store', credentials: 'omit' })
+      .then(readJson), 20000)
+      .then(function (data) {
+        if (data && data.ok === false) throw new Error(data.message || '이력을 읽지 못했습니다.');
+        return (data && data.versions) || [];
+      });
+  }
+
+  function remoteVersion(at, pin) {
+    var endpoint = state.endpoint || (state.config.sync && state.config.sync.endpoint) || '';
+    if (!endpoint) return Promise.reject(new Error('no-endpoint'));
+    return withTimeout(fetch(gasUrl(endpoint, { action: 'getVersion', pin: pin || state.pin || '', at: at, t: Date.now() }), { cache: 'no-store', credentials: 'omit' })
+      .then(readJson), 20000)
+      .then(function (data) {
+        if (!data || data.ok === false) throw new Error((data && data.message) || '그 저장 기록을 찾지 못했습니다.');
+        return normalize(data.config);
+      });
   }
 
   /* ---------------------------------------------------------- */
@@ -206,6 +406,10 @@
   function apply(cfg) {
     cfg = normalize(cfg);
     state.config = cfg;
+
+    /* 섹션별 글자·사진·영상 — 전화번호 치환보다 먼저 넣습니다 */
+    applyText(cfg.text);
+    applyMedia(cfg.media);
 
     var root = document.documentElement;
     root.style.setProperty('--hero-title-bottom', cfg.heroTitle.bottom + 'px');
@@ -876,6 +1080,13 @@
       state.config = clone(DEFAULTS);
     },
     remoteEvents: remoteEvents,
+    remoteVersions: remoteVersions,
+    remoteVersion: remoteVersion,
+    readSiteContent: readSiteContent,
+    uploadMedia: uploadMedia,
+    applyText: applyText,
+    applyMedia: applyMedia,
+    toRichHtml: toRichHtml,
     ping: ping,
     maskPhone: maskPhone,
     device: device,

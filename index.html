@@ -211,11 +211,11 @@
   <!-- ===== HERO (브랜드 영상 카드 · 제목만 영상 아래에 겹침 · 첫 터치에 소리 켜기) ===== -->
   <section class="hero hero-video" id="top">
     <div class="hero-bg" aria-hidden="true">
-      <img src="assets/videos/poster-hero.jpg?v=20261210a" alt="" width="1280" height="720" fetchpriority="high" decoding="async">
+      <img src="assets/videos/poster-hero.jpg?v=20261210a" alt="" width="1280" height="720" fetchpriority="high" decoding="async" data-kec-media="hero.poster">
     </div>
     <div class="hero-media" id="heroMedia">
       <div class="hero-video-panel">
-        <video id="heroVideo" class="hero-video-el"
+        <video id="heroVideo" class="hero-video-el" data-kec-media="hero.video"
                src="assets/videos/field-hero.mp4?v=20261210a"
                poster="assets/videos/poster-hero.jpg?v=20261210a"
                width="1280" height="720"
@@ -296,9 +296,9 @@
   <section class="section" id="about">
     <div class="container about-grid">
       <div class="about-main">
-        <span class="eyebrow reveal" data-reveal>About us</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">현장마다 기준을<br>문서로 남깁니다</h2>
-        <div class="about-body reveal" data-reveal style="--d:2">
+        <span class="eyebrow reveal" data-reveal data-kec-text="about.eyebrow">About us</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="about.title">현장마다 기준을<br>문서로 남깁니다</h2>
+        <div class="about-body reveal" data-reveal style="--d:2" data-kec-text="about.body">
           <p>
             같은 공간이라도 오염이 쌓이는 자리와 쓰는 약품은 다릅니다.
             첫 방문에서 그 순서를 정하고, 현장마다 작업 항목과 약품을 문서로 남겨 둡니다.
@@ -311,8 +311,8 @@
         </div>
 
         <blockquote class="about-quote reveal" data-reveal style="--d:3">
-          <p>“보이지 않는 곳까지 같은 기준으로.<br>그게 17년을 이어 온 이유입니다.”</p>
-          <footer>코리아 에코크린 대표 <strong>채종병</strong></footer>
+          <p data-kec-text="about.quote">“보이지 않는 곳까지 같은 기준으로.<br>그게 17년을 이어 온 이유입니다.”</p>
+          <footer data-kec-text="about.quoteWho">코리아 에코크린 대표 <strong>채종병</strong></footer>
         </blockquote>
 
         <ul class="cred-list reveal" data-reveal style="--d:4">
@@ -341,13 +341,13 @@
 
       <div class="about-side">
         <figure class="ceo-card reveal" data-reveal style="--d:1">
-          <img src="assets/ceo-profile.jpg?v=20261124a" alt="코리아 에코크린 채종병 대표 프로필 사진" width="800" height="1200" loading="lazy" decoding="async">
+          <img src="assets/ceo-profile.jpg?v=20261124a" alt="코리아 에코크린 채종병 대표 프로필 사진" width="800" height="1200" loading="lazy" decoding="async" data-kec-media="about.ceoPhoto">
           <span class="ceo-seal">SINCE<br><b>2016</b></span>
           <figcaption>
-            <span class="ceo-role">대표 · CEO</span>
-            <strong>채종병</strong>
-            <span class="ceo-meta">前 (주)건물반장 대표 · 청소 현장 경력 17년</span>
-            <span class="ceo-certs">집합건물관리사 1급 · 청소전문관리사 1급 · 냉난방기유지보수관리사 1급<br>부동산자산관리사 1급 · 방화관리사 2급</span>
+            <span class="ceo-role" data-kec-text="about.ceoRole">대표 · CEO</span>
+            <strong data-kec-text="about.ceoName">채종병</strong>
+            <span class="ceo-meta" data-kec-text="about.ceoMeta">前 (주)건물반장 대표 · 청소 현장 경력 17년</span>
+            <span class="ceo-certs" data-kec-text="about.ceoCerts">집합건물관리사 1급 · 청소전문관리사 1급 · 냉난방기유지보수관리사 1급<br>부동산자산관리사 1급 · 방화관리사 2급</span>
           </figcaption>
         </figure>
 
@@ -371,16 +371,16 @@
         </div>
 
         <div class="biz-card reveal" data-reveal style="--d:3">
-          <h3>사업장 안내</h3>
+          <h3 data-kec-text="about.bizTitle">사업장 안내</h3>
           <dl>
-            <div><dt>상호</dt><dd>코리아 에코크린</dd></div>
-            <div><dt>대표</dt><dd>채종병</dd></div>
-            <div><dt>사업자등록번호</dt><dd>281-46-00169</dd></div>
-            <div><dt>개업일</dt><dd>2016년 3월 3일</dd></div>
-            <div><dt>주소</dt><dd>서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동)</dd></div>
-            <div><dt>전화</dt><dd><a href="tel:0507-1317-8369">0507-1317-8369</a></dd></div>
-            <div><dt>팩스</dt><dd>0504-037-8369</dd></div>
-            <div><dt>이메일</dt><dd><a href="mailto:koreaecoclean@naver.com">koreaecoclean@naver.com</a></dd></div>
+            <div><dt>상호</dt><dd data-kec-text="about.biz.company">코리아 에코크린</dd></div>
+            <div><dt>대표</dt><dd data-kec-text="about.biz.ceo">채종병</dd></div>
+            <div><dt>사업자등록번호</dt><dd data-kec-text="about.biz.bizNumber">281-46-00169</dd></div>
+            <div><dt>개업일</dt><dd data-kec-text="about.biz.openDate">2016년 3월 3일</dd></div>
+            <div><dt>주소</dt><dd data-kec-text="about.biz.address">서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동)</dd></div>
+            <div><dt>전화</dt><dd data-kec-text="about.biz.phone"><a href="tel:0507-1317-8369">0507-1317-8369</a></dd></div>
+            <div><dt>팩스</dt><dd data-kec-text="about.biz.fax">0504-037-8369</dd></div>
+            <div><dt>이메일</dt><dd data-kec-text="about.biz.email"><a href="mailto:koreaecoclean@naver.com">koreaecoclean@naver.com</a></dd></div>
           </dl>
           <a class="map-link" href="https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%20%EC%96%91%EC%B2%9C%EA%B5%AC%20%EB%82%A8%EB%B6%80%EC%88%9C%ED%99%98%EB%A1%9C36%EA%B8%B8%2030" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
@@ -395,41 +395,41 @@
   <section class="section section-dark" id="history">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow reveal" data-reveal>History</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">2005년부터, 오늘까지</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">한 사람이 현장에서 시작해 지금의 팀이 되기까지. 청소 한 길만 걸어왔습니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="history.eyebrow">History</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="history.title">2005년부터, 오늘까지</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="history.desc">한 사람이 현장에서 시작해 지금의 팀이 되기까지. 청소 한 길만 걸어왔습니다.</p>
       </div>
 
       <ol class="timeline">
         <li class="reveal" data-reveal style="--d:1">
           <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-year">2005.09</span>
-          <h3>청소 실무 경험 시작</h3>
-          <p>청소 현장에서 실무 경험을 시작했습니다.</p>
+          <span class="tl-year" data-kec-text="history.0.year">2005.09</span>
+          <h3 data-kec-text="history.0.title">청소 실무 경험 시작</h3>
+          <p data-kec-text="history.0.desc">청소 현장에서 실무 경험을 시작했습니다.</p>
         </li>
         <li class="reveal" data-reveal style="--d:2">
           <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-year">2006 – 2010</span>
-          <h3>1세대 청소업체 근무</h3>
-          <p>현장관리 · 직원교육 · 1회성 작업을 전담했습니다.</p>
+          <span class="tl-year" data-kec-text="history.1.year">2006 – 2010</span>
+          <h3 data-kec-text="history.1.title">1세대 청소업체 근무</h3>
+          <p data-kec-text="history.1.desc">현장관리 · 직원교육 · 1회성 작업을 전담했습니다.</p>
         </li>
         <li class="reveal" data-reveal style="--d:3">
           <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-year">2010 – 2015</span>
-          <h3>전문 청소 서비스 경험 축적</h3>
-          <p>입주청소 · 준공청소 · 사무실 정기관리를 맡았습니다.</p>
+          <span class="tl-year" data-kec-text="history.2.year">2010 – 2015</span>
+          <h3 data-kec-text="history.2.title">전문 청소 서비스 경험 축적</h3>
+          <p data-kec-text="history.2.desc">입주청소 · 준공청소 · 사무실 정기관리를 맡았습니다.</p>
         </li>
         <li class="reveal is-key" data-reveal style="--d:4">
           <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-year">2016.03.03</span>
-          <h3>코리아에코크린 설립</h3>
-          <p>체계적인 서비스와 고객 중심 관리 시스템을 세웠습니다.</p>
+          <span class="tl-year" data-kec-text="history.3.year">2016.03.03</span>
+          <h3 data-kec-text="history.3.title">코리아에코크린 설립</h3>
+          <p data-kec-text="history.3.desc">체계적인 서비스와 고객 중심 관리 시스템을 세웠습니다.</p>
         </li>
         <li class="reveal" data-reveal style="--d:5">
           <span class="tl-dot" aria-hidden="true"></span>
-          <span class="tl-year">2024</span>
-          <h3>주식회사 건물반장 설립</h3>
-          <p>기업 · 건물관리 서비스로 확장해 토탈 공간관리 솔루션을 제공합니다.</p>
+          <span class="tl-year" data-kec-text="history.4.year">2024</span>
+          <h3 data-kec-text="history.4.title">주식회사 건물반장 설립</h3>
+          <p data-kec-text="history.4.desc">기업 · 건물관리 서비스로 확장해 토탈 공간관리 솔루션을 제공합니다.</p>
         </li>
       </ol>
     </div>
@@ -439,17 +439,17 @@
   <section class="section" id="credentials">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>Credentials</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">자격으로 증명합니다</h2>
-        <p class="section-desc sd-lineup reveal" data-reveal style="--d:2"><span>청소 4개 분야 1급 자격과 2급 방화관리사.</span><span>카드를 누르면 자격증 원본을 크게 볼 수 있습니다.</span></p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="credentials.eyebrow">Credentials</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="credentials.title">자격으로 증명합니다</h2>
+        <p class="section-desc sd-lineup reveal" data-reveal style="--d:2" data-kec-text="credentials.desc"><span>청소 4개 분야 1급 자격과 2급 방화관리사.</span><span>카드를 누르면 자격증 원본을 크게 볼 수 있습니다.</span></p>
       </div>
 
       <ul class="cred-grid">
         <li class="cred-card reveal" data-reveal style="--d:1">
           <span class="cred-kind">1급</span>
-          <h3>집합건물관리사</h3>
-          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value">2025-003186</span></p>
-          <p class="cred-org">한국교육검정원</p>
+          <h3 data-kec-text="credentials.0.name">집합건물관리사</h3>
+          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value" data-kec-text="credentials.0.number">2025-003186</span></p>
+          <p class="cred-org" data-kec-text="credentials.0.org">한국교육검정원</p>
           <button type="button" class="cred-view" data-cert="assets/certs/cert-building.jpg?v=20261124a" data-cert-title="집합건물관리사 1급 (등록번호 2025-003186)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             자격증 보기
@@ -457,9 +457,9 @@
         </li>
         <li class="cred-card reveal" data-reveal style="--d:2">
           <span class="cred-kind">1급</span>
-          <h3>청소전문관리사</h3>
-          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value">2024-006059</span></p>
-          <p class="cred-org">한국교육검정원</p>
+          <h3 data-kec-text="credentials.1.name">청소전문관리사</h3>
+          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value" data-kec-text="credentials.1.number">2024-006059</span></p>
+          <p class="cred-org" data-kec-text="credentials.1.org">한국교육검정원</p>
           <button type="button" class="cred-view" data-cert="assets/certs/cert-cleaning.jpg?v=20261124a" data-cert-title="청소전문관리사 1급 (등록번호 2024-006059)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             자격증 보기
@@ -467,9 +467,9 @@
         </li>
         <li class="cred-card reveal" data-reveal style="--d:3">
           <span class="cred-kind">1급</span>
-          <h3>냉난방기유지보수관리사</h3>
-          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value">2026-002680</span></p>
-          <p class="cred-org">한국교육검정원</p>
+          <h3 data-kec-text="credentials.2.name">냉난방기유지보수관리사</h3>
+          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value" data-kec-text="credentials.2.number">2026-002680</span></p>
+          <p class="cred-org" data-kec-text="credentials.2.org">한국교육검정원</p>
           <button type="button" class="cred-view" data-cert="assets/certs/cert-hvac.jpg?v=20261124a" data-cert-title="냉난방기유지보수관리사 1급 (등록번호 2026-002680)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             자격증 보기
@@ -477,9 +477,9 @@
         </li>
         <li class="cred-card reveal" data-reveal style="--d:4">
           <span class="cred-kind">1급</span>
-          <h3>부동산자산관리사</h3>
-          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value">2026-000862</span></p>
-          <p class="cred-org">한국교육검정원</p>
+          <h3 data-kec-text="credentials.3.name">부동산자산관리사</h3>
+          <p class="cred-num"><span class="cred-num-label">등록번호</span><span class="cred-num-value" data-kec-text="credentials.3.number">2026-000862</span></p>
+          <p class="cred-org" data-kec-text="credentials.3.org">한국교육검정원</p>
           <button type="button" class="cred-view" data-cert="assets/certs/cert-realty.jpg?v=20261124a" data-cert-title="부동산자산관리사 1급 (등록번호 2026-000862)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             자격증 보기
@@ -487,12 +487,12 @@
         </li>
         <li class="cred-card reveal is-plain" data-reveal style="--d:5">
           <span class="cred-kind cred-kind-2">2급</span>
-          <h3>방화관리사</h3>
+          <h3 data-kec-text="services.0.title">방화관리사</h3>
           <p class="cred-num">자격 보유</p>
           <p class="cred-org">건물 안전관리</p>
         </li>
       </ul>
-      <p class="cred-note">※ 자격증 이미지의 생년월일 등 개인정보는 가림 처리했습니다.</p>
+      <p class="cred-note" data-kec-text="credentials.note">※ 자격증 이미지의 생년월일 등 개인정보는 가림 처리했습니다.</p>
     </div>
   </section>
 
@@ -500,9 +500,9 @@
   <section class="section section-soft" id="services">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow reveal" data-reveal>Services</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">업종에 맞춘 12가지 정기청소</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">공간의 쓰임이 다르면 챙겨야 할 곳도 달라집니다. 카드의 <b>+</b> 를 누르면 업종별 실제 작업 범위와 추천 주기를 확인하실 수 있습니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="services.eyebrow">Services</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="services.title">업종에 맞춘 12가지 정기청소</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="services.desc">공간의 쓰임이 다르면 챙겨야 할 곳도 달라집니다. 카드의 <b>+</b> 를 누르면 업종별 실제 작업 범위와 추천 주기를 확인하실 수 있습니다.</p>
       </div>
 
       <div class="services-grid">
@@ -513,8 +513,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M2 13h20"/></svg>
             </div>
           </div>
-          <h3>사무실 정기청소</h3>
-          <p class="service-lead" id="svcLead-1">업무 시간에 지장이 없도록 동선을 고려해 관리합니다. 매일 쌓이는 먼지와 공용 공간의 위생을 꾸준히 잡아 줍니다.</p>
+          <h3 data-kec-text="videos.0.title">사무실 정기청소</h3>
+          <p class="service-lead" id="svcLead-1" data-kec-text="services.0.lead">업무 시간에 지장이 없도록 동선을 고려해 관리합니다. 매일 쌓이는 먼지와 공용 공간의 위생을 꾸준히 잡아 줍니다.</p>
           <button class="service-more" type="button" data-target="svcLead-1" aria-expanded="false" aria-controls="svcLead-1"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>책상·모니터</li>
@@ -546,8 +546,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 8h14"/><path d="M8 3h8"/><rect x="3" y="12" width="18" height="6" rx="2"/></svg>
             </div>
           </div>
-          <h3>병원 · 클리닉 청소</h3>
-          <p class="service-lead" id="svcLead-2">환자가 머무는 공간인 만큼 위생 기준을 높여 관리합니다. 눈에 보이는 곳뿐 아니라 손이 닿는 곳까지 챙깁니다.</p>
+          <h3 data-kec-text="services.1.title">병원 · 클리닉 청소</h3>
+          <p class="service-lead" id="svcLead-2" data-kec-text="services.1.lead">환자가 머무는 공간인 만큼 위생 기준을 높여 관리합니다. 눈에 보이는 곳뿐 아니라 손이 닿는 곳까지 챙깁니다.</p>
           <button class="service-more" type="button" data-target="svcLead-2" aria-expanded="false" aria-controls="svcLead-2"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>진료실</li>
@@ -579,8 +579,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5 12 4l10 5.5-10 5.5z"/><path d="M6 11.8v4.4c0 1.5 2.7 2.8 6 2.8s6-1.3 6-2.8v-4.4"/></svg>
             </div>
           </div>
-          <h3>학원 · 교육시설 청소</h3>
-          <p class="service-lead" id="svcLead-3">수업이 끝난 교실과 자습실을 아이들 눈높이까지 확인합니다. 책상 모서리와 의자 등받이, 화이트보드 받침까지 함께 관리합니다.</p>
+          <h3 data-kec-text="services.2.title">학원 · 교육시설 청소</h3>
+          <p class="service-lead" id="svcLead-3" data-kec-text="services.2.lead">수업이 끝난 교실과 자습실을 아이들 눈높이까지 확인합니다. 책상 모서리와 의자 등받이, 화이트보드 받침까지 함께 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-3" aria-expanded="false" aria-controls="svcLead-3"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>교실·책상</li>
@@ -612,8 +612,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 3v6a2.4 2.4 0 0 0 4.8 0V3"/><path d="M8.6 3v18"/><path d="M17.6 3c-1.4 1.5-2.1 3.3-2.1 5.4 0 1.9.7 3 2.1 3.5V21"/></svg>
             </div>
           </div>
-          <h3>식당 & 레스토랑 청소</h3>
-          <p class="service-lead" id="svcLead-4">홀과 테이블, 기름때가 쌓이는 주방까지 함께 맡습니다. 영업 전후 시간에 맞춰 냄새와 잔여물 없이 마무리합니다.</p>
+          <h3 data-kec-text="services.3.title">식당 & 레스토랑 청소</h3>
+          <p class="service-lead" id="svcLead-4" data-kec-text="services.3.lead">홀과 테이블, 기름때가 쌓이는 주방까지 함께 맡습니다. 영업 전후 시간에 맞춰 냄새와 잔여물 없이 마무리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-4" aria-expanded="false" aria-controls="svcLead-4"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>홀·테이블</li>
@@ -645,8 +645,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M6 12v5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-5"/><path d="M9 8.4c0-1.4 1.3-1.6 1.3-3"/><path d="M13.7 8.4c0-1.4 1.3-1.6 1.3-3"/></svg>
             </div>
           </div>
-          <h3>목욕탕 & 사우나 청소</h3>
-          <p class="service-lead" id="svcLead-5">물때와 습기로 곰팡이가 생기기 쉬운 공간입니다. 탕 주변과 배수구, 탈의실까지 물기를 걷어 내며 관리합니다.</p>
+          <h3 data-kec-text="services.4.title">목욕탕 & 사우나 청소</h3>
+          <p class="service-lead" id="svcLead-5" data-kec-text="services.4.lead">물때와 습기로 곰팡이가 생기기 쉬운 공간입니다. 탕 주변과 배수구, 탈의실까지 물기를 걷어 내며 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-5" aria-expanded="false" aria-controls="svcLead-5"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>탕 주변</li>
@@ -678,8 +678,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M3 9.5v5"/><path d="M17.5 6.5v11"/><path d="M21 9.5v5"/><path d="M6.5 12h11"/></svg>
             </div>
           </div>
-          <h3>헬스장 · 피트니스 청소</h3>
-          <p class="service-lead" id="svcLead-6">땀과 습기가 많은 공간은 냄새와 먼지가 관건입니다. 운동기구 손잡이와 매트까지 손이 닿는 곳을 챙깁니다.</p>
+          <h3 data-kec-text="services.5.title">헬스장 · 피트니스 청소</h3>
+          <p class="service-lead" id="svcLead-6" data-kec-text="services.5.lead">땀과 습기가 많은 공간은 냄새와 먼지가 관건입니다. 운동기구 손잡이와 매트까지 손이 닿는 곳을 챙깁니다.</p>
           <button class="service-more" type="button" data-target="svcLead-6" aria-expanded="false" aria-controls="svcLead-6"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>운동기구</li>
@@ -711,8 +711,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9"/><path d="M3 15h18v5"/><path d="M21 15v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7.2" cy="11.6" r="1.9"/></svg>
             </div>
           </div>
-          <h3>호텔 · 숙박시설 청소</h3>
-          <p class="service-lead" id="svcLead-7">객실과 공용부를 투숙객의 시선으로 점검합니다. 침대 주변 먼지부터 욕실 물때, 복도 카펫까지 순서대로 관리합니다.</p>
+          <h3 data-kec-text="services.6.title">호텔 · 숙박시설 청소</h3>
+          <p class="service-lead" id="svcLead-7" data-kec-text="services.6.lead">객실과 공용부를 투숙객의 시선으로 점검합니다. 침대 주변 먼지부터 욕실 물때, 복도 카펫까지 순서대로 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-7" aria-expanded="false" aria-controls="svcLead-7"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>객실·욕실</li>
@@ -744,8 +744,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-.8 7a3.2 3.2 0 0 1-6.4 0z"/><path d="M12 13.4V20"/><path d="M8.2 20h7.6"/></svg>
             </div>
           </div>
-          <h3>와인바 & 라운지 청소</h3>
-          <p class="service-lead" id="svcLead-8">어두운 조명 아래에서는 먼지와 얼룩이 더 잘 보입니다. 잔과 병을 두는 선반, 테이블 유리와 소파까지 관리합니다.</p>
+          <h3 data-kec-text="services.7.title">와인바 & 라운지 청소</h3>
+          <p class="service-lead" id="svcLead-8" data-kec-text="services.7.lead">어두운 조명 아래에서는 먼지와 얼룩이 더 잘 보입니다. 잔과 병을 두는 선반, 테이블 유리와 소파까지 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-8" aria-expanded="false" aria-controls="svcLead-8"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>바 카운터</li>
@@ -777,8 +777,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14.5c1.7-1.6 3.3-1.6 5 0s3.3 1.6 5 0 3.3-1.6 5 0 3.3 1.6 5 0"/><path d="M2 19c1.7-1.6 3.3-1.6 5 0s3.3 1.6 5 0 3.3-1.6 5 0 3.3 1.6 5 0"/></svg>
             </div>
           </div>
-          <h3>수영장 · 워터존 청소</h3>
-          <p class="service-lead" id="svcLead-9">물과 습기에 오래 노출되는 공간이라 물때와 미끄럼이 문제입니다. 데크와 샤워실, 배수로까지 안전하게 관리합니다.</p>
+          <h3 data-kec-text="services.8.title">수영장 · 워터존 청소</h3>
+          <p class="service-lead" id="svcLead-9" data-kec-text="services.8.lead">물과 습기에 오래 노출되는 공간이라 물때와 미끄럼이 문제입니다. 데크와 샤워실, 배수로까지 안전하게 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-9" aria-expanded="false" aria-controls="svcLead-9"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>풀 데크</li>
@@ -810,8 +810,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16L12 14z"/><path d="M12 14v6"/><path d="M7.6 20h8.8"/></svg>
             </div>
           </div>
-          <h3>테라스 Bar 청소</h3>
-          <p class="service-lead" id="svcLead-10">야외에 면한 공간은 먼지와 빗물 자국이 빨리 쌓입니다. 테이블과 난간, 바닥 홈까지 야외 환경에 맞춰 관리합니다.</p>
+          <h3 data-kec-text="services.9.title">테라스 Bar 청소</h3>
+          <p class="service-lead" id="svcLead-10" data-kec-text="services.9.lead">야외에 면한 공간은 먼지와 빗물 자국이 빨리 쌓입니다. 테이블과 난간, 바닥 홈까지 야외 환경에 맞춰 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-10" aria-expanded="false" aria-controls="svcLead-10"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>테이블·파라솔</li>
@@ -843,8 +843,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v16"/><path d="M13 9h5a1 1 0 0 1 1 1v11"/><path d="M2.5 21h19"/><path d="M7.5 8h2M7.5 12h2M7.5 16h2M16 13h.01M16 17h.01"/></svg>
             </div>
           </div>
-          <h3>건물 관리 · 공용부 청소</h3>
-          <p class="service-lead" id="svcLead-11">입주사와 방문객이 매일 지나는 공간을 맡습니다. 로비와 엘리베이터, 주차장과 계단까지 정해진 순서로 관리합니다.</p>
+          <h3 data-kec-text="services.10.title">건물 관리 · 공용부 청소</h3>
+          <p class="service-lead" id="svcLead-11" data-kec-text="services.10.lead">입주사와 방문객이 매일 지나는 공간을 맡습니다. 로비와 엘리베이터, 주차장과 계단까지 정해진 순서로 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-11" aria-expanded="false" aria-controls="svcLead-11"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>로비</li>
@@ -876,8 +876,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M3 20h4v-4h4v-4h4V8h4"/></svg>
             </div>
           </div>
-          <h3>계단 & 화장실 청소</h3>
-          <p class="service-lead" id="svcLead-12">눈에 덜 띄지만 냄새와 먼지가 먼저 쌓이는 곳입니다. 계단 난간과 모서리, 화장실 줄눈과 배수구까지 관리합니다.</p>
+          <h3 data-kec-text="services.11.title">계단 & 화장실 청소</h3>
+          <p class="service-lead" id="svcLead-12" data-kec-text="services.11.lead">눈에 덜 띄지만 냄새와 먼지가 먼저 쌓이는 곳입니다. 계단 난간과 모서리, 화장실 줄눈과 배수구까지 관리합니다.</p>
           <button class="service-more" type="button" data-target="svcLead-12" aria-expanded="false" aria-controls="svcLead-12"><span>더보기..</span></button>
           <ul class="service-chips">
             <li>계단·난간</li>
@@ -909,15 +909,15 @@
   <section class="section section-dark section-videos" id="videos">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>Field video</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">작업 현장 영상</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">직접 관리하는 사무실의 작업 장면을 짧게 담았습니다. 카드를 누르면 소리와 함께 바로 재생됩니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="videos.eyebrow">Field video</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="videos.title">작업 현장 영상</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="videos.desc">직접 관리하는 사무실의 작업 장면을 짧게 담았습니다. 카드를 누르면 소리와 함께 바로 재생됩니다.</p>
       </div>
 
       <div class="video-grid">
         <article class="video-card reveal" data-reveal style="--d:1">
           <div class="video-frame">
-            <video class="video-el" src="assets/videos/field-1.mp4?v=20261124a" poster="assets/videos/poster-1.jpg?v=20261124a"
+            <video class="video-el" data-kec-media="videos.0.video" src="assets/videos/field-1.mp4?v=20261124a" poster="assets/videos/poster-1.jpg?v=20261124a"
                    preload="none" playsinline muted
                    aria-label="사무실 정기청소 현장 영상"></video>
             <button class="video-play" type="button" aria-label="사무실 정기청소 현장 영상 재생">
@@ -926,12 +926,12 @@
             <span class="video-dur">18초</span>
           </div>
           <h3>사무실 정기청소</h3>
-          <p>관리 중인 사무실 공간을 그대로 담았습니다.</p>
+          <p data-kec-text="videos.0.desc">관리 중인 사무실 공간을 그대로 담았습니다.</p>
         </article>
 
         <article class="video-card reveal" data-reveal style="--d:2">
           <div class="video-frame">
-            <video class="video-el" src="assets/videos/field-2.mp4?v=20261124a" poster="assets/videos/poster-2.jpg?v=20261124a"
+            <video class="video-el" data-kec-media="videos.1.video" src="assets/videos/field-2.mp4?v=20261124a" poster="assets/videos/poster-2.jpg?v=20261124a"
                    preload="none" playsinline muted
                    aria-label="사무실 책상·유리·바닥 청소 현장 영상"></video>
             <button class="video-play" type="button" aria-label="사무실 책상·유리·바닥 청소 현장 영상 재생">
@@ -939,13 +939,13 @@
             </button>
             <span class="video-dur">21초</span>
           </div>
-          <h3>책상 · 유리 · 바닥까지</h3>
-          <p>책상 아래 수납장과 파티션 유리, 바닥까지 직접 닦습니다.</p>
+          <h3 data-kec-text="videos.1.title">책상 · 유리 · 바닥까지</h3>
+          <p data-kec-text="videos.1.desc">책상 아래 수납장과 파티션 유리, 바닥까지 직접 닦습니다.</p>
         </article>
 
         <article class="video-card reveal" data-reveal style="--d:3">
           <div class="video-frame">
-            <video class="video-el" src="assets/videos/field-3.mp4?v=20261124a" poster="assets/videos/poster-3.jpg?v=20261124b"
+            <video class="video-el" data-kec-media="videos.2.video" src="assets/videos/field-3.mp4?v=20261124a" poster="assets/videos/poster-3.jpg?v=20261124b"
                    preload="none" playsinline muted
                    aria-label="사무실 전문팀 작업 현장 영상"></video>
             <button class="video-play" type="button" aria-label="사무실 전문팀 작업 현장 영상 재생">
@@ -953,8 +953,8 @@
             </button>
             <span class="video-dur">23초</span>
           </div>
-          <h3>전문팀의 작업 순서</h3>
-          <p>유리 파티션과 화분, 회의실까지 정해진 순서로 마무리합니다.</p>
+          <h3 data-kec-text="videos.2.title">전문팀의 작업 순서</h3>
+          <p data-kec-text="videos.2.desc">유리 파티션과 화분, 회의실까지 정해진 순서로 마무리합니다.</p>
         </article>
       </div>
     </div>
@@ -964,9 +964,9 @@
   <section class="section" id="gallery">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>Work</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">직접 관리한 현장</h2>
-        <p class="section-desc sd-lineup reveal" data-reveal style="--d:2"><span>말보다 사진이 정확합니다.</span><span>실제로 관리하고 있는 공간을 담았습니다.</span><span>사진을 누르면 그 현장의 블로그 리포트로 이어집니다.</span></p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="gallery.eyebrow">Work</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="gallery.title">직접 관리한 현장</h2>
+        <p class="section-desc sd-lineup reveal" data-reveal style="--d:2" data-kec-text="gallery.desc"><span>말보다 사진이 정확합니다.</span><span>실제로 관리하고 있는 공간을 담았습니다.</span><span>사진을 누르면 그 현장의 블로그 리포트로 이어집니다.</span></p>
       </div>
 
       <div class="coverflow reveal" data-reveal style="--d:3" id="coverflow">
@@ -976,40 +976,40 @@
         <div class="cf-viewport" id="cfViewport" role="region" tabindex="0" aria-label="직접 관리한 현장 사진 — 좌우로 넘겨 보세요">
           <div class="cf-track" id="cfTrack">
             <a class="cf-item" href="https://blog.naver.com/koreaecoclean/224500672469" target="_blank" rel="noopener" data-cat="office" aria-label="사무실 회의실 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-office-meeting.jpg?v=20261204" alt="회의 테이블과 우드 바닥을 관리한 사무실 회의실 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-office-meeting.jpg?v=20261204" data-kec-media="gallery.0.image" alt="회의 테이블과 우드 바닥을 관리한 사무실 회의실 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/koreaecoclean/224500672469" target="_blank" rel="noopener" data-cat="office" aria-label="사무실 업무 데스크 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-office-desk.jpg?v=20261204" alt="업무 데스크와 의자 줄을 정돈한 사무실 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-office-desk.jpg?v=20261204" data-kec-media="gallery.1.image" alt="업무 데스크와 의자 줄을 정돈한 사무실 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986" target="_blank" rel="noopener" data-cat="clinic" aria-label="병원 진료실 복도 현장 사진 — 블로그 보기">
-              <img src="assets/photos/work-clinic.jpg?v=20261204" alt="진료실과 대기 공간으로 이어지는 병원 복도 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-clinic.jpg?v=20261204" data-kec-media="gallery.2.image" alt="진료실과 대기 공간으로 이어지는 병원 복도 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986/224499149234" target="_blank" rel="noopener" data-cat="academy" aria-label="학원 강의실 책걸상 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-academy.jpg?v=20261204" alt="강의실 책걸상과 칠판을 관리한 학원 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-academy.jpg?v=20261204" data-kec-media="gallery.3.image" alt="강의실 책걸상과 칠판을 관리한 학원 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986/224500648488" target="_blank" rel="noopener" data-cat="restaurant" aria-label="식당 홀 테이블 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-restaurant-hall.jpg?v=20261204" alt="홀 테이블과 의자를 정돈한 식당 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-restaurant-hall.jpg?v=20261204" data-kec-media="gallery.4.image" alt="홀 테이블과 의자를 정돈한 식당 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986/224500648488" target="_blank" rel="noopener" data-cat="restaurant" aria-label="식당 주방 배수로 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-restaurant-kitchen.jpg?v=20261204" alt="주방 바닥 배수로와 작업대를 세척한 식당 주방 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-restaurant-kitchen.jpg?v=20261204" data-kec-media="gallery.5.image" alt="주방 바닥 배수로와 작업대를 세척한 식당 주방 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/na0193/224497687757" target="_blank" rel="noopener" data-cat="sauna" aria-label="목욕탕 사우나 좌판 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-sauna.jpg?v=20261204" alt="사우나 좌판과 배수구를 관리한 목욕탕 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-sauna.jpg?v=20261204" data-kec-media="gallery.6.image" alt="사우나 좌판과 배수구를 관리한 목욕탕 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/na0193/224500692828" target="_blank" rel="noopener" data-cat="gym" aria-label="헬스장 운동기구 존 현장 사진 — 블로그 현장 리포트 보기">
-              <img src="assets/photos/work-gym.jpg?v=20261204" alt="운동기구 줄과 바닥을 관리한 헬스장 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-gym.jpg?v=20261204" data-kec-media="gallery.7.image" alt="운동기구 줄과 바닥을 관리한 헬스장 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986" target="_blank" rel="noopener" data-cat="lounge" aria-label="와인바 라운지 소파 현장 사진 — 블로그 보기">
-              <img src="assets/photos/work-lounge.jpg?v=20261204" alt="곡선 소파와 테이블을 정돈한 라운지 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-lounge.jpg?v=20261204" data-kec-media="gallery.8.image" alt="곡선 소파와 테이블을 정돈한 라운지 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986" target="_blank" rel="noopener" data-cat="pool" aria-label="수영장 인피니티 풀 현장 사진 — 블로그 보기">
-              <img src="assets/photos/work-pool.jpg?v=20261204" alt="야경이 보이는 인피니티 풀 데크 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-pool.jpg?v=20261204" data-kec-media="gallery.9.image" alt="야경이 보이는 인피니티 풀 데크 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986" target="_blank" rel="noopener" data-cat="building" aria-label="건물 공용부 복도 현장 사진 — 블로그 보기">
-              <img src="assets/photos/work-building.jpg?v=20261204" alt="공용부 복도와 난간을 관리한 건물 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-building.jpg?v=20261204" data-kec-media="gallery.10.image" alt="공용부 복도와 난간을 관리한 건물 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
             <a class="cf-item" href="https://blog.naver.com/chaejb1986" target="_blank" rel="noopener" data-cat="stairs" aria-label="계단 난간 현장 사진 — 블로그 보기">
-              <img src="assets/photos/work-stairs.jpg?v=20261204" alt="화강석 계단과 난간을 관리한 계단 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
+              <img src="assets/photos/work-stairs.jpg?v=20261204" data-kec-media="gallery.11.image" alt="화강석 계단과 난간을 관리한 계단 청소 현장" width="1000" height="1150" loading="lazy" decoding="async">
             </a>
           </div>
         </div>
@@ -1017,7 +1017,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </div>
-      <p class="gallery-note">※ 현장의 요청에 따라 촬영한 실제 작업 사진입니다.</p>
+      <p class="gallery-note" data-kec-text="gallery.note">※ 현장의 요청에 따라 촬영한 실제 작업 사진입니다.</p>
     </div>
   </section>
 
@@ -1025,9 +1025,9 @@
   <section class="section" id="contents">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow reveal" data-reveal>Field report</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">현장 소식</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">매일 발행하는 <b>블로그 현장 리포트</b>와 <b>인스타그램 카드뉴스</b>를 한곳에 모았습니다. 탭을 눌러 구분해서 보세요.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="contents.eyebrow">Field report</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="contents.title">현장 소식</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="contents.desc">매일 발행하는 <b>블로그 현장 리포트</b>와 <b>인스타그램 카드뉴스</b>를 한곳에 모았습니다. 탭을 눌러 구분해서 보세요.</p>
       </div>
 
       <div class="contents-tabs reveal" data-reveal role="tablist" aria-label="현장 소식 구분">
@@ -1173,9 +1173,9 @@
   <section class="section monitor" id="monitoring">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>Customer Monitoring</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">고객 만족 모니터링</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">
+        <span class="eyebrow reveal" data-reveal data-kec-text="monitoring.eyebrow">Customer Monitoring</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="monitoring.title">고객 만족 모니터링</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="monitoring.desc">
           현장에서 먼저 발견하고, 먼저 조치한 뒤 <b>사진과 함께 카톡으로 보고</b>드립니다.
           궁금한 점은 그 자리에서 답장으로 확인하시고, 다음 날 아침에도 같은 기준으로 이어집니다.
         </p>
@@ -1426,9 +1426,9 @@
   <section class="section section-soft" id="area">
     <div class="container area-wrap">
       <div class="area-text">
-        <span class="eyebrow reveal" data-reveal>Service Area</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">서울·인천·경기 일대까지 직접 방문해 관리합니다</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">본사는 서울 양천구 신월동에 있습니다. 아래 지역은 저희 팀이 직접 찾아가 관리하며, 목록에 없는 인근 지역도 상담 때 확인해 드립니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="area.eyebrow">Service Area</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="area.title">서울·인천·경기 일대까지 직접 방문해 관리합니다</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="area.desc">본사는 서울 양천구 신월동에 있습니다. 아래 지역은 저희 팀이 직접 찾아가 관리하며, 목록에 없는 인근 지역도 상담 때 확인해 드립니다.</p>
         <ul class="area-tags reveal" data-reveal style="--d:3">
           <li>서울 전지역</li>
           <li>인천광역시</li>
@@ -1447,11 +1447,11 @@
 
       <aside class="area-map reveal" data-reveal style="--d:2">
         <div class="area-map-head">
-          <h3>코리아 에코크린</h3>
-          <p>서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동)</p>
+          <h3 data-kec-text="area.mapTitle">코리아 에코크린</h3>
+          <p data-kec-text="area.mapAddress">서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동)</p>
         </div>
         <a class="area-map-art" href="https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%20%EC%96%91%EC%B2%9C%EA%B5%AC%20%EB%82%A8%EB%B6%80%EC%88%9C%ED%99%98%EB%A1%9C36%EA%B8%B8%2030" target="_blank" rel="noopener" aria-label="네이버 지도에서 코리아 에코크린 위치 열기 (새 창)">
-          <img src="assets/naver-map-sinwol.jpg?v=20261204f" alt="코리아 에코크린 위치 — 서울 양천구 남부순환로36길 30(신월동) 일대 네이버 지도" width="960" height="540" loading="lazy" decoding="async">
+          <img src="assets/naver-map-sinwol.jpg?v=20261204f" data-kec-media="area.mapImage" alt="코리아 에코크린 위치 — 서울 양천구 남부순환로36길 30(신월동) 일대 네이버 지도" width="960" height="540" loading="lazy" decoding="async">
           <span class="map-open">지도 크게 보기</span>
         </a>
         <a class="map-cta" href="https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%20%EC%96%91%EC%B2%9C%EA%B5%AC%20%EB%82%A8%EB%B6%80%EC%88%9C%ED%99%98%EB%A1%9C36%EA%B8%B8%2030" target="_blank" rel="noopener">
@@ -1466,33 +1466,33 @@
   <section class="section" id="faq">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>FAQ</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">자주 묻는 질문</h2>
+        <span class="eyebrow reveal" data-reveal data-kec-text="faq.eyebrow">FAQ</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="faq.title">자주 묻는 질문</h2>
       </div>
       <div class="faq reveal" data-reveal style="--d:2">
         <details>
-          <summary>영업 외 시간이나 새벽에 작업할 때 출입·보안은 어떻게 하나요?</summary>
-          <div class="faq-body"><p>현장마다 정한 방식대로 출입합니다. 열쇠·카드키를 맡기시거나 경비실에 작업 시간을 등록해 두시면 그 기준에 맞춰 드나들고, 필요하면 관리인 입회로 진행합니다. 작업이 끝나면 문단속을 확인하고 완료 사진과 함께 알려드립니다.</p></div>
+          <summary data-kec-text="faq.0.q">영업 외 시간이나 새벽에 작업할 때 출입·보안은 어떻게 하나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.0.a">현장마다 정한 방식대로 출입합니다. 열쇠·카드키를 맡기시거나 경비실에 작업 시간을 등록해 두시면 그 기준에 맞춰 드나들고, 필요하면 관리인 입회로 진행합니다. 작업이 끝나면 문단속을 확인하고 완료 사진과 함께 알려드립니다.</p></div>
         </details>
         <details>
-          <summary>담당 팀이 자주 바뀌지 않나요?</summary>
-          <div class="faq-body"><p>현장마다 담당 팀을 정해 두고 같은 팀이 계속 관리합니다. 부득이하게 담당자가 바뀌어야 할 때는 작업 순서와 쓰는 약품, 주의할 곳을 문서로 정리해 인수인계합니다.</p></div>
+          <summary data-kec-text="faq.1.q">담당 팀이 자주 바뀌지 않나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.1.a">현장마다 담당 팀을 정해 두고 같은 팀이 계속 관리합니다. 부득이하게 담당자가 바뀌어야 할 때는 작업 순서와 쓰는 약품, 주의할 곳을 문서로 정리해 인수인계합니다.</p></div>
         </details>
         <details>
-          <summary>방문견적 비용이 드나요? 진행은 어떻게 되나요?</summary>
-          <div class="faq-body"><p>방문견적은 무료입니다. 공간 종류와 규모, 원하시는 관리 주기를 알려 주시면 방문 일정을 잡고, 현장을 확인한 뒤 작업 범위와 견적서를 정리해 드립니다. 견적을 받은 뒤 바로 계약하실 필요는 없습니다.</p></div>
+          <summary data-kec-text="faq.2.q">방문견적 비용이 드나요? 진행은 어떻게 되나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.2.a">방문견적은 무료입니다. 공간 종류와 규모, 원하시는 관리 주기를 알려 주시면 방문 일정을 잡고, 현장을 확인한 뒤 작업 범위와 견적서를 정리해 드립니다. 견적을 받은 뒤 바로 계약하실 필요는 없습니다.</p></div>
         </details>
         <details>
-          <summary>관리 주기나 범위를 중간에 바꿀 수 있나요?</summary>
-          <div class="faq-body"><p>가능합니다. 매일부터 주 1회, 격주 1회까지 현장에 맞춰 정하고, 사용 인원이나 오염 정도가 달라지면 주기와 범위를 다시 조정합니다. 바꾸실 때는 상담으로 정리해 드립니다.</p></div>
+          <summary data-kec-text="faq.3.q">관리 주기나 범위를 중간에 바꿀 수 있나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.3.a">가능합니다. 매일부터 주 1회, 격주 1회까지 현장에 맞춰 정하고, 사용 인원이나 오염 정도가 달라지면 주기와 범위를 다시 조정합니다. 바꾸실 때는 상담으로 정리해 드립니다.</p></div>
         </details>
         <details>
-          <summary>세금계산서 발행과 결제는 어떻게 진행되나요?</summary>
-          <div class="faq-body"><p>사업자등록증 기준으로 세금계산서를 발행합니다. 청구 주기와 지급일, 부가세 포함 여부는 상담 때 정해 계약서에 적습니다.</p></div>
+          <summary data-kec-text="faq.4.q">세금계산서 발행과 결제는 어떻게 진행되나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.4.a">사업자등록증 기준으로 세금계산서를 발행합니다. 청구 주기와 지급일, 부가세 포함 여부는 상담 때 정해 계약서에 적습니다.</p></div>
         </details>
         <details>
-          <summary>배상책임보험도 가입되어 있나요?</summary>
-          <div class="faq-body"><p>배상책임보험은 상담 후 가입 가능합니다. 필요하신 경우 상담 시 말씀해 주시면 안내해 드립니다.</p></div>
+          <summary data-kec-text="faq.5.q">배상책임보험도 가입되어 있나요?</summary>
+          <div class="faq-body"><p data-kec-text="faq.5.a">배상책임보험은 상담 후 가입 가능합니다. 필요하신 경우 상담 시 말씀해 주시면 안내해 드립니다.</p></div>
         </details>
       </div>
     </div>
@@ -1502,23 +1502,23 @@
   <section class="section booking" id="booking">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow reveal" data-reveal>Booking</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">방문견적 · 예약 상담</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">아래 내용을 적고 <b>상담 신청하기</b>를 누르면 문자 앱이 열리고, 내용이 그대로 담깁니다. 문자 앱이 열리지 않으면 <b>내용 복사</b> 후 0507-1317-8369로 보내 주시거나 바로 전화 주세요. <b>카카오톡 1:1 실시간 상담</b>으로도 편하게 문의하실 수 있습니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="booking.eyebrow">Booking</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="booking.title">방문견적 · 예약 상담</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="booking.desc">아래 내용을 적고 <b>상담 신청하기</b>를 누르면 문자 앱이 열리고, 내용이 그대로 담깁니다. 문자 앱이 열리지 않으면 <b>내용 복사</b> 후 0507-1317-8369로 보내 주시거나 바로 전화 주세요. <b>카카오톡 1:1 실시간 상담</b>으로도 편하게 문의하실 수 있습니다.</p>
       </div>
 
       <div class="event-card reveal" data-reveal style="--d:1">
         <div class="event-card-main">
-          <span class="event-card-tag">SPECIAL EVENT</span>
+          <span class="event-card-tag" data-kec-text="booking.eventTag">SPECIAL EVENT</span>
           <h3>무료 상담 후 <em>1년 정기청소 계약</em> 체결 시<br><strong>대청소 무료 진행</strong></h3>
-          <p>방문견적 상담은 무료입니다. 상담 후 1년 정기청소 계약을 체결하시면 대청소를 무료로 진행해 드립니다.</p>
+          <p data-kec-text="booking.eventDesc">방문견적 상담은 무료입니다. 상담 후 1년 정기청소 계약을 체결하시면 대청소를 무료로 진행해 드립니다.</p>
         </div>
         <div class="event-card-side">
           <a class="btn btn-event" href="#bookingForm">이벤트 상담 신청
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </a>
           <a class="event-card-call" href="tel:0507-1317-8369">전화 0507-1317-8369</a>
-          <span class="event-card-note">이벤트 기간과 세부 조건은 상담 시 안내드립니다.</span>
+          <span class="event-card-note" data-kec-text="booking.eventNote">이벤트 기간과 세부 조건은 상담 시 안내드립니다.</span>
         </div>
       </div>
 
@@ -1632,8 +1632,8 @@
       <div class="inquiries-head">
         <div class="inquiries-head-main">
           <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>실시간 접수 현황</span>
-          <h2 class="section-title" id="liveInquiriesTitle">실시간 견적 문의 현황</h2>
-          <p class="section-desc">수도권 주요 업무·상권에서 정기청소 문의가 접수되고 있습니다. <b>최신 접수 순서</b>로 확인하세요.</p>
+          <h2 class="section-title" id="liveInquiriesTitle" data-kec-text="live.title">실시간 견적 문의 현황</h2>
+          <p class="section-desc" data-kec-text="live.desc">수도권 주요 업무·상권에서 정기청소 문의가 접수되고 있습니다. <b>최신 접수 순서</b>로 확인하세요.</p>
         </div>
         <div class="inquiry-tabs" role="tablist" aria-label="접수 날짜 선택">
           <button type="button" class="inquiry-tab is-active" id="tabToday" role="tab" aria-selected="true" aria-controls="inquiryPanel" data-day="0">
@@ -1656,7 +1656,7 @@
         <ol class="inquiry-list" id="inquiryList"></ol>
         <noscript><p class="inquiry-empty">실시간 접수 현황은 브라우저에서 자바스크립트가 켜져 있을 때 표시됩니다.</p></noscript>
         <p class="inquiry-sum" id="inquirySummary">오늘 접수 10건 · 최신 접수 순</p>
-        <p class="inquiry-note">※ 고객 개인정보 보호를 위해 성함과 연락처 일부는 비공개(*) 처리되며, 주요 상담 유형 예시를 바탕으로 구성되었습니다. 이 브라우저에서 보낸 상담은 내 화면에만 표시됩니다.</p>
+        <p class="inquiry-note" data-kec-text="live.note">※ 고객 개인정보 보호를 위해 성함과 연락처 일부는 비공개(*) 처리되며, 주요 상담 유형 예시를 바탕으로 구성되었습니다. 이 브라우저에서 보낸 상담은 내 화면에만 표시됩니다.</p>
       </div>
     </div>
   </section>
@@ -1665,8 +1665,8 @@
   <section class="cta-band">
     <div class="container cta-inner">
       <div class="cta-text reveal" data-reveal>
-        <h2>이미 다른 업체에<br>맡기고 계신가요?</h2>
-        <p>지금 하고 있는 작업 범위와 주기만 알려 주시면, 빠져 있는 곳이 있는지 현장에서 함께 확인해 드립니다. 비교 점검만 받아보셔도 좋습니다.</p>
+        <h2 data-kec-text="cta.title">이미 다른 업체에<br>맡기고 계신가요?</h2>
+        <p data-kec-text="cta.desc">지금 하고 있는 작업 범위와 주기만 알려 주시면, 빠져 있는 곳이 있는지 현장에서 함께 확인해 드립니다. 비교 점검만 받아보셔도 좋습니다.</p>
       </div>
       <div class="cta-actions reveal" data-reveal style="--d:2">
         <a class="cta-phone" href="tel:0507-1317-8369">
@@ -1681,9 +1681,9 @@
   <section class="section clients" id="clients">
     <div class="container">
       <div class="section-head center">
-        <span class="eyebrow reveal" data-reveal>Partners &amp; Clients</span>
-        <h2 class="section-title reveal" data-reveal style="--d:1">함께해 온 주요 고객사</h2>
-        <p class="section-desc reveal" data-reveal style="--d:2">믿고 맡겨 주신 기업·기관과 지금도 함께하고 있는 파트너까지. 로고 한 줄마다 관리해 온 현장이 하나씩 있습니다.</p>
+        <span class="eyebrow reveal" data-reveal data-kec-text="clients.eyebrow">Partners &amp; Clients</span>
+        <h2 class="section-title reveal" data-reveal style="--d:1" data-kec-text="clients.title">함께해 온 주요 고객사</h2>
+        <p class="section-desc reveal" data-reveal style="--d:2" data-kec-text="clients.desc">믿고 맡겨 주신 기업·기관과 지금도 함께하고 있는 파트너까지. 로고 한 줄마다 관리해 온 현장이 하나씩 있습니다.</p>
       </div>
     </div>
     <div class="clients-rail" aria-label="주요 고객사 로고">
@@ -1830,21 +1830,21 @@
         <img src="assets/logo.png" alt="코리아 에코크린 로고" width="56" height="56" loading="lazy">
         <div>
           <strong>코리아 에코크린</strong>
-          <p>사람이 오래 머무는 공간을<br>매일 같은 기준으로 관리합니다.</p>
+          <p data-kec-text="footer.tagline">사람이 오래 머무는 공간을<br>매일 같은 기준으로 관리합니다.</p>
         </div>
       </div>
 
       <div class="footer-info">
-        <h4>사업장 정보</h4>
+        <h4 data-kec-text="footer.infoTitle">사업장 정보</h4>
         <dl>
-          <div><dt>상호</dt><dd>코리아 에코크린</dd></div>
-          <div><dt>대표</dt><dd>채종병</dd></div>
-          <div><dt>사업자등록번호</dt><dd>281-46-00169</dd></div>
-          <div><dt>개업일</dt><dd>2016년 3월 3일</dd></div>
-          <div><dt>주소</dt><dd>서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동, 행운연립)</dd></div>
-          <div><dt>전화</dt><dd><a href="tel:0507-1317-8369">0507-1317-8369</a></dd></div>
-          <div><dt>팩스</dt><dd>0504-037-8369</dd></div>
-          <div><dt>이메일</dt><dd><a href="mailto:koreaecoclean@naver.com">koreaecoclean@naver.com</a></dd></div>
+          <div><dt>상호</dt><dd data-kec-text="footer.company">코리아 에코크린</dd></div>
+          <div><dt>대표</dt><dd data-kec-text="footer.ceo">채종병</dd></div>
+          <div><dt>사업자등록번호</dt><dd data-kec-text="footer.bizNumber">281-46-00169</dd></div>
+          <div><dt>개업일</dt><dd data-kec-text="footer.openDate">2016년 3월 3일</dd></div>
+          <div><dt>주소</dt><dd data-kec-text="footer.address">서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가(신월동, 행운연립)</dd></div>
+          <div><dt>전화</dt><dd data-kec-text="footer.phone"><a href="tel:0507-1317-8369">0507-1317-8369</a></dd></div>
+          <div><dt>팩스</dt><dd data-kec-text="footer.fax">0504-037-8369</dd></div>
+          <div><dt>이메일</dt><dd data-kec-text="footer.email"><a href="mailto:koreaecoclean@naver.com">koreaecoclean@naver.com</a></dd></div>
         </dl>
       </div>
 
@@ -1878,7 +1878,7 @@
 
     <div class="footer-bottom">
       <span>© <span id="year">2026</span> 코리아 에코크린. All rights reserved.</span>
-      <span>사무실·병원·상가·헬스장 정기청소 전문</span>
+      <span data-kec-text="footer.bottom">사무실·병원·상가·헬스장 정기청소 전문</span>
     </div>
   </div>
 </footer>

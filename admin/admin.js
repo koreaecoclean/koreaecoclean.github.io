@@ -157,8 +157,18 @@
     }
   }
 
-  function startSession() {
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ at: Date.now() })); } catch (error) { /* 무시 */ }
+  /* 이 탭에서 이미 비밀번호를 넣었으면 그 값을 함께 기억합니다(시트 저장·조회에 필요). */
+  function sessionPin() {
+    try {
+      var session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      return session && session.pin ? String(session.pin) : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function startSession(pin) {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ at: Date.now(), pin: String(pin || '') })); } catch (error) { /* 무시 */ }
   }
 
   function lockApp() {
@@ -174,7 +184,7 @@
     doc.body.classList.remove('locked');
     $('gate').hidden = true;
     $('app').hidden = false;
-    startSession();
+    startSession(state.pin);
   }
 
   var attempts = { count: 0, blockedUntil: 0 };
@@ -343,7 +353,7 @@
       if (!event || !event.t) return;
       if (!map.has(event.id)) map.set(event.id, event);
     });
-    return Array.prototype.slice.call(map.values()).sort(function (a, b) { return b.t - a.t; });
+    return Array.from(map.values()).sort(function (a, b) { return b.t - a.t; });
   }
 
   function reload(silent) {
@@ -689,6 +699,10 @@
   }
 
   function saveConfig() {
+    if (!state.pin) {
+      toast('관리자 비밀번호를 다시 넣어야 구글 시트에 저장됩니다. 페이지를 새로 열어 비밀번호를 넣어 주세요.', 'err');
+      return;
+    }
     var cfg = collectForm();
     var buttons = [$('saveBtn'), $('saveBtn2')];
     buttons.forEach(function (button) { if (button) button.disabled = true; });
@@ -1037,6 +1051,8 @@
     } catch (error) { /* 무시 */ }
 
     if (sessionValid()) {
+      var savedPin = sessionPin();
+      if (savedPin) { state.pin = savedPin; KEC.setPin(savedPin); }
       unlockApp();
       start();
     } else {
