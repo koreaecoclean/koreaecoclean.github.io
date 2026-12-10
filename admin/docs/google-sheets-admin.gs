@@ -350,7 +350,7 @@ function writeRevenue_(rows, syncedAt) {
       var row = rows[i] || {};
       values.push([
         String(row.id || ''),
-        String(row.date || ''),
+        toDateText_(row.date),
         String(row.client || ''),
         String(row.site || ''),
         String(row.code || ''),
@@ -359,8 +359,8 @@ function writeRevenue_(rows, syncedAt) {
         toNumber_(row.leaderPay),
         toNumber_(row.otherCost),
         toNumber_(row.net),
-        String(row.start || ''),
-        String(row.end || ''),
+        toDateText_(row.start),
+        toDateText_(row.end),
         String(row.status || ''),
         String(syncedAt)
       ]);
@@ -385,7 +385,7 @@ function readRevenue_() {
     if (!String(row[0] || '') && !String(row[3] || '')) continue;
     out.push({
       id: String(row[0] || ''),
-      date: String(row[1] || ''),
+      date: toDateText_(row[1]),
       client: String(row[2] || ''),
       site: String(row[3] || ''),
       code: String(row[4] || ''),
@@ -394,8 +394,8 @@ function readRevenue_() {
       leaderPay: toNumber_(row[7]),
       otherCost: toNumber_(row[8]),
       net: toNumber_(row[9]),
-      start: String(row[10] || ''),
-      end: String(row[11] || ''),
+      start: toDateText_(row[10]),
+      end: toDateText_(row[11]),
       status: String(row[12] || ''),
       syncedAt: String(row[13] || '')
     });
@@ -412,6 +412,14 @@ function readRevenueMeta_() {
 function toNumber_(value) {
   var n = Number(String(value == null ? 0 : value).replace(/[^0-9.-]/g, ''));
   return isFinite(n) ? Math.round(n) : 0;
+}
+
+/* 날짜 칸 — 시트가 날짜로 바꿔 놓았으면 yyyy-MM-dd 글자로 돌려줍니다. */
+function toDateText_(value) {
+  if (value instanceof Date) return Utilities.formatDate(value, TIMEZONE, 'yyyy-MM-dd');
+  var text = String(value == null ? '' : value).trim();
+  var found = /^(\d{4}-\d{2}-\d{2})/.exec(text);
+  return found ? found[1] : text;
 }
 
 /* ------------------------------------------------------------ */
