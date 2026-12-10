@@ -4618,18 +4618,24 @@ button { font-family: inherit; }
     object-fit: cover;
     object-position: center;
   }
+  /* 영상 장면이 밝은 순간에도 위쪽 버튼이 묻히지 않도록 살짝 진하게 */
+  .hero-ctrl { background: rgba(6, 18, 38, .62); }
+  .hero-video-tag { background: rgba(6, 18, 38, .62); }
 
   /* 영상 위 배지·버튼은 화면 가장자리에서 조금 안쪽으로 */
   .hero-video-tag { top: clamp(18px, 2.4vw, 32px); left: clamp(20px, 2.6vw, 40px); }
   .hero-controls { top: clamp(18px, 2.4vw, 32px); right: clamp(20px, 2.6vw, 40px); }
+  /* 영상 장면이 밝아도 글자가 뜨도록 */
+  .hero-video h1 { text-shadow: 0 3px 22px rgba(3, 12, 26, .78), 0 1px 3px rgba(3, 12, 26, .55); }
 
-  /* 영상 장면이 밝아도 제목이 읽히도록 아래쪽 스크림을 조금 더 진하게 */
+  /* 영상 장면이 밝아도 제목이 확실히 읽히도록 아래쪽에 남색 스크림 */
   .hero-title {
-    padding: clamp(72px, 15vh, 170px) 0 clamp(30px, 6vh, 62px);
+    padding: clamp(84px, 17vh, 190px) 0 clamp(30px, 6vh, 62px);
     background: linear-gradient(to top,
-      rgba(3, 12, 26, .96) 0%,
-      rgba(3, 12, 26, .78) 34%,
-      rgba(4, 16, 32, .32) 68%,
+      rgba(3, 12, 26, .97) 0%,
+      rgba(3, 12, 26, .90) 24%,
+      rgba(3, 12, 26, .62) 46%,
+      rgba(4, 16, 32, .22) 72%,
       rgba(4, 16, 32, 0) 100%);
   }
 }
