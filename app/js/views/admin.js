@@ -3155,6 +3155,38 @@ export function createAdminView(container) {  const state = {
   async function generatePayoutsForMonth(button) {
     if (state.busy) return;
     const month = billingMonthKey(state.billing.month || '');
+    // v2.39.0 — 일할 정산은 실제 청소 기록으로 계산합니다. 기록이 덜 잡힌 업장을 먼저 알려
+    //  대표가 기록을 채운 뒤 만들지 고를 수 있게 합니다(도급가보다 적게 만들어지는 일 방지).
+    const preview = await store.settlementBoard({ month }, { actor: state.session }).catch(() => null);
+    if (preview) {
+      const partial = preview.rows.filter(
+        (row) => row.price > 0 && row.expected.count > 0 && row.actual > 0 && row.actual < row.expected.count,
+      );
+      const empty = preview.rows.filter((row) => row.price > 0 && row.actual === 0);
+      if (partial.length || empty.length) {
+        const lines = partial
+          .slice(0, 6)
+          .map(
+            (row) => `· ${row.siteName} ${row.actual}/${row.expected.count}회 → ${fmtWon(row.amount)} (도급가 ${fmtWon(row.price)})`,
+          );
+        const ok = await confirmDialog({
+          title: `${billingMonthLabel(month)} 도급 정산을 만들까요?`,
+          message: [
+            partial.length
+              ? `실제 청소 기록이 예정보다 적은 업장 ${partial.length}곳은 그 횟수만큼만 계산됩니다.`
+              : '',
+            ...lines,
+            partial.length > lines.length ? `· 그 밖 ${partial.length - lines.length}곳` : '',
+            empty.length ? `기록이 하나도 없는 ${empty.length}곳은 도급가 전액으로 만듭니다.` : '',
+            '기록이 빠졌다면 [수동 등록]으로 먼저 채워 주세요.',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          confirmLabel: '일할로 정산 만들기',
+        });
+        if (!ok) return;
+      }
+    }
     state.busy = true;
     setBusy(button, true, '만드는 중…');
     try {
