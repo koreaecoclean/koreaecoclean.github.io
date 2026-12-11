@@ -3851,6 +3851,41 @@ export async function verifyAgreementHash(agreement) {
 }
 
 /** 직원 계약 한 건 — 프리랜서(3.3%) · 도급 · 일용직. */
+/**
+ * v2.37.0 — 계약서 체결 증적(작성 위치 · 시간 · 폰 기종 · 폰 번호).
+ *  화면에서 모은 값을 그대로 저장하되, 문자열은 다듬고 숫자는 숫자만 남깁니다.
+ *  값이 하나도 없으면 null(증적 없음)로 둡니다.
+ */
+export function normalizeSignAudit(input) {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  if (!source) return null;
+  const text = (value, max) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
+  const num = (value) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const audit = {
+    at: text(source.at, 40),
+    kst: text(source.kst, 40),
+    lat: num(source.lat),
+    lng: num(source.lng),
+    accuracy: num(source.accuracy),
+    address: text(source.address, 240),
+    geoStatus: text(source.geoStatus, 30),
+    geoError: text(source.geoError, 200),
+    device: text(source.device, 120),
+    deviceModel: text(source.deviceModel, 120),
+    os: text(source.os, 80),
+    browser: text(source.browser, 80),
+    phone: text(source.phone, 40),
+    name: text(source.name, 80),
+    accountId: text(source.accountId, 80),
+    ua: text(source.ua, 400),
+  };
+  const filled = Object.keys(audit).some((key) => audit[key] !== '' && audit[key] !== null);
+  return filled ? audit : null;
+}
+
 export function normalizeStaffContract(input) {
   const source = input && typeof input === 'object' ? input : {};
   const type = STAFF_TYPES[source.employmentType] ? source.employmentType : 'freelancer';
@@ -3906,6 +3941,11 @@ export function normalizeStaffContract(input) {
     // v2.34.0 — 본인이 직접 적은 이메일 · 서류 자동 채움 · 동의 체크 · 메일 발송 결과
     email: toText(source.email),
     consentAt: toText(source.consentAt),
+    // v2.37.0 — 개인정보 활용 동의 시각 · 체결 증적(위치 · 시간 · 기기 · 폰 번호)
+    privacyConsentAt: toText(source.privacyConsentAt),
+    signAudit: normalizeSignAudit(source.signAudit),
+    emailOwnerStatus: toText(source.emailOwnerStatus),
+    emailOwnerAt: toText(source.emailOwnerAt),
     docKind: source.docKind === 'business_license' || source.docKind === 'id_card' ? source.docKind : '',
     docFilledAt: toText(source.docFilledAt),
     emailStatus: toText(source.emailStatus),
@@ -11023,6 +11063,28 @@ export class Store {
 
   /* ---------------- staff contracts (직원 계약 · 직원관리방) ---------------- */
 
+  /**
+   * v2.37.0 — 대표와 직원이 서로 다른 캐시를 보지 않도록, 계약서 화면을 열기 전에
+   * 서버(Supabase)의 최신 계약서 · 업장 금액을 먼저 받아 옵니다.
+   *  · 서버에 붙지 않은 기기(시험 모드 · 오프라인)에서는 아무 것도 하지 않습니다.
+   *  · 오래 걸려도 화면이 멈추지 않게 정해진 시간이 지나면 기기 저장본으로 그립니다.
+   */
+  async refreshFromServer({ force = true, maxMs = 4000 } = {}) {
+    const remote = this.remote;
+    if (!remote || !remote.authorized || typeof remote.tick !== 'function') return { pulled: 0, skipped: true };
+    const run = remote.tick({ force }).catch(() => ({ pulled: 0, error: true }));
+    if (!maxMs || typeof Promise.race !== 'function' || typeof setTimeout !== 'function') return run;
+    let timer = null;
+    const guard = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ pulled: 0, timedOut: true }), maxMs);
+    });
+    try {
+      return await Promise.race([run, guard]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async listStaffContracts({ accountId = null, siteId = null, status = null } = {}, { actor = null } = {}) {
     // 직원은 자기 계약서만 — 다른 직원의 계약·급여는 대표만 봅니다.
     //  v2.18.0 — 부관리자(본부장)는 직원 평가를 위해 명부(이름·담당 현장)를 봅니다. 금액은 지웁니다.
@@ -11770,36 +11832,46 @@ export class Store {
     }
     const now = new Date().toISOString();
     const signature = await this.storeSignature(toText(payload.signature));
+    // v2.37.0 — 직원은 계약서 본문(성명 · 주민/사업자번호 · 주소 · 계좌 · 금액)을 고칠 수 없습니다.
+    //  고치는 것은 최고관리자(대표)만. 화면을 우회해 다른 값을 보내도 저장된 계약 내용이 이깁니다.
+    //  (본인이 올린 서류에서 읽은 값은 saveStaffSelfProfile 로 이미 저장되어 있습니다.)
+    const signerIsStaff = isStaffActor(actor);
+    const keep = (value, fallback) => (signerIsStaff ? fallback : toText(value) || fallback);
     const next = normalizeStaffContract({
       ...contract,
-      // 도급 계약서 — 직원이 직접 확인·입력한 수급인(을) 정보를 함께 저장합니다.
-      name: toText(payload.name) || contract.name,
-      companyName: toText(payload.companyName) || contract.companyName,
-      ceoName: toText(payload.ceoName) || contract.ceoName,
-      phone: toText(payload.phone) || contract.phone,
-      address: toText(payload.address) || contract.address,
-      bizNumber: toText(payload.bizNumber) || contract.bizNumber,
+      // 도급 계약서 — 대표가 확인·입력한 수급인(을) 정보를 함께 저장합니다.
+      name: keep(payload.name, contract.name),
+      companyName: keep(payload.companyName, contract.companyName),
+      ceoName: keep(payload.ceoName, contract.ceoName),
+      phone: keep(payload.phone, contract.phone),
+      address: keep(payload.address, contract.address),
+      bizNumber: keep(payload.bizNumber, contract.bizNumber),
       // v2.32.0 — 사업자등록증이 없는 분은 주민등록번호를 받아 저장합니다(화면 표시는 원본 그대로).
-      residentId: toText(payload.residentId) || contract.residentId,
-      birthDate: toText(payload.birthDate) || contract.birthDate,
-      bankName: toText(payload.bankName) || contract.bankName,
-      bankAccount: toText(payload.bankAccount) || contract.bankAccount,
-      accountHolder: toText(payload.accountHolder) || contract.accountHolder,
+      residentId: keep(payload.residentId, contract.residentId),
+      birthDate: keep(payload.birthDate, contract.birthDate),
+      bankName: keep(payload.bankName, contract.bankName),
+      bankAccount: keep(payload.bankAccount, contract.bankAccount),
+      accountHolder: keep(payload.accountHolder, contract.accountHolder),
       // v2.34.0 — 본인이 직접 적은 이메일 · 동의 체크 시각 · 어떤 서류로 채웠는지
       email: toText(payload.email) || contract.email,
       consentAt: toText(payload.consentAt) || contract.consentAt,
+      // v2.37.0 — 개인정보 활용 동의 시각 · 체결 증적(위치 · 시간 · 기기 · 폰 번호)
+      privacyConsentAt: toText(payload.privacyConsentAt) || contract.privacyConsentAt,
+      signAudit: normalizeSignAudit(payload.signAudit) || contract.signAudit,
       docKind: payload.docKind === 'business_license' || payload.docKind === 'id_card' ? payload.docKind : contract.docKind,
       status: 'signed',
       signature: signature || contract.signature,
       signedDate: toText(payload.signedDate) || todayISO(),
-      signedByName: toText(payload.name) || contract.name,
+      signedByName: signerIsStaff ? contract.name : toText(payload.name) || contract.name,
       signedAt: now,
       updatedAt: now,
       history: withHistory(contract.history, makeHistoryEntry({
         actor: contract.name || '직원',
         action: '직원 계약 체결',
         // v2.32.0 — 동의 체크 후 서명했다는 사실을 이력에 남깁니다.
-        note: `${contract.no} · 서명 ${toText(payload.signedDate) || todayISO()}${toText(payload.consentAt) ? ' · 동의 확인' : ''}`,
+        note: `${contract.no} · 서명 ${toText(payload.signedDate) || todayISO()}${toText(payload.consentAt) ? ' · 계약 내용 동의' : ''}${
+          toText(payload.privacyConsentAt) ? ' · 개인정보 동의' : ''
+        }${payload.signAudit && payload.signAudit.kst ? ` · 작성 ${toText(payload.signAudit.kst)}` : ''}`,
       })),
     });
 
@@ -11820,6 +11892,8 @@ export class Store {
       }
       // v2.33.0 — 동의 체크 없이 저장되는 경로를 막습니다(화면 우회 포함).
       if (!toText(payload.consentAt)) missingSign.push('계약 내용 동의 체크');
+      // v2.37.0 — 개인정보 활용 동의도 필수입니다(대표 지시).
+      if (!toText(payload.privacyConsentAt)) missingSign.push('개인정보 활용 동의 체크');
       // v2.34.0 — 직원 화면에서는 본인 이메일을 직접 적습니다(계약서 PDF를 받을 주소).
       if (isStaffActor(actor) && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(toText(payload.email) || toText(next.email))) {
         missingSign.push('이메일 주소');

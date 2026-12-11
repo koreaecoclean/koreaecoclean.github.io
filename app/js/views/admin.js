@@ -5316,6 +5316,15 @@ export function createAdminView(container) {  const state = {
             : ''
         }
         ${
+          // v2.37.0 — 직원이 올린 신분증 · 사업자등록증 · 통장 사본은 최고관리자(대표)만 봅니다.
+          //  대표 화면 어디서든 이 버튼 한 번으로 직원관리 > 직원 서류 · 계약으로 갑니다.
+          isCeoNow() && SITE_MODE !== 'admin'
+            ? `<button class="btn btn--ghost btn--sm" type="button" data-admin-group-tab="staff" data-staff-docs-jump>
+                 🔐 직원 서류 · 계약 (대표만)
+               </button>`
+            : ''
+        }
+        ${
           isCeoNow()
             ? `<button class="btn btn--ghost btn--sm drive-quick" type="button" data-drive-quick>
                  📤 오늘자 사진 구글 드라이브 업로드${driveCount ? ` (${driveCount})` : ''}

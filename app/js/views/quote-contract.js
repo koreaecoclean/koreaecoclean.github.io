@@ -2434,8 +2434,40 @@ async function sendSignedContract({ contract, collection, actor, role }) {
     sentDate,
     roleLabel: role === 'staff' ? '직원 도급계약서' : '도급계약서',
   });
-  const result = await sendContractPdfEmail({ to, pdf: pdf.blob, fileName, subject, text, contractId: contract.id, collection });
-  await store.markContractEmail(collection, contract.id, { ...mailResultPatch(result), email: to }, { actor }).catch(() => null);
+  // v2.37.0 — 직원이 체결하면 ① 직원에게 계약서 PDF ② 대표에게 체결 알림 + PDF + 작성 증적.
+  const auditLines = role === 'staff' ? signAuditLines(contract.signAudit) : [];
+  const staffText = auditLines.length ? `${text}\n\n[계약서 작성 기록]\n${auditLines.join('\n')}` : text;
+  const result = await sendContractPdfEmail({
+    to,
+    pdf: pdf.blob,
+    fileName,
+    subject,
+    text: staffText,
+    contractId: contract.id,
+    collection,
+    ownerNotice: role === 'staff',
+    auditText: auditLines.join('\n'),
+    contractNo: contract.no,
+    signerName: contract.name || '',
+  });
+  const owner = result.owner || null;
+  await store
+    .markContractEmail(
+      collection,
+      contract.id,
+      {
+        ...mailResultPatch(result),
+        email: to,
+        ...(role === 'staff'
+          ? {
+              emailOwnerStatus: owner ? (owner.ok ? 'sent' : owner.code || 'failed') : '',
+              emailOwnerAt: owner && owner.ok ? new Date().toISOString() : '',
+            }
+          : {}),
+      },
+      { actor },
+    )
+    .catch(() => null);
   return { ...result, blob: pdf.blob, fileName, pageCount: pdf.pageCount };
 }
 
@@ -2461,9 +2493,15 @@ async function autoMailAfterSign({ collection, contract, actor, role, redraw }) 
   }
   try {
     const out = await sendSignedContract({ contract, collection, actor, role });
-    toast(out.ok ? `계약서 PDF를 ${email} 로 보냈습니다.` : `메일을 보내지 못했습니다 — ${out.message}`, {
-      tone: out.ok ? 'default' : 'error',
-      duration: 9000,
+    const ownerNote =
+      role === 'staff' && out.owner
+        ? out.owner.ok
+          ? ' 대표님께도 체결 알림을 보냈습니다.'
+          : ` 대표님 알림은 보내지 못했습니다 — ${out.owner.message || out.owner.code}`
+        : '';
+    toast(out.ok ? `계약서 PDF를 ${email} 로 보냈습니다.${ownerNote}` : `메일을 보내지 못했습니다 — ${out.message}${ownerNote}`, {
+      tone: out.ok && (!out.owner || out.owner.ok || role !== 'staff') ? 'default' : 'error',
+      duration: 11000,
     });
   } catch (error) {
     toast(`메일을 보내지 못했습니다 — ${(error && error.message) || 'PDF 생성 오류'}`, { tone: 'error', duration: 9000 });
@@ -2493,6 +2531,7 @@ function contractCompletionHtml({ contract, role }) {
         <dt>발송일</dt><dd>${esc(sentDate || '-')}</dd>
         <dt>이메일</dt><dd>${esc(email || '없음')}</dd>
         <dt>발송</dt><dd data-mail-status>${esc(mailStatusText(contract))}</dd>
+        ${role === 'staff' ? `<dt>대표 알림</dt><dd data-owner-status>${esc(ownerNoticeText(contract))}</dd>` : ''}
       </dl>
       <div class="btn-row">
         <button class="btn btn--primary btn--sm" type="button" data-doc-action="save-contract-pdf">계약서 PDF 저장</button>
@@ -2502,7 +2541,19 @@ function contractCompletionHtml({ contract, role }) {
     </section>`;
 }
 
-/** 계약서 PDF 저장(내려받기) */
+/**
+ * v2.37.0 — 대표에게 보낸 체결 알림 상태 한 줄.
+ *  · emailOwnerStatus 'sent' → 보냈습니다
+ *  · 발송 경로가 없거나 아직 → 서버가 연결되면 보낸다고 정직하게 안내
+ */
+function ownerNoticeText(contract) {
+  const status = String((contract && contract.emailOwnerStatus) || '');
+  if (status === 'sent') return '대표님께 체결 알림(작성 위치 · 시간 · 기기 · 폰 번호 포함)을 보냈습니다.';
+  if (status) return `대표님 알림을 보내지 못했습니다 — ${(contract && contract.emailOwnerStatus) || ''}. 서버 연결을 확인해 주세요.`;
+  if (contract && contract.emailStatus === 'sent') return '대표님께 체결 알림을 보내는 중입니다.';
+  return '메일 발송 서버가 연결되면 대표님께도 체결 알림이 발송됩니다.';
+}
+
 async function saveContractPdfNow({ contract, role }) {
   try {
     toast('계약서 PDF를 만드는 중입니다…', { duration: 3000 });
@@ -2603,13 +2654,13 @@ function staffGateHtml(contract, { editable }) {
   const head = editable ? `서명 전 확인 — 필수 ${specs.length}항목` : `필수 항목 ${missing.size}개가 비어 있습니다`;
   const note = editable
     ? business
-      ? '사업자 정산입니다. 상호 · 사업자등록번호 · 사업장 주소를 채워 주세요.'
-      : '사업자등록증이 없으면 주민등록번호와 주소(사업장이 없으면 자택 주소)를 적어 주세요.'
+      ? '사업자 정산입니다. 상호 · 사업자등록번호 · 사업장 주소를 대표가 확인해 채웁니다. 비어 있으면 본인 서류(사업자등록증)를 올려 채우거나 대표에게 알려 주세요.'
+      : '사업자등록증이 없으면 주민등록번호와 주소(사업장이 없으면 자택 주소)가 필요합니다. 비어 있으면 본인 서류(신분증)를 올려 채우거나 대표에게 알려 주세요.'
     : contract.status === 'void'
       ? '무효 처리된 계약서입니다. 이 문서는 보관용이고, 새 초안에서 서명합니다.'
       : signed
         ? '이미 체결된 계약서인데 아래 항목이 비어 있습니다. 대표가 [계약서 무효 처리] 후 새 계약서로 다시 서명받아야 합니다.'
-        : '직원이 자기 화면에서 서명할 때 이 항목을 채웁니다. 지금은 비어 있어 서명·체결로 넘어가지 않습니다.';
+        : '직원 화면에서는 이 칸을 고칠 수 없습니다(읽기 전용). 대표가 여기서 채운 뒤 [필수 정보 저장]을 눌러 주세요.';
   return `
     <section class="doc-gate${missing.size ? ' has-missing' : ''}" data-doc-gate>
       <h2 class="doc-gate__title">${esc(head)}</h2>
@@ -2630,10 +2681,18 @@ function staffGateHtml(contract, { editable }) {
           ? `<label class="doc-gate__consent" for="staff-consent">
                <input type="checkbox" id="staff-consent" data-staff-consent>
                <span class="doc-gate__consent-text">
-                 <strong>위 계약 내용을 모두 확인하였으며 이에 동의합니다.</strong>
-                 <em>이 칸을 체크해야 서명·체결할 수 있습니다.</em>
+                 <strong>위 계약 내용을 모두 확인하였으며 이에 동의합니다. (필수)</strong>
+                 <em>이 칸을 체크해야 확인을 보낼 수 있습니다.</em>
                </span>
-             </label>`
+             </label>
+             <label class="doc-gate__consent" for="staff-privacy">
+               <input type="checkbox" id="staff-privacy" data-staff-privacy>
+               <span class="doc-gate__consent-text">
+                 <strong>개인정보 활용에 동의합니다. (필수)</strong>
+                 <em>계약 체결 · 정산 · 본인 확인을 위해 성명 · 연락처 · 주소 · 계좌 · 계약 내용을 보관 · 이용하는 데 동의합니다.</em>
+               </span>
+             </label>
+             <p class="tiny muted doc-gate__order">① 계약서 내용 동의 &nbsp;② 개인정보 활용 동의 &nbsp;③ 전자서명 — 세 가지를 모두 마쳐야 [확인 보내기]가 전송됩니다. 확인을 보내면 대표에게 체결 알림(작성 위치 · 시간 · 기기 · 폰 번호)이 함께 발송됩니다.</p>`
           : ''
       }
       <p class="doc-gate__alert" data-doc-gate-alert hidden></p>
@@ -2705,6 +2764,290 @@ function kstStamp(value) {
   return new Date(time + 9 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
 }
 
+/** v2.37.0 — 별첨 업장 = 계약서 siteIds + 직원 계정에 배정된 업장(중복 제거). */
+export function mergeAnnexSiteIds(contractSiteIds = [], assignedSiteIds = []) {
+  const out = [];
+  for (const id of [...(contractSiteIds || []), ...(assignedSiteIds || [])]) {
+    const value = String(id == null ? '' : id).trim();
+    if (value && !out.includes(value)) out.push(value);
+  }
+  return out;
+}
+
+/** 계약서 작성 시각 — 한국 시간(YYYY-MM-DD HH:mm:ss KST). */
+export function kstAuditStamp(date = new Date()) {
+  const when = date instanceof Date ? date : new Date(date);
+  const time = when.getTime();
+  if (!Number.isFinite(time)) return '';
+  const kst = new Date(time + 9 * 60 * 60 * 1000);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth() + 1)}-${pad(kst.getUTCDate())} ${pad(kst.getUTCHours())}:${pad(
+    kst.getUTCMinutes(),
+  )}:${pad(kst.getUTCSeconds())} KST`;
+}
+
+/**
+ * v2.37.0 — 폰 기종 · OS · 브라우저를 userAgent( · userAgentData) 에서 읽습니다.
+ *  예) "Mozilla/5.0 (Linux; Android 14; SM-S918N Build/...) ... Chrome/131"
+ *      → { deviceModel: 'SM-S918N(Samsung)', os: 'Android 14', browser: 'Chrome 131' }
+ */
+export function describeDevice(userAgent = '', uaData = null) {
+  const ua = String(userAgent || '');
+  const brandOfModel = (model) => {
+    if (/^(SM|GT|SCH|SHV|SAMSUNG)/i.test(model)) return 'Samsung';
+    if (/^(Pixel)/i.test(model)) return 'Google';
+    if (/^(LM-|LGE)/i.test(model)) return 'LG';
+    if (/^(XT|moto)/i.test(model)) return 'Motorola';
+    if (/^(CPH|PCE|LE2|RMX)/i.test(model)) return 'OPPO/Realme';
+    if (/^(M20|221|22|23|24)\d{2}/.test(model)) return 'Xiaomi';
+    return '';
+  };
+  let os = '';
+  let deviceModel = '';
+  let device = '';
+  if (/Android/i.test(ua)) {
+    const version = /Android\s+([\d.]+)/i.exec(ua);
+    os = `Android${version ? ` ${version[1]}` : ''}`;
+    const parts = /Android\s+[\d.]+;\s*([^;)]+)/i.exec(ua);
+    if (parts && parts[1]) {
+      // 언어 토큰(ko-kr) · wv 를 걸러 내고, 기종명만 남깁니다.
+      const tokens = parts[1]
+        .split(';')
+        .map((token) => token.trim())
+        .filter((token) => token && !/^[a-z]{2}-[a-z]{2}$/i.test(token) && !/^wv$/i.test(token));
+      const raw = (tokens.pop() || '').replace(/\s+Build\/.*$/i, '').trim();
+      if (raw) deviceModel = raw;
+    }
+    device = deviceModel ? `${deviceModel}${brandOfModel(deviceModel) ? `(${brandOfModel(deviceModel)})` : ''}` : 'Android 폰';
+  } else if (/iPhone/i.test(ua)) {
+    const version = /OS\s+(\d+[_.\d]*)\s+like\s+Mac/i.exec(ua);
+    os = `iOS${version ? ` ${version[1].replace(/_/g, '.')}` : ''}`;
+    deviceModel = 'iPhone';
+    device = 'Apple iPhone';
+  } else if (/iPad/i.test(ua)) {
+    const version = /OS\s+(\d+[_.\d]*)\s+like\s+Mac/i.exec(ua);
+    os = `iPadOS${version ? ` ${version[1].replace(/_/g, '.')}` : ''}`;
+    deviceModel = 'iPad';
+    device = 'Apple iPad';
+  } else if (/Windows NT 10\.0/i.test(ua)) {
+    os = 'Windows 10/11';
+    device = 'Windows PC';
+  } else if (/Windows/i.test(ua)) {
+    os = 'Windows';
+    device = 'Windows PC';
+  } else if (/Macintosh|Mac OS X/i.test(ua)) {
+    const version = /Mac OS X\s+(\d+[_.\d]*)/i.exec(ua);
+    os = `macOS${version ? ` ${version[1].replace(/_/g, '.')}` : ''}`;
+    device = 'Mac';
+  } else if (/Linux/i.test(ua)) {
+    os = 'Linux';
+    device = 'Linux PC';
+  } else {
+    device = '알 수 없는 기기';
+  }
+  const browser = /SamsungBrowser\/([\d.]+)/.test(ua)
+    ? `Samsung Internet ${/SamsungBrowser\/([\d.]+)/.exec(ua)[1]}`
+    : /Edg\/([\d.]+)/.test(ua)
+      ? `Edge ${/Edg\/([\d.]+)/.exec(ua)[1]}`
+      : /Chrome\/([\d.]+)/.test(ua)
+        ? `Chrome ${/Chrome\/([\d.]+)/.exec(ua)[1]}`
+        : /Firefox\/([\d.]+)/.test(ua)
+          ? `Firefox ${/Firefox\/([\d.]+)/.exec(ua)[1]}`
+          : /Version\/([\d.]+).*Safari/.test(ua)
+            ? `Safari ${/Version\/([\d.]+)/.exec(ua)[1]}`
+            : '';
+  // Chrome 계열은 userAgentData 의 모델명이 더 정확합니다(예: 'SM-S918N').
+  const dataModel = uaData && typeof uaData === 'object' ? String(uaData.model || '').trim() : '';
+  if (dataModel && dataModel !== '') {
+    deviceModel = dataModel;
+    device = `${dataModel}${brandOfModel(dataModel) ? `(${brandOfModel(dataModel)})` : ''}`;
+  }
+  return { device, deviceModel, os, browser };
+}
+
+const GEO_REASON = {
+  '1': '위치 권한이 거부되었습니다',
+  '2': '위치를 확인할 수 없습니다(GPS 신호 없음)',
+  '3': '위치 확인 시간이 초과되었습니다',
+};
+
+/** 위치 한 번 — 권한 거부 · 미지원도 사유를 남기고 서명은 계속합니다. */
+async function collectLocation(maxMs = 8000) {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const geo = nav && nav.geolocation;
+  if (!geo || typeof geo.getCurrentPosition !== 'function') {
+    return { status: 'unsupported', error: '이 기기·브라우저에서는 위치를 받을 수 없습니다.' };
+  }
+  return await new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(value);
+    };
+    const timer =
+      typeof setTimeout === 'function'
+        ? setTimeout(() => done({ status: 'timeout', error: '위치 확인 시간이 초과되었습니다.' }), maxMs)
+        : null;
+    try {
+      geo.getCurrentPosition(
+        (position) => {
+          const coords = (position && position.coords) || {};
+          done({
+            status: 'ok',
+            lat: Number(coords.latitude),
+            lng: Number(coords.longitude),
+            accuracy: Number(coords.accuracy) || null,
+          });
+        },
+        (error) => {
+          const code = String((error && error.code) || '');
+          done({ status: 'denied', error: GEO_REASON[code] || (error && error.message) || '위치를 받지 못했습니다.' });
+        },
+        { enableHighAccuracy: true, timeout: Math.max(3000, maxMs - 500), maximumAge: 60000 },
+      );
+    } catch (error) {
+      done({ status: 'error', error: (error && error.message) || '위치를 받지 못했습니다.' });
+    }
+  });
+}
+
+/**
+ * v2.37.0 — 직원이 [확인 보내기]를 누를 때 자동으로 모으는 작성 증적.
+ *  · 위치: 위도 · 경도 · 정확도(권한 거부·미지원이면 사유)
+ *  · 시간: 한국 시간(YYYY-MM-DD HH:mm:ss KST)
+ *  · 기기: userAgent / userAgentData 에서 기종 · OS
+ *  · 폰 번호: 로그인한 직원 계정의 전화번호
+ *  위치는 기기 안에서만 읽고 외부 지도 서비스로 보내지 않습니다(지도는 좌표 링크로만).
+ */
+async function collectSignAudit({ contract, session } = {}) {
+  const at = new Date();
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  const device = describeDevice(nav.userAgent || '', nav.userAgentData || null);
+  const geo = await collectLocation(8000);
+  const account = (session && session.account) || {};
+  const phone =
+    contract.phone || account.phonePretty || account.phone || (session && (session.phonePretty || session.phone)) || '';
+  return {
+    at: at.toISOString(),
+    kst: kstAuditStamp(at),
+    lat: Number.isFinite(geo.lat) ? geo.lat : null,
+    lng: Number.isFinite(geo.lng) ? geo.lng : null,
+    accuracy: Number.isFinite(geo.accuracy) ? geo.accuracy : null,
+    geoStatus: geo.status,
+    geoError: geo.error || '',
+    device: device.device || '',
+    deviceModel: device.deviceModel || '',
+    os: device.os || '',
+    browser: device.browser || '',
+    phone,
+    name: contract.name || (session && session.name) || '',
+    accountId: (session && session.accountId) || contract.accountId || '',
+    ua: nav.userAgent || '',
+  };
+}
+
+/** 증적 한 줄 요약 — 화면 · 메일에 같은 문구를 씁니다. */
+export function auditWhereText(audit) {
+  const row = audit || {};
+  if (Number.isFinite(row.lat) && Number.isFinite(row.lng)) {
+    const acc = Number.isFinite(row.accuracy) ? ` (정확도 ±${Math.round(row.accuracy)}m)` : '';
+    return `위도 ${row.lat.toFixed(6)}, 경도 ${row.lng.toFixed(6)}${acc}`;
+  }
+  if (row.geoStatus === 'denied') return `위치 권한 거부 — ${row.geoError || '사용자가 허용하지 않았습니다'}`;
+  if (row.geoStatus === 'unsupported') return '위치 미지원 기기 — 좌표 기록 없음';
+  if (row.geoStatus === 'timeout') return `위치 확인 실패(시간 초과)${row.geoError ? ` — ${row.geoError}` : ''}`;
+  return row.geoError ? `위치 확인 실패 — ${row.geoError}` : '위치 기록 없음';
+}
+
+export function auditMapUrl(audit) {
+  if (!audit || !Number.isFinite(audit.lat) || !Number.isFinite(audit.lng)) return '';
+  return `https://map.naver.com/p?c=${audit.lng},${audit.lat},16`;
+}
+
+/** 메일 본문에 넣을 증적 줄 — 대표가 한 줄씩 바로 읽습니다. */
+export function signAuditLines(audit) {
+  if (!audit) return [];
+  const lines = [
+    `· 작성 시간(KST) : ${audit.kst || '-'}`,
+    `· 작성 위치 : ${auditWhereText(audit)}`,
+    `· 휴대폰 기종 : ${[audit.deviceModel || audit.device, audit.os, audit.browser].filter(Boolean).join(' · ') || '-'}`,
+    `· 폰 번호 : ${audit.phone || '-'}`,
+  ];
+  const map = auditMapUrl(audit);
+  if (map) lines.push(`· 지도 : ${map}`);
+  return lines;
+}
+
+/** 대표 화면 — 계약서에 남은 작성 증적. */
+function signAuditHtml(contract) {
+  const audit = contract && contract.signAudit;
+  if (!audit) return '';
+  const map = auditMapUrl(audit);
+  return `
+    <section class="doc__manage" data-sign-audit="${esc(contract.id || '')}">
+      <div class="doc__manage-head">
+        <h3>계약서 작성 증적</h3>
+        <span class="badge badge--done">자동 기록</span>
+      </div>
+      <dl class="kv kv--left">
+        <dt>작성 시간</dt><dd>${esc(audit.kst || '-')}</dd>
+        <dt>작성 위치</dt><dd>${esc(auditWhereText(audit))}${map ? ` · <a class="link-btn" href="${esc(map)}" target="_blank" rel="noopener">지도 열기</a>` : ''}</dd>
+        <dt>폰 기종</dt><dd>${esc([audit.deviceModel || audit.device, audit.os, audit.browser].filter(Boolean).join(' · ') || '-')}</dd>
+        <dt>폰 번호</dt><dd>${esc(audit.phone || '-')}</dd>
+        <dt>동의</dt><dd>계약 내용 ${contract.consentAt ? '동의' : '기록 없음'} · 개인정보 ${contract.privacyConsentAt ? '동의' : '기록 없음'}</dd>
+      </dl>
+    </section>`;
+}
+
+/** 대표 수정 판 — 금액 · 기간 · 계좌 · 별첨은 최고관리자만 고칩니다(v2.37.0). */
+function staffAdminEditHtml(contract, sites = []) {
+  if (!contract || contract.status === 'signed' || contract.status === 'void') return '';
+  const picked = new Set(contract.siteIds || []);
+  return `
+    <section class="doc__manage" data-staff-admin-edit="${esc(contract.id || '')}">
+      <div class="doc__manage-head">
+        <h3>대표 수정 — 금액 · 기간 · 계좌 · 별첨</h3>
+        <span class="badge badge--done">최고관리자 전용</span>
+      </div>
+      <p class="hint">직원 화면은 읽기 전용입니다. 계약 금액 · 기간 · 계좌 · 별첨 업장은 여기서 대표가 정합니다.</p>
+      <div class="field-grid">
+        <div class="field"><label for="adm-amount">월 도급금액 (원)</label>
+          <input class="input" id="adm-amount" type="number" inputmode="numeric" min="0" step="10000" value="${esc(
+            contract.monthlyAmount ? String(contract.monthlyAmount) : '',
+          )}" placeholder="예: 1430000"></div>
+        <div class="field"><label for="adm-start">계약 시작일</label>
+          <input class="input" id="adm-start" type="date" value="${esc(contract.startDate || '')}"></div>
+        <div class="field"><label for="adm-end">계약 종료일</label>
+          <input class="input" id="adm-end" type="date" value="${esc(contract.endDate || '')}"></div>
+        <div class="field"><label for="adm-bank">은행</label>
+          <input class="input" id="adm-bank" type="text" value="${esc(contract.bankName || '')}" placeholder="예: 카카오뱅크"></div>
+        <div class="field"><label for="adm-account">계좌번호</label>
+          <input class="input" id="adm-account" type="text" inputmode="numeric" value="${esc(contract.bankAccount || '')}" placeholder="예: 3333-15-4406523"></div>
+        <div class="field"><label for="adm-holder">예금주</label>
+          <input class="input" id="adm-holder" type="text" value="${esc(contract.accountHolder || '')}" placeholder="예금주"></div>
+        <div class="field"><label for="adm-hours">작업시간</label>
+          <input class="input" id="adm-hours" type="text" value="${esc(contract.workHours || '')}" placeholder="예: 2시간 30분"></div>
+        <div class="field"><label for="adm-scope">업무 범위</label>
+          <input class="input" id="adm-scope" type="text" value="${esc(contract.scope || '')}" placeholder="예: 사무실 · 화장실 · 탕비실"></div>
+      </div>
+      <details class="settings"><summary>별첨 업장 ${picked.size}곳 바꾸기</summary>
+        <div class="nsc-sites">
+          ${(sites || [])
+            .map(
+              (site) => `<label class="nsc-site"><input type="checkbox" data-adm-site="${esc(site.id)}" ${
+                picked.has(site.id) ? 'checked' : ''
+              }> ${esc(site.name)}</label>`,
+            )
+            .join('') || '<span class="tiny muted">업장을 불러오지 못했습니다.</span>'}
+        </div>
+      </details>
+      <button class="btn btn--primary btn--sm" type="button" data-doc-action="save-staff-fields">저장 (계약 내용 · 금액 · 기간 · 별첨)</button>
+      <p class="hint">저장하면 바뀐 항목이 계약 이력에 남고, 직원 화면에도 그대로 보입니다.</p>
+    </section>`;
+}
+
 /** v2.33.0 — 체결본 무효 처리 패널 (대표 화면). 서명본은 지우지 않고 증빙으로 남깁니다. */
 function staffVoidPanelHtml(contract) {
   if (contract.status === 'signed') {
@@ -2746,6 +3089,9 @@ export async function openStaffContractSheet(staffId, options = {}) {
   const role = options.role || 'admin';
   const reload = options.onChanged || (() => {});
   const viewer = await getSession().catch(() => null);
+  // v2.37.0 — 대표와 직원이 서로 다른 캐시를 보지 않도록 서버 최신본을 먼저 받아 옵니다.
+  //  (계약서 본문 · 금액 · 별첨 업장의 도급금액까지 서버 값으로 맞춘 뒤에 그립니다.)
+  await store.refreshFromServer({ force: true }).catch(() => null);
   let contract = null;
   try {
     // 직원은 본인 계약서만 — 다른 직원의 계약서(급여·주민번호)는 열리지 않습니다.
@@ -2758,18 +3104,17 @@ export async function openStaffContractSheet(staffId, options = {}) {
     toast('직원 계약서를 찾을 수 없습니다.', { tone: 'error' });
     return;
   }
-  // 별첨에 적을 업장 이름은 이 계약서의 siteIds 만 확인하면 됩니다(범위 밖 업장은 읽지 않음).
-  const annexIds = Array.from(new Set(contract.siteIds || []));
-  const sites = (
-    await Promise.all(annexIds.map((id) => store.getSite(id, { raw: true }).catch(() => null)))
-  ).filter(Boolean);
-  // 별첨은 계약서의 siteIds + 팀장 계정에 배정된 업장을 합쳐 그립니다.
-  const annexSiteIds = new Set(contract.siteIds || []);
+  // 별첨은 계약서의 siteIds + 직원 계정에 배정된 업장을 합쳐 그립니다(v2.37.0 — 실제로 그 합친 목록을 불러옵니다).
+  let annexSiteIds = mergeAnnexSiteIds(contract.siteIds || []);
   if (contract.accountId) {
-    const account = await store.getAccount(contract.accountId);
-    ((account && account.assignedSiteIds) || []).forEach((id) => annexSiteIds.add(id));
+    const account = await store.getAccount(contract.accountId).catch(() => null);
+    annexSiteIds = mergeAnnexSiteIds(contract.siteIds || [], (account && account.assignedSiteIds) || []);
   }
-  const siteNames = contract.siteIds
+  // 업장은 원본(raw)으로 읽어 최신 도급금액(subcontractAmount)을 그대로 씁니다.
+  const sites = (
+    await Promise.all(annexSiteIds.map((id) => store.getSite(id, { raw: true }).catch(() => null)))
+  ).filter(Boolean);
+  const siteNames = annexSiteIds
     .map((id) => (sites.find((site) => site.id === id) || {}).name)
     .filter(Boolean);
   const meta = STAFF_TYPES[contract.employmentType] || STAFF_TYPES.freelancer;
@@ -2807,9 +3152,17 @@ export async function openStaffContractSheet(staffId, options = {}) {
     }
     const consent = modal ? $('#staff-consent', modal) : null;
     if (!consent || !consent.checked) {
-      setGateAlert('계약 내용을 확인하신 뒤 동의에 체크해 주세요.');
-      toast('계약 내용을 확인하신 뒤 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      setGateAlert('계약서 내용을 확인하신 뒤 동의에 체크해 주세요.');
+      toast('계약서 내용을 확인하신 뒤 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
       pointAtField(modal ? $('.doc-gate__consent', modal) : consent);
+      return false;
+    }
+    // v2.37.0 — 개인정보 활용 동의도 필수입니다(대표 지시).
+    const privacy = modal ? $('#staff-privacy', modal) : null;
+    if (!privacy || !privacy.checked) {
+      setGateAlert('개인정보 활용 동의에 체크해 주세요. 계약서 내용 동의 · 개인정보 동의 · 전자서명 세 가지가 모두 필요합니다.');
+      toast('개인정보 활용 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      if (privacy) pointAtField(privacy);
       return false;
     }
     setGateAlert('');
@@ -2863,7 +3216,11 @@ export async function openStaffContractSheet(staffId, options = {}) {
         return;
       }
       if (action === 'save-staff-fields') {
-        if (role !== 'admin' || contract.status === 'signed' || contract.status === 'void') return;
+        // v2.37.0 — 직원 화면은 읽기 전용 · 수정·저장은 최고관리자(대표)만.
+        if (role !== 'admin' || contract.status === 'signed' || contract.status === 'void') {
+          toast('계약서 수정은 대표(최고관리자)만 할 수 있습니다.', { tone: 'error' });
+          return;
+        }
         const readField = (id) => {
           const el = $(`#${id}`, modal);
           return el ? String(el.value || '').trim() : '';
@@ -2879,9 +3236,37 @@ export async function openStaffContractSheet(staffId, options = {}) {
         } else {
           patch.residentId = readField('sub-res') || contract.residentId;
         }
+        // 금액 · 기간 · 계좌 · 작업시간 · 업무 범위 — 대표 수정 판에서 읽습니다.
+        const amountText = readField('adm-amount');
+        if (amountText !== '') {
+          const amount = Number(amountText.replace(/[^0-9]/g, '')) || 0;
+          const key =
+            contract.employmentType === 'daily' ? 'dailyAmount' : contract.employmentType === 'parttime' ? 'hourlyAmount' : 'monthlyAmount';
+          patch[key] = amount;
+        }
+        const startText = readField('adm-start');
+        if (startText) patch.startDate = startText;
+        const endText = readField('adm-end');
+        if (endText) patch.endDate = endText;
+        const bankName = readField('adm-bank');
+        if (bankName) patch.bankName = bankName;
+        const bankAccount = readField('adm-account');
+        if (bankAccount) patch.bankAccount = bankAccount;
+        const holder = readField('adm-holder');
+        if (holder) patch.accountHolder = holder;
+        const hours = readField('adm-hours');
+        if (hours) patch.workHours = hours;
+        const scope = readField('adm-scope');
+        if (scope) patch.scope = scope;
+        if (modal) {
+          const boxes = Array.from(modal.querySelectorAll('[data-adm-site]'));
+          if (boxes.length) {
+            patch.siteIds = boxes.filter((box) => box.checked).map((box) => box.dataset.admSite).filter(Boolean);
+          }
+        }
         try {
           contract = await store.updateStaffContract(contract.id, patch, { actor: viewer });
-          toast('직원 계약서의 필수 정보를 저장했습니다. 바뀐 항목은 계약 이력에 남습니다.');
+          toast('계약서 내용을 저장했습니다. 바뀐 항목은 계약 이력에 남습니다.');
           await reload();
           draw();
         } catch (error) {
@@ -2988,6 +3373,11 @@ export async function openStaffContractSheet(staffId, options = {}) {
         }
         // 동의 체크 시각 — 계약 이력에 함께 남깁니다.
         profile.consentAt = new Date().toISOString();
+        // v2.37.0 — 개인정보 활용 동의 시각도 따로 남깁니다.
+        profile.privacyConsentAt = new Date().toISOString();
+        // v2.37.0 — 작성 위치 · 시간 · 폰 기종 · 폰 번호를 자동으로 모읍니다.
+        toast('작성 위치 · 시간 · 기기를 확인하는 중입니다…', { duration: 3000 });
+        const audit = await collectSignAudit({ contract, session: viewer });
         // v2.34.0 — 본인이 직접 적은 이메일 · 어떤 서류로 채웠는지
         profile.email = readField('staff-email') || contract.email;
         profile.docKind = contract.docKind;
@@ -2997,7 +3387,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
         if (button) {
           button.dataset.busy = '1';
           button.disabled = true;
-          button.textContent = '저장 중…';
+          button.textContent = '보내는 중…';
         }
         let saved = null;
         try {
@@ -3005,6 +3395,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
             contract.id,
             {
               signature: pad.pad.toDataURL(),
+              signAudit: audit,
               ...profile,
             },
             { actor: viewer && viewer.role === 'leader' ? viewer : null },
@@ -3015,7 +3406,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
           if (button) {
             button.dataset.busy = '';
             button.disabled = false;
-            button.textContent = '직원 서명 완료';
+            button.textContent = '확인 보내기';
           }
           toast((error && error.message) || '서명을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', { tone: 'error', duration: 7000 });
           return;
@@ -3046,11 +3437,12 @@ export async function openStaffContractSheet(staffId, options = {}) {
   };
 
   function draw() {
-    // v2.33.0 — 체결 · 무효 처리된 계약서는 잠금. 초안은 대표도 필수 정보를 채울 수 있습니다.
+    // v2.37.0 — 체결 · 무효 처리된 계약서는 잠금. 초안은 대표만 필수 정보 · 금액을 고칩니다.
+    //  직원 화면은 읽기 전용입니다(동의 체크 · 서명만 가능).
     const preSign = contract.status !== 'signed' && contract.status !== 'void';
     const staffSign = role === 'staff' && contract.status === 'sent';
     const adminEdit = role === 'admin' && preSign;
-    const editable = staffSign || adminEdit;
+    const editable = adminEdit;
     const actions =
       role === 'admin'
         ? [
@@ -3067,7 +3459,7 @@ export async function openStaffContractSheet(staffId, options = {}) {
             .filter(Boolean)
             .join('')
         : staffSign
-          ? actionButton('직원 서명 완료', 'sign-staff')
+          ? actionButton('확인 보내기', 'sign-staff')
           : contract.status === 'signed'
             ? `<p class="sheet-actions__note">체결 완료된 내 계약서입니다.${esc(saveNoteText(contract.id))}</p>`
             : contract.status === 'void'
@@ -3096,9 +3488,13 @@ export async function openStaffContractSheet(staffId, options = {}) {
           : '') +
         // v2.33.0 — 대표가 긴 계약서를 끝까지 내리지 않아도 되게 무효 처리 패널을 맨 위에 둡니다.
         (role === 'admin' ? staffVoidPanelHtml(contract) : '') +
+        // v2.37.0 — 금액 · 기간 · 계좌 · 별첨은 대표만 고칩니다(직원 화면은 읽기 전용).
+        (role === 'admin' ? staffAdminEditHtml(contract, sites) : '') +
+        // v2.37.0 — 체결 증적(작성 위치 · 시간 · 폰 기종 · 폰 번호).
+        (role === 'admin' || (role === 'staff' && contract.status === 'signed') ? signAuditHtml(contract) : '') +
         (contract.employmentType === 'contract'
           ? subcontractSheetHtml(contract, {
-              sites: sites.filter((site) => annexSiteIds.has(site.id)),
+              sites,
               editable,
             })
           : staffSheetHtml(contract, siteNames, { editable })) +

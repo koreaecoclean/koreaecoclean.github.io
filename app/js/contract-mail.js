@@ -92,7 +92,20 @@ export async function mailEndpointConfigured() {
  * @param {{to:string, pdf:Blob, fileName:string, subject:string, text:string}} input
  * @returns {Promise<{ok:boolean, code:string, message:string}>}
  */
-export async function sendContractPdfEmail({ to, pdf, fileName = 'contract.pdf', subject = '', text = '', contractId = '', collection = 'staffContracts' } = {}) {
+export async function sendContractPdfEmail({
+  to,
+  pdf,
+  fileName = 'contract.pdf',
+  subject = '',
+  text = '',
+  contractId = '',
+  collection = 'staffContracts',
+  // v2.37.0 — 직원 체결 알림: 대표에게 같은 PDF + 작성 증적을 함께 보냅니다.
+  ownerNotice = false,
+  auditText = '',
+  contractNo = '',
+  signerName = '',
+} = {}) {
   const address = String(to || '').trim();
   if (!address) return { ok: false, code: 'no-address', message: '보낼 이메일 주소가 없습니다.' };
   if (!pdf || !pdf.size) return { ok: false, code: 'no-pdf', message: '계약서 PDF를 만들지 못했습니다.' };
@@ -111,6 +124,11 @@ export async function sendContractPdfEmail({ to, pdf, fileName = 'contract.pdf',
   form.append('contractFileName', fileName);
   form.append('contractId', String(contractId || ''));
   form.append('collection', String(collection || 'staffContracts'));
+  // v2.37.0 — 체결 알림(대표) · 작성 증적(위치·시간·기기·폰번호)을 서버에 넘깁니다.
+  if (ownerNotice) form.append('ownerNotice', '1');
+  if (auditText) form.append('auditText', String(auditText).slice(0, 4000));
+  if (contractNo) form.append('contractNo', String(contractNo).slice(0, 60));
+  if (signerName) form.append('signerName', String(signerName).slice(0, 80));
   form.append('file', pdf, fileName);
   const headers = await authHeaders();
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -124,10 +142,23 @@ export async function sendContractPdfEmail({ to, pdf, fileName = 'contract.pdf',
     });
     const payload = await response.json().catch(() => null);
     if (response.ok && (!payload || payload.ok !== false)) {
-      return { ok: true, code: 'sent', message: `${address} 로 보냈습니다.`, id: (payload && payload.id) || '', provider: (payload && payload.provider) || '' };
+      return {
+        ok: true,
+        code: 'sent',
+        message: `${address} 로 보냈습니다.`,
+        id: (payload && payload.id) || '',
+        provider: (payload && payload.provider) || '',
+        owner: (payload && payload.owner) || null,
+      };
     }
     if (payload && (payload.message || payload.error)) {
-      return { ok: false, code: payload.code || 'rejected', message: payload.message || payload.error, status: response.status };
+      return {
+        ok: false,
+        code: payload.code || 'rejected',
+        message: payload.message || payload.error,
+        status: response.status,
+        owner: (payload && payload.owner) || null,
+      };
     }
     if (response.status === 404) {
       return {

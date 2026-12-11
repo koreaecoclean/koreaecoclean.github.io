@@ -51,7 +51,7 @@ export function staffDocsAdminPanel({ accounts = [], contracts = [] } = {}) {
         </button>
         <span class="tiny muted">초대와 동시에 초안이 만들어집니다. 서명 요청·발송은 대표가 확인한 뒤 [계약서] 탭에서 합니다.</span>
       </div>
-      <p class="hint">서류는 본인과 대표만 열 수 있습니다. 부관리자·다른 직원에게는 목록에도 나오지 않습니다. 파일 주소는 열 때마다 5분만 유효합니다.</p>
+      <p class="hint">서류는 본인과 <strong>최고관리자(대표)</strong>만 열 수 있습니다. 부관리자 · 다른 직원에게는 목록에도 나오지 않고, 서명 주소(5분)도 발급되지 않습니다. 이 판은 대표 화면에서만 그려집니다.</p>
       <div class="staff-docs-admin__list">
         ${leaders
           .map((account) => {
@@ -166,6 +166,11 @@ export function createStaffDocsAdmin({ onChange = () => {} } = {}) {
   }
 
   async function handleEvent(event, session) {
+    // v2.37.0 — 직원 첨부서류 열람은 최고관리자(대표)만. 화면을 우회해도 여기서 막습니다.
+    if (!session || session.role !== 'admin') {
+      toast('직원 서류는 최고관리자(대표)만 열람할 수 있습니다.', { tone: 'error' });
+      return false;
+    }
     const view = event.target.closest('[data-staff-docs-view]');
     if (view) {
       const root = event.target.closest('[data-staff-docs-admin]');
