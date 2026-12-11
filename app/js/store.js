@@ -8254,7 +8254,8 @@ export class Store {
       let targets = settlement.byLeader
         .filter((group) => group.count > 0)
         .map((group) => ({
-          leaderId: group.leaderId || leader.leaderId,
+          // 계정이 없는 이름(수동 등록)은 그 이름 그대로 — 다른 팀장 계정에 잘못 묶지 않습니다.
+          leaderId: group.leaderId || (group.leaderName === leader.leaderName ? leader.leaderId : ''),
           leaderName: group.leaderName || leader.leaderName,
           amount: group.amount,
           count: group.count,
@@ -8271,7 +8272,10 @@ export class Store {
         }];
       }
       for (const target of targets) {
-        if (list.some((row) => row.month === key && row.leaderId === target.leaderId)) {
+        const sameLeader = (row) =>
+          (target.leaderId && row.leaderId === target.leaderId)
+          || (!!target.leaderName && row.leaderName === target.leaderName);
+        if (list.some((row) => row.month === key && sameLeader(row))) {
           skipped.push({ siteId: site.id, name: site.name, reason: `${target.leaderName} 이미 정산 있음` });
           continue;
         }
