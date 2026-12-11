@@ -2843,6 +2843,11 @@ export function createAdminView(container) {  const state = {
             : ''
         }
         ${
+          row.price > 0 && row.actual === 0
+            ? `<p class="tiny muted" data-settle-empty>이 달 청소 기록이 없습니다 — 이대로 [이 달 도급 정산 생성]을 누르면 <strong>도급가 전액</strong>으로 만듭니다. 기록이 있다면 [수동 등록]으로 먼저 채워 주세요.</p>`
+            : ''
+        }
+        ${
           row.byLeader.length > 1 || (row.byLeader[0] && row.byLeader[0].count !== row.actual)
             ? `<ul class="settle-leaders" data-settle-leaders>${row.byLeader
                 .map(
