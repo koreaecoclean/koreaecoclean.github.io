@@ -130,6 +130,26 @@ function emitSessionChanged() {
   }
 }
 
+/**
+ * v2.38.0 — 로그인한 순간을 앱에 알립니다.
+ *  · app.js 가 이 신호로 «최신 앱 셸로 한 번 자동 새로고침»(+ 서버 최신 자료 반영)을 합니다.
+ *  · 자동 로그인(앱을 다시 열어 세션을 이어 가는 경우)은 페이지를 새로 열기 때문에 이 신호 없이도
+ *    앱 셸 · 서버 자료가 최신으로 맞춰집니다.
+ */
+function emitLogin(session) {
+  if (typeof document === 'undefined' || !document.dispatchEvent) return;
+  document.dispatchEvent(
+    new CustomEvent('kec:login', {
+      detail: {
+        accountId: session.accountId,
+        role: session.role,
+        name: session.name,
+        at: session.loggedInAt,
+      },
+    }),
+  );
+}
+
 /** Demo-only password comparison — replace with Supabase Auth in production. */
 function verifyPassword(account, password) {
   return !!account && String(account.password || '') === String(password || '');
@@ -217,6 +237,7 @@ async function startSession(account) {
   await store.setSetting(SESSION_KEY, session);
   await applyScope(session);
   emitSessionChanged();
+  emitLogin(session);
   return session;
 }
 

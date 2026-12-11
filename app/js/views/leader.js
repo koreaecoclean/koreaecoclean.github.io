@@ -31,6 +31,8 @@ import { CATEGORY_META, PHOTO_GROUPS, STAFF_TYPES, categoryMetaOf } from '../see
 import { getSession, loginStaff, loginStaffInvite, logout, getWorkMode, setWorkMode } from '../auth.js';
 import { preparePhoto, dataUrlBytes } from '../photos.js';
 import { openStaffContractSheet } from './quote-contract.js';
+// v2.38.0 — 최고관리자: 관리업장 상세에서 [인원 교체](교체 일자 선택) + 담당자 이력 타임라인.
+import { managerHistoryHtml, openManagerSwap, currentManagerOf, dateText as managerDateText } from './manager-swap.js';
 import { pushRoute, pushOverlay, overlayClosed, canGoBack, goBack } from '../history.js';
 import { openReportSheet } from './report-sheet.js';
 // v2.32.0 — 보고서 사진을 전용 사진방에 개별 사진으로 자동 등록(업체명 · 작업일 · 공정명 태그).
@@ -561,6 +563,51 @@ export function createLeaderView(container) {
   }
 
   /* ---------------- login ---------------- */
+
+  /**
+   * v2.38.0 — 인원 교체 창 열기 (최고관리자 전용).
+   *  · 새 담당 · 교체 일자(기본 오늘)를 골라 저장하면 업장 담당자 이력과 계정 배정이 함께 바뀝니다.
+   *  · 부관리자 · 팀장은 저장소가 거절하고, 화면에서도 버튼이 만들어지지 않습니다.
+   */
+  async function handleManagerChange(siteId) {
+    if (!state.session || state.session.role !== 'admin') {
+      toast('인원 교체는 최고관리자(대표)만 할 수 있습니다.', { tone: 'error' });
+      return;
+    }
+    const id = String(siteId || state.siteId || '');
+    if (!id) return;
+    const site = await store.getSite(id, { raw: true }).catch(() => null);
+    if (!site) {
+      toast('업장을 찾을 수 없습니다.', { tone: 'error' });
+      return;
+    }
+    const staff = await store.listAccounts({ role: 'leader' }, { actor: state.session }).catch(() => []);
+    openManagerSwap({
+      site,
+      staff: (staff || [])
+        .filter((row) => row && row.active !== false)
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          title: row.title || '팀장',
+          assignedSiteIds: (row.assignedSiteIds || []).slice(),
+        })),
+      today: toISODate(),
+      current: currentManagerOf(site),
+      onSave: async ({ accountId, date, note }) => {
+        const result = await store.changeSiteManager(site.id, { accountId, date, note }, { actor: state.session });
+        // 서버에 올라간 뒤의 값으로 다시 읽어 화면을 그립니다(다른 기기도 곧 같은 값을 봅니다).
+        await store.refreshFromServer({ force: true }).catch(() => null);
+        await render();
+        toast(
+          result.previous.name
+            ? `${result.previous.name} → ${result.next.name} · ${managerDateText(result.next.startDate)}부터 담당이 바뀌었습니다. 이전 담당 기간은 ${managerDateText(result.previous.endDate)}까지로 기록했습니다.`
+            : `${result.next.name} · ${managerDateText(result.next.startDate)}부터 담당으로 배정했습니다.`,
+          { duration: 9000 },
+        );
+      },
+    });
+  }
 
   function demoPanelTemplate() {
     // v2.16.2 — 로그인 화면에 다른 직원·고객의 번호 · 비밀번호 · 코드를 나열하지 않습니다.
@@ -1222,6 +1269,10 @@ export function createLeaderView(container) {
             <p class="tiny muted">${esc(meta.label || '')} · ${esc(site.code)} · ${esc(site.frequency)}${site.manager ? ` · 담당 ${esc(site.manager)}` : ''}</p>
           </div>
           <div class="site-head-card__actions">
+            ${isCeo
+              ? `<button class="btn btn--quiet btn--sm" type="button" data-manager-change="${esc(site.id)}"
+                   title="이 업장 담당 인원을 바꿉니다(교체 일자 선택 · 담당자 이력에 기록)">인원 교체</button>`
+              : ''}
             <button class="sort-btn" type="button" data-action="change-site">현장 변경</button>
             <button class="btn btn--quiet btn--sm" type="button" data-field-info-edit="${esc(site.id)}"
               ${isCeo ? '' : 'disabled title="수정은 최고관리자(대표)만 할 수 있습니다"'}>수정</button>
@@ -2424,6 +2475,7 @@ export function createLeaderView(container) {
       ${leaderBarTemplate(session)}
       ${state.sent ? sentTemplate(state.sent) : ''}
       ${revisionBannerTemplate()}
+      ${state.managerMode ? managerHistoryHtml(site) : ''}
       <section class="step-flow" data-step-flow="${esc(key)}" data-step-site="${esc(site.id)}">
         ${stepHeadTemplate(site)}
         <div class="step-flow__body">
@@ -3813,6 +3865,12 @@ export function createLeaderView(container) {
   }
 
   async function onClick(event) {
+    // v2.38.0 — 최고관리자: 관리업장 [인원 교체] — 교체 일자를 골라 저장하면 담당자 이력에 남습니다.
+    const managerChange = event.target.closest('[data-manager-change]');
+    if (managerChange) {
+      await handleManagerChange(managerChange.dataset.managerChange);
+      return;
+    }
     // v2.31.0 — 사업자등록증은 비공개 서류함(홈 → 내 서류함)에서 등록합니다.
     const openMyDocs = event.target.closest('[data-open-my-docs]');
     if (openMyDocs) {

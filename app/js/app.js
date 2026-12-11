@@ -6,6 +6,10 @@ import { $, toast, confirmDialog, initLightbox, initPasswordToggles } from './ui
 import { store } from './store.js';
 import { startHistory, pushRoute, setRouteProvider, isRestoring, syncRoute, historyDepth, historyKinds } from './history.js';
 import { getSession, prepareAuth, logout } from './auth.js';
+// v2.38.0 — 로그인 · 새 버전에서 손으로 새로고침하지 않아도 최신 화면으로 맞춥니다.
+import { loginToken, autoReload, rememberBootTab, takeBootTab } from './auto-refresh.js';
+// v2.38.0 — 대표가 보낸 계약서(sent)가 있으면 직원에게 작성 안내 창을 띄웁니다.
+import { checkStaffContractNotice } from './staff-contract-notice.js';
 import { consumeInviteHash, inviteTab } from './invite.js';
 import { createHomeView } from './views/home.js';
 import { createCustomerView } from './views/customer.js';
@@ -411,39 +415,93 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol === 'file:') return;
 
+  // v2.38.0 — 처음 방문(아직 컨트롤러 없음)에는 첫 설치·claim 으로 화면을 새로고침하지 않습니다.
+  const controllerAtBoot = !!navigator.serviceWorker.controller;
+  const shellReloadAllowedAt = controllerAtBoot ? 0 : Date.now() + 10000;
+  const reloadForNewShell = (token) => {
+    if (Date.now() < shellReloadAllowedAt) return false;
+    return autoReload(token, { reason: 'shell' });
+  };
+
+  // 새 워커가 활성화되면(=새 앱 셸) 손으로 [새로고침]을 누르지 않아도 최신 화면으로 넘어갑니다.
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = (event && event.data) || {};
+    if (data.type !== 'KEC_SHELL' || !data.version) return;
+    reloadForNewShell(`sw:${data.version}`);
+  });
+
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // 한 화면에서 두 번 넘어가지 않게 합니다(무한 새로고침 방지).
+    if (reloading) return;
+    reloading = true;
+    reloadForNewShell('sw:controller');
+  });
+
   window.addEventListener('load', async () => {
     try {
       const registration = await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
 
-      const announceUpdate = (worker) => {
-        if (!worker || !navigator.serviceWorker.controller) return;
-        toast('새 버전이 준비되었습니다.', {
-          actionLabel: '새로고침',
-          duration: 8000,
-          onAction: () => worker.postMessage({ type: 'SKIP_WAITING' }),
-        });
-      };
-
-      if (registration.waiting) announceUpdate(registration.waiting);
+      // 이미 대기 중인 새 버전이 있으면 누르지 않아도 바로 넘어가게 합니다.
+      if (registration.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
 
       registration.addEventListener('updatefound', () => {
         const worker = registration.installing;
         if (!worker) return;
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed') announceUpdate(worker);
+          // 설치가 끝나면 대기시키지 않고 바로 활성화 → controllerchange → 자동 새로고침
+          if (worker.state === 'installed') worker.postMessage({ type: 'SKIP_WAITING' });
         });
       });
 
-      let reloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloading) return;
-        reloading = true;
-        window.location.reload();
+      // 앱을 켜 둔 채로도 새 배포를 찾아냅니다(예전에는 앱을 꿐다 켜야 알았습니다).
+      const checkUpdate = () => registration.update().catch(() => null);
+      window.setTimeout(checkUpdate, 4000);
+      window.setInterval(checkUpdate, 10 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkUpdate();
       });
     } catch (error) {
       console.warn('[app] service worker registration failed', error);
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.38.0 — 로그인하면 새로고침 자동으로                               */
+/* ------------------------------------------------------------------ */
+
+/** 지금 화면을 다시 그립니다(새로고침 없이 서버 최신 자료만 반영). */
+function refreshActiveView() {
+  if (!activeTab || !views[activeTab]) return;
+  try {
+    Promise.resolve(views[activeTab].render()).catch(() => null);
+  } catch (error) {
+    console.warn('[app] 화면을 다시 그리지 못했습니다', error);
+  }
+}
+
+/**
+ * 로그인(수동 · 자동 로그인 포함) → 최신 앱 셸로 **한 번** 자동 새로고침.
+ *  · 같은 로그인으로는 두 번 새로고침하지 않습니다(sessionStorage 1회 가드).
+ *  · 이미 새로고침한 경우(가드)에는 서버 최신 자료만 받아 지금 화면에 바로 반영합니다.
+ */
+function bindLoginRefresh() {
+  document.addEventListener('kec:login', (event) => {
+    const detail = (event && event.detail) || {};
+    const token = loginToken(detail);
+    if (!token) return;
+    // 로그인한 탭을 기억해 두고, 새로고침한 뒤 그 화면으로 돌아옵니다.
+    rememberBootTab(activeTab || 'home');
+    if (autoReload(token, { reason: 'login' })) return;
+    store
+      .refreshFromServer({ force: true })
+      .then(() => refreshActiveView())
+      .catch(() => null);
+  });
+
+  // 계약서 저장 · 서명 뒤처럼 화면을 다시 그려야 할 때(창 안에서 바뀐 내용 반영).
+  document.addEventListener('kec:refresh-view', () => refreshActiveView());
 }
 
 /* ------------------------------------------------------------------ */
@@ -456,6 +514,8 @@ async function boot() {
   bindNavigation();
   bindInstallPrompt();
   bindSyncStatus();
+  // v2.38.0 — 로그인하면 손으로 새로고침하지 않아도 최신 화면·자료로 맞춥니다.
+  bindLoginRefresh();
   registerServiceWorker();
 
   // 모두싸인형 초대 링크(#invite=S-…)로 들어오면 그 코드의 입장 화면을 먼저 엽니다.
@@ -544,6 +604,11 @@ async function boot() {
   // v2.27.0 — 3번 관리자 사이트는 관리자 화면에서 시작합니다.
   const defaultTab = SITE_MODE === 'admin' ? 'admin' : 'home';
   let initial = inviteCode ? inviteTab(inviteCode) : tabNamesForMode().includes(fromHash) ? fromHash : defaultTab;
+  // v2.38.0 — 로그인 자동 새로고침으로 다시 열렸을 때는 로그인하던 탭으로 돌아옵니다.
+  const rememberedTab = takeBootTab();
+  if (!inviteCode && !tabNamesForMode().includes(fromHash) && tabNamesForMode().includes(rememberedTab)) {
+    initial = rememberedTab;
+  }
   // v2.24.0 — 처음 열 때도 폴더 권한을 먼저 봅니다(#customer · #leader 직접 입력 포함).
   const bootSession = await getSession().catch(() => null);
   if (!folderAllowed(bootSession, initial, SITE_MODE)) {
@@ -570,6 +635,11 @@ async function boot() {
   document.body.dataset.appReady = 'true';
   document.documentElement.dataset.store = store.adapterName;
   document.documentElement.dataset.sync = store.remote ? store.remote.status : 'local';
+
+  // v2.38.0 — 대표가 계약서를 보내(서명 대기 sent) 두었다면 직원에게 작성 안내 창을 띄웁니다.
+  //  · 체결(signed) · 무효(void) 계약서에는 뜨지 않습니다(store.listStaffContracts + pickPendingContract).
+  //  · [확인]을 누르면 그 계약서가 바로 열립니다.
+  checkStaffContractNotice({ session: bootSession }).catch(() => null);
 
   // Keep the customer room fresh when a report is added elsewhere in the app.
   store.subscribe(() => {

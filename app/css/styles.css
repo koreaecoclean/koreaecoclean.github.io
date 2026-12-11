@@ -6622,3 +6622,44 @@ body.coord-picker-open { overflow: hidden; }
   font-size: 10.5pt;
 }
 .pdf-stage .doc__seal-img--inline { vertical-align: middle; width: 18mm; height: 18mm; }
+
+/* ================================================================== */
+/* v2.38.0 — 직원 계약서 작성 안내 창 · 담당자 이력 · 인원 교체        */
+/* ================================================================== */
+
+/* ---------- 직원 계약서 작성 안내 (로그인하면 자동으로 뜨는 창) ---------- */
+.staff-notice { z-index: 345; }
+.staff-notice__card { max-width: 380px; }
+.staff-notice__card h3 { margin-top: 8px; }
+.staff-notice__kv { margin-top: 12px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.staff-notice__hint { margin-top: 10px; }
+.staff-notice .dialog__actions { margin-top: 14px; }
+
+/* ---------- 담당자 이력 (관리업장 상세 · 최고관리자) ---------- */
+.manager-history { margin: 10px 0; }
+.manager-history__now { margin: -4px 0 10px; font-size: 13px; color: var(--ink-soft); }
+.manager-history__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mgr-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 9px 11px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.mgr-row__date { font-size: 11.5px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.mgr-row__who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--ink); }
+.mgr-row__who strong { font-weight: 900; }
+.mgr-row__body p { margin: 2px 0 0; }
+.mgr-row[data-mgr-action="replace"] { border-left: 3px solid var(--brand-500); }
+.manager-history__hint { margin-top: 8px; }
+
+/* ---------- 인원 교체 창 ---------- */
+.manager-swap { z-index: 350; }
+.manager-swap__card { max-width: 400px; }
+.manager-swap__card h3 { margin-bottom: 4px; }
+.manager-swap__card .field { margin-top: 12px; }
+.manager-swap__card .dialog__actions { margin-top: 16px; }
+.manager-swap__card select.input { width: 100%; }

@@ -7,7 +7,7 @@
    Bump CACHE_VERSION whenever shell files change.
    ============================================================ */
 
-const CACHE_VERSION = 'v2.37.0';
+const CACHE_VERSION = 'v2.38.0';
 const CACHE_NAME = `kec-shell-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -17,6 +17,8 @@ const PRECACHE = [
   './css/styles.css',
   './js/app.js',
   './js/access.js',
+  './js/auto-refresh.js',
+  './js/staff-contract-notice.js',
   './js/site-mode.js',
   './js/ui.js',
   './js/history.js',
@@ -59,6 +61,7 @@ const PRECACHE = [
   './js/views/presets.js',
   './js/views/site-editor.js',
   './js/views/staff-contracts.js',
+  './js/views/manager-swap.js',
   './js/views/report-sheet.js',
   './js/views/drive-panel.js',
   './js/views/region-picker.js',
@@ -137,12 +140,25 @@ self.addEventListener('activate', (event) => {
         }
       }
       await self.clients.claim();
+      // v2.38.0 — 새 앱 셸이 준비됐다고 열려 있는 화면에 알립니다.
+      //  화면(app.js)은 이 신호를 받으면 손으로 [새로고침]하지 않아도 한 번 자동으로 새로고침합니다.
+      try {
+        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        clients.forEach((client) => client.postMessage({ type: 'KEC_SHELL', version: CACHE_VERSION }));
+      } catch (error) {
+        /* 알림 실패는 앱 사용에 지장이 없습니다. */
+      }
     })(),
   );
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const data = (event && event.data) || {};
+  if (data.type === 'SKIP_WAITING') self.skipWaiting();
+  // 화면이 지금 버전을 물어볼 때(시험 · 확인용).
+  if (data.type === 'KEC_VERSION' && event.source) {
+    event.source.postMessage({ type: 'KEC_SHELL', version: CACHE_VERSION });
+  }
 });
 
 async function networkFirst(request) {

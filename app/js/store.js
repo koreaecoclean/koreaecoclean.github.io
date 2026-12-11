@@ -4204,10 +4204,44 @@ export function normalizeSiteManual(input) {
   return out;
 }
 
+/* ------------------------------------------------------------------ */
+/* v2.38.0 — 업장 담당자 이력 (누가 · 언제부터 언제까지 · 누구로 바뀌었는지) */
+/* ------------------------------------------------------------------ */
+
+const MANAGER_ACTIONS = ['assign', 'replace', 'release'];
+
+/** 담당자 이력 한 줄 — 오래된 것부터 쌓입니다(화면은 최신이 위). */
+export function normalizeManagerHistory(input) {
+  const rows = Array.isArray(input) ? input : [];
+  return rows
+    .slice(-300)
+    .map((raw) => {
+      const row = raw && typeof raw === 'object' ? raw : {};
+      return {
+        id: toText(row.id) || uid('mgr'),
+        at: toText(row.at),
+        action: MANAGER_ACTIONS.includes(row.action) ? row.action : 'assign',
+        date: isoDateOf(row.date),
+        fromAccountId: toText(row.fromAccountId),
+        fromName: toText(row.fromName),
+        fromTitle: toText(row.fromTitle),
+        fromStartDate: isoDateOf(row.fromStartDate),
+        fromEndDate: isoDateOf(row.fromEndDate),
+        toAccountId: toText(row.toAccountId),
+        toName: toText(row.toName),
+        toTitle: toText(row.toTitle),
+        toStartDate: isoDateOf(row.toStartDate),
+        reason: toText(row.reason),
+        note: toText(row.note),
+        by: toText(row.by),
+      };
+    });
+}
+
 function normalizeSite(site) {
   if (!site) return site;
   return {
-    ...site,
+    ...site, 
     registration: normalizeSiteRegistration(site.registration),
     baseline: normalizeBaseline(site.baseline),
     contract: normalizeContract(site.contract),
@@ -4224,6 +4258,8 @@ function normalizeSite(site) {
     contactPhone: toText(site.contactPhone),
     // v2.16.2 — 현재 담당팀이 이 업장 관리를 시작한 날 (계약 시작일과 별개)
     manageStartDate: toText(site.manageStartDate),
+    // v2.38.0 — 담당자 이력(최초 배정 · 인원 교체).
+    managerHistory: normalizeManagerHistory(site.managerHistory),
     room: normalizeRoom(site.room),
     // 4단계 — 인수인계 · 출입 보안정보 · 팀장 배정 요청
     handover: normalizeHandover(site.handover),
@@ -6946,6 +6982,151 @@ export class Store {
       changed.push(next);
     }
     return changed;
+  }
+
+  /**
+   * v2.38.0 — 관리업장 인원 교체 (최고관리자 전용)
+   *
+   *  · 교체 일자(date)를 반드시 정합니다 — 화면 기본값은 오늘입니다.
+   *  · 기존 담당자의 관리 종료일 = 교체 일자 **전일**, 새 담당자의 관리 시작일 = 교체 일자.
+   *  · site.managerHistory 에 「언제 · 누가 · 누구로 바뀌었는지」를 쌓습니다(최초 배정 포함).
+   *  · 이전 담당자의 배정 목록에서 이 업장을 빼고 새 담당자에게 넣어,
+   *    현장 보고 · 권한이 교체 일자부터 새 담당자로 바뀝니다.
+   */
+  async changeSiteManager(siteId, { accountId = '', date = '', reason = '', note = '' } = {}, { actor = null } = {}) {
+    this._requireCeo(actor, '관리업장 인원 교체');
+    const site = await this.getSite(siteId, { raw: true });
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const day = isoDateOf(date);
+    if (!day) throw new StoreError('date-required', '인원 교체 일자를 골라 주세요.');
+
+    const accounts = await this.adapter.getAll('accounts');
+    const nextAccount = accounts.find((row) => row.id === toText(accountId) && row.role === 'leader') || null;
+    if (!nextAccount) throw new StoreError('no-staff', '새로 맡을 직원을 골라 주세요.');
+    if (nextAccount.active === false) throw new StoreError('staff-inactive', '사용이 중지된 직원입니다. 다른 직원을 골라 주세요.');
+
+    let previousId = toText(site.assignee && site.assignee.accountId);
+    const previousName = toText((site.assignee && site.assignee.name) || site.manager);
+    // 이름만 적혀 있는 예전 업장도 그 직원 계정과 이어 줍니다(배정 목록에서 빠져야 하므로).
+    if (!previousId && previousName) {
+      const byName = accounts.find((row) => row.role === 'leader' && toText(row.name) === previousName);
+      if (byName) previousId = toText(byName.id);
+    }
+    if (
+      (previousId && previousId === toText(nextAccount.id)) ||
+      (!previousId && previousName && previousName === toText(nextAccount.name))
+    ) {
+      throw new StoreError('same-manager', `${nextAccount.name} 님이 이미 이 업장 담당입니다.`);
+    }
+    const previousStart =
+      isoDateOf(site.assignee && site.assignee.since) ||
+      isoDateOf(site.manageStartDate) ||
+      isoDateOf(site.startDate) ||
+      '';
+    const previousEnd = addDays(day, -1);
+    const now = new Date().toISOString();
+    const by = toText(actor && actor.name) || '대표';
+
+    const history = normalizeManagerHistory(site.managerHistory);
+    // 이력이 없는 예전 업장 — 지금 담당자를 첫 기록으로 남깁니다(최초 배정일 포함).
+    if (!history.length && previousName) {
+      history.push({
+        id: uid('mgr'),
+        at: toText(site.createdAt) || now,
+        action: 'assign',
+        date: previousStart || day,
+        fromAccountId: '',
+        fromName: '',
+        fromTitle: '',
+        fromStartDate: '',
+        fromEndDate: '',
+        toAccountId: previousId,
+        toName: previousName,
+        toTitle: toText(site.managerRole) || '팀장',
+        toStartDate: previousStart || '',
+        reason: '기존 담당(기록 복원)',
+        note: '',
+        by: '기록 복원',
+      });
+    }
+    history.push({
+      id: uid('mgr'),
+      at: now,
+      action: previousName ? 'replace' : 'assign',
+      date: day,
+      fromAccountId: previousId,
+      fromName: previousName,
+      fromTitle: previousName ? toText(site.managerRole) || '팀장' : '',
+      fromStartDate: previousName ? previousStart : '',
+      fromEndDate: previousName ? previousEnd : '',
+      toAccountId: toText(nextAccount.id),
+      toName: toText(nextAccount.name),
+      toTitle: toText(nextAccount.title) || '팀장',
+      toStartDate: day,
+      reason: toText(reason),
+      note: toText(note),
+      by,
+    });
+
+    const next = {
+      ...site,
+      manager: toText(nextAccount.name),
+      managerRole: toText(nextAccount.title) || '팀장',
+      assignee: { accountId: toText(nextAccount.id), name: toText(nextAccount.name), since: day },
+      manageStartDate: day,
+      managerHistory: normalizeManagerHistory(history),
+      updatedAt: now,
+    };
+    next.history = withHistory(
+      site.history,
+      makeHistoryEntry({
+        actor: by,
+        action: previousName ? '담당 인원 교체' : '담당 배정',
+        note: `${previousName ? `${previousName} → ${nextAccount.name}` : nextAccount.name} · 교체일 ${day}${
+          previousName ? ` · 이전 담당 관리 종료 ${previousEnd}` : ''
+        }${toText(reason) ? ` · ${toText(reason)}` : ''}`,
+        changes: previousName
+          ? [{ field: '담당 팀장', from: previousName, to: nextAccount.name }]
+          : [{ field: '담당 팀장', from: '미지정', to: nextAccount.name }],
+      }),
+    );
+    await this.adapter.put('sites', next);
+
+    // 배정 목록 이동 — 이전 담당자에게서 빼고 새 담당자에게 넣습니다(다른 직원의 배정은 그대로).
+    for (const account of accounts) {
+      if (account.role !== 'leader') continue;
+      const current = new Set((account.assignedSiteIds || []).map((id) => String(id)));
+      const has = current.has(String(site.id));
+      if (account.id === toText(nextAccount.id)) {
+        if (has) continue;
+        current.add(String(site.id));
+        await this.adapter.put('accounts', { ...account, assignedSiteIds: [...current], updatedAt: now });
+        continue;
+      }
+      if (previousId && account.id === previousId && has) {
+        current.delete(String(site.id));
+        await this.adapter.put('accounts', { ...account, assignedSiteIds: [...current], updatedAt: now });
+      }
+    }
+
+    // 팀장 계약서 별첨도 새 담당자 기준으로 맞춥니다(체결본은 그대로 보존).
+    try {
+      await this.syncStaffContractSites(site.id);
+    } catch (error) {
+      console.warn('[store] 담당 교체 후 계약서 별첨을 맞추지 못했습니다', error);
+    }
+
+    this._notify();
+    return {
+      site: normalizeSite(await this.getSite(site.id, { raw: true })),
+      previous: {
+        accountId: previousId,
+        name: previousName,
+        startDate: previousStart,
+        endDate: previousName ? previousEnd : '',
+      },
+      next: { accountId: toText(nextAccount.id), name: toText(nextAccount.name), startDate: day },
+    };
   }
 
   /**
