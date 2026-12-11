@@ -166,6 +166,11 @@ export function createStaffDocsAdmin({ onChange = () => {} } = {}) {
   }
 
   async function handleEvent(event, session) {
+    // 이 패널의 버튼이 아니면 다른 화면의 클릭입니다 — 아무 것도 하지 않습니다.
+    const target = event.target.closest(
+      '[data-staff-docs-view], [data-staff-docs-backfill], [data-staff-docs-backfill-one], [data-staff-docs-contract]',
+    );
+    if (!target) return false;
     // v2.37.0 — 직원 첨부서류 열람은 최고관리자(대표)만. 화면을 우회해도 여기서 막습니다.
     if (!session || session.role !== 'admin') {
       toast('직원 서류는 최고관리자(대표)만 열람할 수 있습니다.', { tone: 'error' });

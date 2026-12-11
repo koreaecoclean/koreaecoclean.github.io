@@ -2651,7 +2651,7 @@ function staffGateHtml(contract, { editable }) {
         </li>`;
     })
     .join('');
-  const head = editable ? `서명 전 확인 — 필수 ${specs.length}항목` : `필수 항목 ${missing.size}개가 비어 있습니다`;
+  const head = editable ? '계약서 확인 — ① 동의 · ② 개인정보 동의 · ③ 서명' : `필수 항목 ${missing.size}개가 비어 있습니다`;
   const note = editable
     ? business
       ? '사업자 정산입니다. 상호 · 사업자등록번호 · 사업장 주소를 대표가 확인해 채웁니다. 비어 있으면 본인 서류(사업자등록증)를 올려 채우거나 대표에게 알려 주세요.'
@@ -2660,12 +2660,22 @@ function staffGateHtml(contract, { editable }) {
       ? '무효 처리된 계약서입니다. 이 문서는 보관용이고, 새 초안에서 서명합니다.'
       : signed
         ? '이미 체결된 계약서인데 아래 항목이 비어 있습니다. 대표가 [계약서 무효 처리] 후 새 계약서로 다시 서명받아야 합니다.'
-        : '직원 화면에서는 이 칸을 고칠 수 없습니다(읽기 전용). 대표가 여기서 채운 뒤 [필수 정보 저장]을 눌러 주세요.';
+        : '이 칸들은 대표(최고관리자)가 채웁니다. 직원 화면에서는 고칠 수 없고, 서류를 올리면 그 값으로 채워집니다.';
   return `
     <section class="doc-gate${missing.size ? ' has-missing' : ''}" data-doc-gate>
       <h2 class="doc-gate__title">${esc(head)}</h2>
       <p class="doc-gate__note">${esc(note)}</p>
-      <ul class="doc-gate__list">${rows}</ul>
+      ${
+        editable
+          ? `<ol class="doc-gate__steps">
+               <li data-gate-step="consent"><span class="doc-gate__step-no">①</span> 계약서 내용 동의 <em class="doc-gate__step-state" data-gate-step-state>미완료</em></li>
+               <li data-gate-step="privacy"><span class="doc-gate__step-no">②</span> 개인정보 활용 동의 <em class="doc-gate__step-state" data-gate-step-state>미완료</em></li>
+               <li data-gate-step="sign"><span class="doc-gate__step-no">③</span> 전자서명(손글씨) <em class="doc-gate__step-state" data-gate-step-state>미완료</em></li>
+             </ol>`
+          : `<ul class="doc-gate__list">
+               ${rows}
+             </ul>`
+      }
       ${
         editable
           ? `<label class="doc-gate__email" for="staff-email">
@@ -2681,18 +2691,22 @@ function staffGateHtml(contract, { editable }) {
           ? `<label class="doc-gate__consent" for="staff-consent">
                <input type="checkbox" id="staff-consent" data-staff-consent>
                <span class="doc-gate__consent-text">
-                 <strong>위 계약 내용을 모두 확인하였으며 이에 동의합니다. (필수)</strong>
+                 <strong>위 계약 내용을 모두 확인하였으며 이에 동의합니다. (필수 ①)</strong>
                  <em>이 칸을 체크해야 확인을 보낼 수 있습니다.</em>
                </span>
              </label>
              <label class="doc-gate__consent" for="staff-privacy">
                <input type="checkbox" id="staff-privacy" data-staff-privacy>
                <span class="doc-gate__consent-text">
-                 <strong>개인정보 활용에 동의합니다. (필수)</strong>
+                 <strong>개인정보 활용에 동의합니다. (필수 ②)</strong>
                  <em>계약 체결 · 정산 · 본인 확인을 위해 성명 · 연락처 · 주소 · 계좌 · 계약 내용을 보관 · 이용하는 데 동의합니다.</em>
                </span>
              </label>
-             <p class="tiny muted doc-gate__order">① 계약서 내용 동의 &nbsp;② 개인정보 활용 동의 &nbsp;③ 전자서명 — 세 가지를 모두 마쳐야 [확인 보내기]가 전송됩니다. 확인을 보내면 대표에게 체결 알림(작성 위치 · 시간 · 기기 · 폰 번호)이 함께 발송됩니다.</p>`
+             <p class="tiny muted doc-gate__order">① 계약서 내용 동의 · ② 개인정보 활용 동의 · ③ 전자서명 — 세 가지를 모두 마쳐야 [확인 보내기]가 전송됩니다. 확인을 보내면 대표에게 체결 알림(작성 위치 · 시간 · 기기 · 폰 번호)이 함께 발송됩니다.</p>
+             <details class="settings"${missing.size ? ' open' : ''}>
+               <summary>계약서에 꼭 들어가야 하는 항목 (${specs.length}개${missing.size ? ` · 비어 있음 ${missing.size}개` : ' · 모두 채워짐'})</summary>
+               <ul class="doc-gate__list">${rows}</ul>
+             </details>`
           : ''
       }
       <p class="doc-gate__alert" data-doc-gate-alert hidden></p>
@@ -2718,9 +2732,28 @@ function paintGate(contract) {
   });
   const gate = modal ? $('[data-doc-gate]', modal) : null;
   if (gate) gate.classList.toggle('has-missing', missing.size > 0);
+  paintSteps();
   // 모두 채웠으면 지난번 안내 문구는 지웁니다.
   if (!missing.size) setGateAlert('');
   return missing;
+}
+
+/** v2.37.0 — 동의 2종 · 서명의 완료 여부를 ① ② ③ 옆에 바로 보여 줍니다. */
+function paintSteps() {
+  if (!modal) return;
+  const consent = $('#staff-consent', modal);
+  const privacy = $('#staff-privacy', modal);
+  const pad = $('[data-signature-pad]', modal);
+  const mark = (step, done) => {
+    const item = modal.querySelector(`[data-gate-step="${step}"]`);
+    if (!item) return;
+    item.classList.toggle('is-done', !!done);
+    const state = item.querySelector('[data-gate-step-state]');
+    if (state) state.textContent = done ? '완료' : '미완료';
+  };
+  mark('consent', consent && consent.checked);
+  mark('privacy', privacy && privacy.checked);
+  mark('sign', pad && pad.dataset.signed === 'true');
 }
 
 /** 안내할 칸을 화면 가운데로 올리고 빨간 테두리 · 포커스를 줍니다. */
@@ -3133,13 +3166,19 @@ export async function openStaffContractSheet(staffId, options = {}) {
       const labels = missing.map((row) => row.spec.label);
       const hasValue = String(missing[0].value == null ? '' : missing[0].value).trim() !== '';
       const head = hasValue ? `${first.ask} 정확히 입력해 주세요.` : `${first.ask} 입력해 주세요.`;
-      setGateAlert(`입력이 필요한 항목 ${missing.length}개 — ${labels.join(', ')}. ${first.ask} 먼저 입력해 주세요.`);
+      setGateAlert(
+        `입력이 필요한 항목 ${missing.length}개 — ${labels.join(', ')}. ${first.ask} 먼저 입력해 주세요.${
+          role === 'staff' ? ' 본인 서류(신분증 · 사업자등록증 · 통장 사본)를 올리면 그 값으로 채워집니다.' : ''
+        }`,
+      );
       toast(
         missing.length > 1 ? `${head} (비어 있는 항목 ${missing.length}개: ${labels.join(', ')})` : head,
         { tone: 'error', duration: 8000 },
       );
       const input = modal ? $(`#${first.id}`, modal) : null;
+      // 직원 화면은 입력칸이 없으므로 서류 올리는 판으로 안내합니다.
       if (input) pointAtField(input);
+      else if (role === 'staff') pointAtField(modal ? $('[data-self-fill]', modal) : null);
       return false;
     }
     // v2.34.0 — 통장 사본 계좌가 없으면 체결하지 않습니다(대표 지시: “그리고 통장 사본”).
@@ -3152,16 +3191,16 @@ export async function openStaffContractSheet(staffId, options = {}) {
     }
     const consent = modal ? $('#staff-consent', modal) : null;
     if (!consent || !consent.checked) {
-      setGateAlert('계약서 내용을 확인하신 뒤 동의에 체크해 주세요.');
-      toast('계약서 내용을 확인하신 뒤 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
-      pointAtField(modal ? $('.doc-gate__consent', modal) : consent);
+      setGateAlert('① 계약서 내용 동의에 체크해 주세요. 계약서를 읽고 맨 위/아래의 동의 칸을 누르면 됩니다.');
+      toast('① 계약서 내용 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      pointAtField(modal ? $('#staff-consent', modal) : consent);
       return false;
     }
     // v2.37.0 — 개인정보 활용 동의도 필수입니다(대표 지시).
     const privacy = modal ? $('#staff-privacy', modal) : null;
     if (!privacy || !privacy.checked) {
-      setGateAlert('개인정보 활용 동의에 체크해 주세요. 계약서 내용 동의 · 개인정보 동의 · 전자서명 세 가지가 모두 필요합니다.');
-      toast('개인정보 활용 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
+      setGateAlert('② 개인정보 활용 동의에 체크해 주세요. 계약 내용 동의 · 개인정보 동의 · 전자서명 세 가지가 모두 필요합니다.');
+      toast('② 개인정보 활용 동의에 체크해 주세요.', { tone: 'error', duration: 8000 });
       if (privacy) pointAtField(privacy);
       return false;
     }
@@ -3343,8 +3382,8 @@ export async function openStaffContractSheet(staffId, options = {}) {
         if (!checkStaffGate()) return;
         const pad = $('[data-signature-pad]', modal);
         if (!pad || !pad.pad || pad.pad.isEmpty()) {
-          setGateAlert('서명란에 서명한 뒤 [직원 서명 완료]를 눌러 주세요.');
-          toast('서명란에 서명해 주세요.', { tone: 'error', duration: 6000 });
+          setGateAlert('③ 전자서명 — 서명 칸을 눌러 서명한 뒤 [확인 보내기]를 눌러 주세요.');
+          toast('③ 전자서명 — 서명 칸을 눌러 서명해 주세요.', { tone: 'error', duration: 6000 });
           pointAtField(pad || $('[data-signature-pad]', modal));
           return;
         }
@@ -3486,6 +3525,14 @@ export async function openStaffContractSheet(staffId, options = {}) {
               },
             })
           : '') +
+        // v2.37.0 — 직원 화면은 세 가지(계약 내용 동의 · 개인정보 동의 · 서명)를 맨 위에서 바로 보게 합니다.
+        (staffSign ? staffGateHtml(contract, { editable: true }) : '') +
+        (staffSign
+          ? `<div class="sheet-actions__pad">${signatureFieldTemplate(
+              '내 전자서명 (을)',
+              '서명 박스를 누르면 넓은 서명 창이 열립니다. 서명까지 마쳐야 [확인 보내기]가 전송됩니다.',
+            )}</div>`
+          : '') +
         // v2.33.0 — 대표가 긴 계약서를 끝까지 내리지 않아도 되게 무효 처리 패널을 맨 위에 둡니다.
         (role === 'admin' ? staffVoidPanelHtml(contract) : '') +
         // v2.37.0 — 금액 · 기간 · 계좌 · 별첨은 대표만 고칩니다(직원 화면은 읽기 전용).
@@ -3498,13 +3545,10 @@ export async function openStaffContractSheet(staffId, options = {}) {
               editable,
             })
           : staffSheetHtml(contract, siteNames, { editable })) +
-        // v2.32.0 — 서명 전 확인 카드(빈 항목 + 동의). 직원 화면에서는 항상,
+        // 서명 전 확인 카드(빈 항목). 직원 화면은 위에서 이미 그렸고,
         //  대표 화면에서는 비어 있는 항목이 있을 때만 보여 줍니다.
-        (staffSign || adminEdit || missingFromContract(contract).length
-          ? staffGateHtml(contract, { editable: staffSign })
-          : '') +
-        (staffSign
-          ? `<div class="sheet-actions__pad">${signatureFieldTemplate('내 전자서명 (을)', '서명 박스를 누르면 넓은 서명 창이 열립니다.')}</div>`
+        (!staffSign && (adminEdit || missingFromContract(contract).length)
+          ? staffGateHtml(contract, { editable: false })
           : ''),
       actions,
       afterMount: (box) => {
@@ -3519,6 +3563,13 @@ export async function openStaffContractSheet(staffId, options = {}) {
         box.__cvGateInput = () => paintGate(contract);
         box.addEventListener('input', box.__cvGateInput);
         box.addEventListener('change', box.__cvGateInput);
+        // 서명이 들어가면 ③ 전자서명 옆의 '미완료'도 바로 '완료'로 바꿉니다.
+        if (box.__cvStepObserver) box.__cvStepObserver.disconnect();
+        if (holder && typeof MutationObserver === 'function') {
+          box.__cvStepObserver = new MutationObserver(() => paintSteps());
+          box.__cvStepObserver.observe(holder, { attributes: true, attributeFilter: ['data-signed'] });
+        }
+        paintSteps();
       },
     });
   }
