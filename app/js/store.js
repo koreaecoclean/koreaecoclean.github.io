@@ -406,6 +406,9 @@ function normalizeReport(report) {
     contractId: toText(report.contractId),
     staffContractId: toText(report.staffContractId),
     accountId: toText(report.accountId),
+    // v2.39.0 — 청소 구분(정규 · A/S) · 기준일(주간/야간 판정 뒤 날짜).
+    kind: report.kind === 'as' ? 'as' : 'regular',
+    workDate: isoDateOf(report.workDate),
   };
 }
 
@@ -3422,6 +3425,253 @@ export function leaderPayoutView(payout) {
 }
 
 /* ------------------------------------------------------------------ */
+/* v2.39.0 — 주간·야간 기준일 · 도급가 일할 정산 · 수동 등록 · A/S      */
+/*  · 업장마다 「주간 기준 / 야간 기준」을 두고, 청소 한 건의 기준일을   */
+/*    정합니다. 야간은 전날 저녁에 해도 **청소 완료예정일(익일)** 기준.  */
+/*  · 월 예정 청소횟수 = 청소 요일·휴무에서 계산(또는 대표가 직접 지정). */
+/*  · 실제 청소횟수 = 사진 보고 + 최고관리자 수동 등록(정규 청소만).     */
+/*  · 일할 금액 = Math.round(도급가 ÷ 월 청소횟수 × 실제 청소횟수).      */
+/*  · A/S 청소는 0원 · 횟수 제외, 기록(날짜·담당자·사진·메모)만 남깁니다. */
+/* ------------------------------------------------------------------ */
+
+export const SHIFT_TYPES = {
+  day: {
+    key: 'day',
+    label: '주간 기준',
+    short: '주간',
+    badge: 'badge--wait',
+    hint: '오전~저녁 작업 — 작업한 그 날짜(YYYY-MM-DD)를 기준일로 셉니다.',
+  },
+  night: {
+    key: 'night',
+    label: '야간 기준',
+    short: '야간',
+    badge: 'badge--revise',
+    hint: '전날 저녁부터 고객사 출근 전까지 — 전날 저녁에 해도 청소 완료예정일(익일)을 기준일로 셉니다.',
+  },
+};
+
+/** 야간 기준 — 이 시각 이후에 시작한 청소는 익일(완료예정일)로 셉니다. */
+export const DEFAULT_NIGHT_FROM = '18:00';
+
+/** 사람이 고른 값만 믿습니다 — 비어 있거나 모르는 값은 주간. */
+export function normalizeShiftType(value) {
+  return value === 'night' ? 'night' : 'day';
+}
+
+export function shiftTypeOf(site) {
+  return normalizeShiftType(site && site.shiftType);
+}
+
+export function shiftMetaOf(site) {
+  return SHIFT_TYPES[shiftTypeOf(site)];
+}
+
+/**
+ * 청소 한 건의 기준일(workDate).
+ *  · 주간: 그 날짜 그대로.
+ *  · 야간: 시작 시각이 야간 인정 시각(기본 18:00) 이후면 **익일**, 새벽(그 전)이면 그 날짜.
+ *    (11월 30일 저녁 야간 청소 → 기준일 2026-12-01)
+ */
+export function workDateForShift({ date, time = '', shiftType = 'day', nightFrom = '' } = {}) {
+  const iso = isoDateOf(date);
+  if (!iso) return '';
+  if (normalizeShiftType(shiftType) !== 'night') return iso;
+  const clock = hhmm(time);
+  if (!clock) return iso;
+  const from = hhmm(nightFrom) || DEFAULT_NIGHT_FROM;
+  const [hour, minute] = clock.split(':').map(Number);
+  const [fromHour, fromMinute] = from.split(':').map(Number);
+  return hour * 60 + minute >= fromHour * 60 + fromMinute ? addDays(iso, 1) : iso;
+}
+
+/** 업장 설정으로 청소 한 건의 기준일을 정합니다. */
+export function siteWorkDateOf(site, { date, time = '' } = {}) {
+  return workDateForShift({
+    date,
+    time,
+    shiftType: shiftTypeOf(site),
+    nightFrom: (site && site.nightFrom) || DEFAULT_NIGHT_FROM,
+  });
+}
+
+/** 수동 등록 한 건의 최대 보관 수. */
+export const MAX_SITE_MANUAL_WORKS = 600;
+
+/** 최고관리자가 손으로 넣는 청소 실적 한 건. */
+export function normalizeManualWork(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    id: toText(source.id) || uid('mwk'),
+    workDate: isoDateOf(source.workDate) || isoDateOf(source.date),
+    kind: source.kind === 'as' ? 'as' : 'regular',
+    leaderId: toText(source.leaderId),
+    leaderName: toText(source.leaderName),
+    time: hhmm(source.time),
+    note: toText(source.note).slice(0, 300),
+    createdBy: toText(source.createdBy),
+    createdAt: toText(source.createdAt),
+    updatedBy: toText(source.updatedBy),
+    updatedAt: toText(source.updatedAt),
+  };
+}
+
+export function normalizeManualWorks(list) {
+  const rows = [];
+  const seen = new Set();
+  for (const item of Array.isArray(list) ? list : []) {
+    const row = normalizeManualWork(item);
+    if (!row.workDate || seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push(row);
+  }
+  return rows
+    .sort((a, b) => String(b.workDate).localeCompare(String(a.workDate)) || String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, MAX_SITE_MANUAL_WORKS);
+}
+
+/**
+ * 그 달의 **월 예정 청소횟수** — 대표가 직접 지정한 값이 있으면 그것,
+ * 없으면 청소 요일 · 정기 휴무 · 날짜별 변경(휴무/보강)에서 셉니다.
+ */
+export function monthlyExpectedCount(site, month) {
+  const key = billingMonthKey(month);
+  const manual = Math.max(0, Math.round(Number(site && site.monthlyCount) || 0));
+  if (manual > 0) return { count: manual, source: 'manual', month: key };
+  const config = siteSchedule(site || {});
+  const days = Array.isArray(config.days) ? config.days : [];
+  if (!days.length) return { count: 0, source: 'none', month: key };
+  const offDays = new Set(config.offDays || []);
+  const offDates = new Set(config.offDates || []);
+  const byDate = new Map(normalizeScheduleOverrides(site && site.scheduleOverrides).map((row) => [row.date, row]));
+  const [year, monthNumber] = key.split('-').map(Number);
+  const lastDay = new Date(year, monthNumber, 0, 12).getDate();
+  let count = 0;
+  for (let day = 1; day <= lastDay; day += 1) {
+    const date = `${key}-${pad2(day)}`;
+    const weekday = weekdayKeyOf(date);
+    const override = byDate.get(date) || null;
+    const regular = !offDays.has(weekday) && !offDates.has(date)
+      && (days.includes('daily') || days.includes(weekday));
+    if (regular && override && override.type === 'off') continue;
+    if (regular) count += 1;
+    else if (override && override.type === 'extra') count += 1;
+  }
+  return { count, source: 'schedule', month: key };
+}
+
+/**
+ * 업장의 청소 실적 한 줄기 — 사진 보고(정규 · A/S) + 최고관리자 수동 등록.
+ *  · 리포트: reports 배열(그 업장 것). workDate 가 없으면 주간/야간 기준으로 계산.
+ *  · A/S 도 **기록은 남기고** 여기에 함께 담습니다(정산 계산에서만 빠짐).
+ */
+export function siteWorkEntries(site, reports = []) {
+  if (!site) return [];
+  const shiftType = shiftTypeOf(site);
+  const nightFrom = site.nightFrom || DEFAULT_NIGHT_FROM;
+  const entries = [];
+  for (const report of Array.isArray(reports) ? reports : []) {
+    if (!report || (report.siteId && report.siteId !== site.id)) continue;
+    if (report.void || report.status === 'void') continue;
+    const kind = report.kind === 'as' ? 'as' : 'regular';
+    const workDate = isoDateOf(report.workDate)
+      || workDateForShift({ date: report.date, time: report.workStartAt || report.time, shiftType, nightFrom });
+    if (!workDate) continue;
+    entries.push({
+      id: toText(report.id),
+      source: 'report',
+      kind,
+      workDate,
+      date: isoDateOf(report.date),
+      time: hhmm(report.time) || hhmm(report.workStartAt),
+      leaderId: toText(report.leaderId) || toText(report.accountId),
+      leaderName: toText(report.leader),
+      note: toText(report.note),
+      photos: countReportPhotos(report),
+      reportNo: toText(report.reportNo),
+      status: reportStatusKey(report),
+    });
+  }
+  for (const row of normalizeManualWorks(site.manualWorks)) {
+    entries.push({
+      id: row.id,
+      source: 'manual',
+      kind: row.kind === 'as' ? 'as' : 'regular',
+      workDate: row.workDate,
+      date: row.workDate,
+      time: row.time,
+      leaderId: row.leaderId,
+      leaderName: row.leaderName,
+      note: row.note,
+      photos: 0,
+      reportNo: '',
+      status: 'manual',
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+    });
+  }
+  return entries.sort((a, b) => String(a.workDate).localeCompare(String(b.workDate)) || String(a.time).localeCompare(String(b.time)));
+}
+
+/**
+ * 한 업장 · 한 달의 일할 정산.
+ *  amount = Math.round(도급가 ÷ 월 청소횟수 × 실제 청소횟수)
+ *  · 실제 횟수가 예정을 넘으면 **예정 횟수까지만** 계산하고 초과를 표시합니다(amount ≤ 도급가).
+ *  · 담당자가 바뀐 달은 담당자별 실제 횟수로 나눠 각자 금액을 냅니다.
+ *  · A/S 청소는 실제 횟수에 넣지 않습니다(0원).
+ */
+export function settlementForSite(site, month, reports = []) {
+  const key = billingMonthKey(month);
+  const price = normalizeContract(site && site.contract).subcontractAmount;
+  const expected = monthlyExpectedCount(site, key);
+  const entries = siteWorkEntries(site, reports).filter((row) => String(row.workDate).slice(0, 7) === key);
+  const regular = entries.filter((row) => row.kind === 'regular');
+  const asRows = entries.filter((row) => row.kind === 'as');
+  const totalRegular = regular.length;
+  const cap = expected.count > 0 ? Math.min(totalRegular, expected.count) : 0;
+  const over = Math.max(0, totalRegular - Math.max(expected.count, 0));
+  const short = Math.max(0, expected.count - totalRegular);
+  const groups = [];
+  for (const row of regular) {
+    const id = row.leaderId || row.leaderName || '미정';
+    let group = groups.find((item) => item.id === id);
+    if (!group) {
+      group = { id, leaderId: row.leaderId, leaderName: row.leaderName || row.leaderId || '담당자 미정', count: 0, amount: 0, entries: [] };
+      groups.push(group);
+    }
+    group.count += 1;
+    group.entries.push(row);
+  }
+  for (const group of groups) {
+    const share = totalRegular > 0 ? (group.count * cap) / totalRegular : 0;
+    group.amount = expected.count > 0 && cap > 0 ? Math.round((price / expected.count) * share) : 0;
+  }
+  const amount = groups.reduce((sum, group) => sum + group.amount, 0);
+  return {
+    siteId: toText(site && site.id),
+    siteName: toText(site && site.name),
+    siteCode: toText(site && site.code),
+    month: key,
+    monthLabel: billingMonthLabel(key),
+    shiftType: shiftTypeOf(site),
+    shiftLabel: SHIFT_TYPES[shiftTypeOf(site)].label,
+    price,
+    expected,
+    actual: totalRegular,
+    cap,
+    over,
+    short,
+    amount,
+    perCleaning: expected.count > 0 ? Math.round(price / expected.count) : 0,
+    byLeader: groups,
+    regularEntries: regular,
+    asEntries: asRows,
+    asCount: asRows.length,
+    entries,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* quotes (견적) · contracts (도급 계약서) — 대표 전용                */
 /* ------------------------------------------------------------------ */
 
@@ -3575,6 +3825,9 @@ export function normalizeQuote(input) {
     clientBizNumber: toText(source.clientBizNumber),
     clientTaxEmail: toText(source.clientTaxEmail),
     frequency: toText(source.frequency) || '주 1회 (일정 협의)',
+    // v2.39.0 — 견적 때 등록하는 근무 기준(주간 · 야간) · 야간 인정 시각.
+    shiftType: normalizeShiftType(source.shiftType),
+    nightFrom: hhmm(source.nightFrom) || DEFAULT_NIGHT_FROM,
     scope: toText(source.scope),
     extraScope: toText(source.extraScope),
     area: toText(source.area),
@@ -3658,6 +3911,9 @@ export function normalizeAgreement(input) {
     scope: toText(source.scope),
     extraScope: toText(source.extraScope),
     frequency: toText(source.frequency),
+    // v2.39.0 — 계약서에도 근무 기준(주간 · 야간)을 적어 둡니다.
+    shiftType: normalizeShiftType(source.shiftType),
+    nightFrom: hhmm(source.nightFrom) || DEFAULT_NIGHT_FROM,
     // 3단계 — 계약서 자동 연동 정보 (기획서 8장): 작업시간 · 계약 담당자
     workHours: toText(source.workHours),
     managerName: toText(source.managerName),
@@ -4260,6 +4516,12 @@ function normalizeSite(site) {
     manageStartDate: toText(site.manageStartDate),
     // v2.38.0 — 담당자 이력(최초 배정 · 인원 교체).
     managerHistory: normalizeManagerHistory(site.managerHistory),
+    // v2.39.0 — 근무 기준(주간 · 야간) · 야간 인정 시각 · 월 예정 청소횟수 직접 지정.
+    shiftType: normalizeShiftType(site.shiftType),
+    nightFrom: hhmm(site.nightFrom) || DEFAULT_NIGHT_FROM,
+    monthlyCount: Math.max(0, Math.round(Number(site.monthlyCount) || 0)),
+    // v2.39.0 — 최고관리자가 손으로 넣은 청소 실적(정규 · A/S).
+    manualWorks: normalizeManualWorks(site.manualWorks),
     room: normalizeRoom(site.room),
     // 4단계 — 인수인계 · 출입 보안정보 · 팀장 배정 요청
     handover: normalizeHandover(site.handover),
@@ -6655,6 +6917,10 @@ export class Store {
       frequency: String(input.frequency || '주 1회 (일정 협의)').trim(),
       intervalDays: Number(input.intervalDays) || 7,
       startDate: String(input.startDate || startDate),
+      // v2.39.0 — 견적 때 고른 근무 기준(주간 · 야간)을 업장까지 그대로 잇습니다.
+      shiftType: normalizeShiftType(input.shiftType),
+      nightFrom: hhmm(input.nightFrom) || DEFAULT_NIGHT_FROM,
+      monthlyCount: Math.max(0, Math.round(Number(input.monthlyCount) || 0)),
       // v2.16.2 — 현재 담당팀 관리 시작일 · 계약 종료일 · 휴무
       manageStartDate: isoDateOf(input.manageStartDate) || String(input.startDate || startDate),
       manager: String(input.manager || '').trim(),
@@ -7154,7 +7420,16 @@ export class Store {
     }
     if (patch.startDate !== undefined) next.startDate = isoDateOf(patch.startDate) || '';
     if (patch.manageStartDate !== undefined) next.manageStartDate = isoDateOf(patch.manageStartDate) || '';
+    // v2.39.0 — 근무 기준(주간 · 야간) · 야간 인정 시각 · 월 예정 청소횟수.
+    if (patch.shiftType !== undefined) next.shiftType = normalizeShiftType(patch.shiftType);
+    if (patch.nightFrom !== undefined) next.nightFrom = hhmm(patch.nightFrom) || DEFAULT_NIGHT_FROM;
+    if (patch.monthlyCount !== undefined) {
+      const count = Math.round(Number(String(patch.monthlyCount).replace(/[^0-9.-]/g, '')) || 0);
+      next.monthlyCount = Math.max(0, count);
+    }
     if (patch.endDate !== undefined) next.contract = normalizeContract({ ...next.contract, endDate: patch.endDate });
+    // v2.39.0 — 근무 기준을 바꾸면 앞으로 들어오는 보고의 기준일부터 새 기준을 씁니다.
+    //  (이미 쌓인 보고서의 workDate 는 그대로 두어 지난 정산이 흔들리지 않게 합니다.)
     if (patch.schedule && typeof patch.schedule === 'object') {
       next.schedule = normalizeScheduleConfig({
         ...normalizeScheduleConfig(site.schedule),
@@ -7299,6 +7574,179 @@ export class Store {
       }
     }
     return rows;
+  }
+
+  /* ---------------- v2.39.0 — 일할 정산 · 수동 등록 · A/S ---------------- */
+
+  /** 이번 달 업장별 일할 정산 — 대표(최고관리자)만. */
+  async settlementBoard({ month = '', siteId = '' } = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '일할 정산 · 수동 등록은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const key = billingMonthKey(month);
+    const target = toText(siteId);
+    let sites = (await this.listSites()).filter((site) => site.active !== false);
+    if (target) sites = sites.filter((site) => site.id === target);
+    const reports = await this.adapter.getAll('reports');
+    const bySite = new Map();
+    for (const report of reports) {
+      const id = toText(report && report.siteId);
+      if (!id) continue;
+      if (!bySite.has(id)) bySite.set(id, []);
+      bySite.get(id).push(report);
+    }
+    const rows = sites
+      .map((site) => settlementForSite(site, key, bySite.get(site.id) || []))
+      .sort((a, b) => String(a.siteName).localeCompare(String(b.siteName), 'ko'));
+    const totals = rows.reduce(
+      (sum, row) => ({
+        amount: sum.amount + row.amount,
+        expected: sum.expected + row.expected.count,
+        actual: sum.actual + row.actual,
+        asCount: sum.asCount + row.asCount,
+        over: sum.over + row.over,
+        short: sum.short + row.short,
+        sites: sum.sites + (row.actual || row.expected.count ? 1 : 0),
+      }),
+      { amount: 0, expected: 0, actual: 0, asCount: 0, over: 0, short: 0, sites: 0 },
+    );
+    return { month: key, monthLabel: billingMonthLabel(key), rows, totals };
+  }
+
+  /** 한 업장의 수동 등록 목록(월 지정 가능) — 대표만. */
+  async listManualWorks(siteId, { month = '' } = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '수동 등록 내역은 대표(최고관리자)만 볼 수 있습니다.');
+    }
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const key = month ? billingMonthKey(month) : '';
+    return normalizeManualWorks(site.manualWorks).filter(
+      (row) => !key || String(row.workDate).slice(0, 7) === key,
+    );
+  }
+
+  /** 담당자 이름 — 계정 id 로 찾고, 없으면 적힌 이름 그대로. */
+  async _manualWorkLeader(input = {}) {
+    const id = toText(input.leaderId);
+    let name = toText(input.leaderName);
+    if (id) {
+      const account = await this.adapter.get('accounts', id).catch(() => null);
+      if (account && account.name) name = account.name;
+    }
+    return { leaderId: id, leaderName: name };
+  }
+
+  /**
+   * 청소 실적 **수동 등록** — 앱 사용이 미숙한 인원을 위해 최고관리자(대표)만.
+   *  · 구분: 정규 청소(실제 횟수에 포함) / A/S 청소(0원 · 횟수 제외, 기록만).
+   *  · 누가 언제 등록했는지 사이트 이력에도 남깁니다.
+   */
+  async addManualWork(siteId, input = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '청소 실적 수동 등록은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const workDate = isoDateOf(input.workDate) || isoDateOf(input.date);
+    if (!workDate) throw new StoreError('date-empty', '청소 기준일을 골라 주세요.');
+    const leader = await this._manualWorkLeader(input);
+    if (!leader.leaderName) throw new StoreError('leader-empty', '담당자를 골라 주세요.');
+    const now = new Date().toISOString();
+    const who = toText(input.by) || toText(actor && actor.name) || '대표';
+    const row = normalizeManualWork({
+      id: uid('mwk'),
+      workDate,
+      kind: input.kind === 'as' ? 'as' : 'regular',
+      leaderId: leader.leaderId,
+      leaderName: leader.leaderName,
+      time: input.time,
+      note: input.note,
+      createdBy: who,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const next = normalizeSite({
+      ...site,
+      manualWorks: normalizeManualWorks([row, ...(site.manualWorks || [])]),
+      updatedAt: now,
+    });
+    await this.adapter.put('sites', next);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action: row.kind === 'as' ? 'A/S 청소 수동 등록' : '청소 실적 수동 등록',
+      note: `${row.workDate} · ${row.leaderName}${row.note ? ` · ${row.note}` : ''}`,
+    });
+    this._notify();
+    return row;
+  }
+
+  /** 수동 등록 한 건 수정 — 대표만. */
+  async updateManualWork(siteId, workId, patch = {}, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '수동 등록 수정은 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const rows = normalizeManualWorks(site.manualWorks);
+    const index = rows.findIndex((row) => row.id === workId);
+    if (index < 0) throw new StoreError('no-work', '수동 등록 기록을 찾을 수 없습니다.');
+    const before = rows[index];
+    const leader = patch.leaderId !== undefined || patch.leaderName !== undefined
+      ? await this._manualWorkLeader({ leaderId: patch.leaderId !== undefined ? patch.leaderId : before.leaderId, leaderName: patch.leaderName !== undefined ? patch.leaderName : before.leaderName })
+      : { leaderId: before.leaderId, leaderName: before.leaderName };
+    const now = new Date().toISOString();
+    const who = toText(patch.by) || toText(actor && actor.name) || '대표';
+    rows[index] = normalizeManualWork({
+      ...before,
+      ...patch,
+      id: before.id,
+      workDate: patch.workDate !== undefined ? patch.workDate : before.workDate,
+      kind: patch.kind !== undefined ? (patch.kind === 'as' ? 'as' : 'regular') : before.kind,
+      leaderId: leader.leaderId,
+      leaderName: leader.leaderName,
+      createdBy: before.createdBy,
+      createdAt: before.createdAt,
+      updatedBy: who,
+      updatedAt: now,
+    });
+    if (!rows[index].workDate) throw new StoreError('date-empty', '청소 기준일을 골라 주세요.');
+    const next = normalizeSite({ ...site, manualWorks: rows, updatedAt: now });
+    await this.adapter.put('sites', next);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action: '청소 실적 수동 수정',
+      note: `${rows[index].workDate} · ${rows[index].leaderName}${rows[index].kind === 'as' ? ' · A/S' : ''}`,
+    });
+    this._notify();
+    return rows[index];
+  }
+
+  /** 수동 등록 한 건 삭제 — 대표만. */
+  async removeManualWork(siteId, workId, { actor = null } = {}) {
+    if (!isCeoActor(actor)) {
+      throw new StoreError('permission-denied', '수동 등록 삭제는 대표(최고관리자)만 할 수 있습니다.');
+    }
+    const site = await this.getSite(siteId);
+    if (!site) throw new StoreError('no-site', '업장을 찾을 수 없습니다.');
+    const rows = normalizeManualWorks(site.manualWorks);
+    const target = rows.find((row) => row.id === workId);
+    if (!target) throw new StoreError('no-work', '수동 등록 기록을 찾을 수 없습니다.');
+    const now = new Date().toISOString();
+    const who = toText(actor && actor.name) || '대표';
+    const next = normalizeSite({
+      ...site,
+      manualWorks: rows.filter((row) => row.id !== workId),
+      updatedAt: now,
+    });
+    await this.adapter.put('sites', next);
+    await this.recordHistory('sites', site.id, {
+      actor: who,
+      action: '청소 실적 수동 삭제',
+      note: `${target.workDate} · ${target.leaderName}${target.kind === 'as' ? ' · A/S' : ''}`,
+    });
+    this._notify();
+    return { removed: workId };
   }
 
   /**
@@ -7779,6 +8227,15 @@ export class Store {
     const missing = [];
     const existingPayouts = await this._collectPayouts(key);
     let seq = payoutNoSequence(existingPayouts, key);
+    // v2.39.0 — 그 달 사진 보고 · 수동 등록을 모아 **일할 정산**으로 만듭니다.
+    const allReports = await this.adapter.getAll('reports');
+    const reportsBySite = new Map();
+    for (const report of allReports) {
+      const id = toText(report && report.siteId);
+      if (!id) continue;
+      if (!reportsBySite.has(id)) reportsBySite.set(id, []);
+      reportsBySite.get(id).push(report);
+    }
     for (const site of sites) {
       if (only && !only.has(site.id)) continue;
       const contract = normalizeContract(site.contract);
@@ -7788,48 +8245,73 @@ export class Store {
         missing.push({ siteId: site.id, name: site.name, reason: '담당 팀장 계정 없음' });
         continue;
       }
-      if (list.some((row) => row.month === key && row.leaderId === leader.leaderId)) {
-        skipped.push({ siteId: site.id, name: site.name, reason: '이미 정산 있음' });
-        continue;
-      }
       if (contract.subcontractAmount <= 0) {
         missing.push({ siteId: site.id, name: site.name, reason: '도급금액 미등록' });
         continue;
       }
-      const amount = contract.subcontractAmount;
-      const vat = vatOf(amount);
-      const now = new Date().toISOString();
-      seq += 1;
-      const payout = normalizePayout({
-        id: uid('pay'),
-        siteId: site.id,
-        siteCode: site.code,
-        siteName: site.name,
-        payoutNo: `P-${key.replace('-', '')}-${pad3(seq)}`,
-        month: key,
-        leaderId: leader.leaderId,
-        leaderName: leader.leaderName,
-        contractId: leader.contractId,
-        dueDate: payoutDueDate(key, leader.settlementDay),
-        amount,
-        vat,
-        total: amount + vat,
-        status: 'scheduled',
-        createdAt: now,
-        updatedAt: now,
-        history: withHistory([], makeHistoryEntry({
+      const settlement = settlementForSite(site, key, reportsBySite.get(site.id) || []);
+      // 담당자별 실제 횟수로 나눕니다(월 중순 인원 교체도 각자 몫으로).
+      let targets = settlement.byLeader
+        .filter((group) => group.count > 0)
+        .map((group) => ({
+          leaderId: group.leaderId || leader.leaderId,
+          leaderName: group.leaderName || leader.leaderName,
+          amount: group.amount,
+          count: group.count,
+          basis: `${settlement.expected.count}회 중 ${group.count}회 일할`,
+        }));
+      if (!targets.length) {
+        // 그 달 기록이 하나도 없으면 지금처럼 도급가 전액으로 만들되 이유를 남깁니다.
+        targets = [{
+          leaderId: leader.leaderId,
+          leaderName: leader.leaderName,
+          amount: contract.subcontractAmount,
+          count: 0,
+          basis: '실적 미집계 — 도급가 전액',
+        }];
+      }
+      for (const target of targets) {
+        if (list.some((row) => row.month === key && row.leaderId === target.leaderId)) {
+          skipped.push({ siteId: site.id, name: site.name, reason: `${target.leaderName} 이미 정산 있음` });
+          continue;
+        }
+        const amount = toAmount(target.amount);
+        const vat = vatOf(amount);
+        const now = new Date().toISOString();
+        seq += 1;
+        const payout = normalizePayout({
+          id: uid('pay'),
+          siteId: site.id,
+          siteCode: site.code,
+          siteName: site.name,
+          payoutNo: `P-${key.replace('-', '')}-${pad3(seq)}`,
+          month: key,
+          leaderId: target.leaderId,
+          leaderName: target.leaderName,
+          contractId: leader.contractId,
+          dueDate: payoutDueDate(key, leader.settlementDay),
+          amount,
+          vat,
+          total: amount + vat,
+          status: 'scheduled',
+          note: target.basis,
+          createdAt: now,
+          updatedAt: now,
+          history: withHistory([], makeHistoryEntry({
+            actor: who,
+            action: '도급 정산 생성',
+            note: `${label} · ${site.name} · ${amount + vat}원 · ${target.basis}`,
+          })),
+        });
+        list.unshift(payout);
+        await this._saveSitePayouts(site, list);
+        await this.recordHistory('sites', site.id, {
           actor: who,
           action: '도급 정산 생성',
-          note: `${label} · ${site.name} · ${amount + vat}원`,
-        })),
-      });
-      await this._saveSitePayouts(site, [payout, ...list]);
-      await this.recordHistory('sites', site.id, {
-        actor: who,
-        action: '도급 정산 생성',
-        note: `${payout.payoutNo} · ${leader.leaderName} · ${payout.total}원`,
-      });
-      created.push(payout);
+          note: `${payout.payoutNo} · ${target.leaderName} · ${payout.total}원 · ${target.basis}`,
+        });
+        created.push(payout);
+      }
     }
     if (created.length) this._notify();
     return {
@@ -10272,6 +10754,9 @@ export class Store {
       scope: quote.scope,
       extraScope: quote.extraScope,
       frequency: quote.frequency,
+      // v2.39.0 — 견적에서 고른 근무 기준(주간 · 야간)을 계약서에도 옮깁니다.
+      shiftType: quote.shiftType || (site ? site.shiftType : 'day'),
+      nightFrom: quote.nightFrom || (site ? site.nightFrom : DEFAULT_NIGHT_FROM),
       workHours: autoWorkHours,
       managerName: (adminActor ? actorName : '') || SUPPLIER.ceo,
       managerTitle: '대표',
@@ -10757,6 +11242,9 @@ export class Store {
         area: (quote ? quote.area : '') || (pyeong ? `${pyeong}평` : ''),
         frequency,
         intervalDays: intervalFromFrequency(frequency),
+        // v2.39.0 — 견적·계약서에 적은 근무 기준(주간 · 야간)을 업장까지 그대로.
+        shiftType: agreement.shiftType || (quote ? quote.shiftType : 'day'),
+        nightFrom: agreement.nightFrom || (quote ? quote.nightFrom : DEFAULT_NIGHT_FROM),
         startDate: agreement.startDate || signedDate,
         contactName: agreement.contactName || (quote ? quote.clientContact : ''),
         contactPhone: agreement.contactPhone || (quote ? quote.clientPhone : ''),
@@ -10797,6 +11285,9 @@ export class Store {
         contactPhone: site.contactPhone || agreement.contactPhone || '',
         area: site.area || (quote ? quote.area : '') || (pyeong ? `${pyeong}평` : ''),
         frequency: site.frequency || frequency,
+        // 업장에 아직 값이 없을 때만 계약서의 근무 기준을 채웁니다(이미 고른 값은 그대로).
+        shiftType: site.shiftType || agreement.shiftType || (quote ? quote.shiftType : 'day'),
+        nightFrom: site.nightFrom || agreement.nightFrom || (quote ? quote.nightFrom : DEFAULT_NIGHT_FROM),
         ceoName: site.ceoName || client.ceo,
         bizNumber: site.bizNumber || client.bizNumber,
       });
@@ -13472,6 +13963,10 @@ export class Store {
       leaderId: links.accountId,
       date: input.date,
       time: input.time,
+      // v2.39.0 — 청소 구분(정규 · A/S)과 기준일. 야간 업장은 전날 저녁 작업도
+      //  **청소 완료예정일**로 적어 두어, 정산이 그 날짜로 집계됩니다.
+      kind: input.kind === 'as' ? 'as' : 'regular',
+      workDate: siteWorkDateOf(site, { date: input.date, time: givenStart || input.time }),
       leader: input.leader,
       leaderRole: input.leaderRole || '팀장',
       durationMin: Number(input.durationMin) || null,
@@ -13708,6 +14203,8 @@ export class Store {
     const next = {
       ...report,
       checklist,
+      // v2.39.0 — 보완 제출에서도 청소 구분을 고칠 수 있습니다(A/S ↔ 정규).
+      kind: input.kind === 'as' ? 'as' : input.kind === 'regular' ? 'regular' : report.kind === 'as' ? 'as' : 'regular',
       note: input.note === undefined ? report.note : String(input.note || '').trim(),
       issueNote: input.issueNote === undefined ? report.issueNote : String(input.issueNote || '').trim(),
       photos,

@@ -163,6 +163,7 @@ function pipelineCardTemplate(site, leaders, open) {
         <dt>주소</dt><dd>${esc(site.address || '미등록')}</dd>
         <dt>담당자</dt><dd>${esc(site.contactName || '')} ${esc(site.contactPhone || '')}</dd>
         <dt>청소 조건</dt><dd>${esc(site.frequency || '')} ${site.area ? `· ${esc(site.area)}` : ''}</dd>
+        <dt>근무 기준</dt><dd>${esc(site.shiftType === 'night' ? '야간 기준 (완료예정일 집계)' : '주간 기준 (당일 집계)')}</dd>
         <dt>계약 기간</dt><dd>${esc(site.startDate || '')} ${site.contract && site.contract.endDate ? `~ ${esc(site.contract.endDate)}` : ''}</dd>
       </dl>
 
@@ -176,6 +177,13 @@ function pipelineCardTemplate(site, leaders, open) {
           <label for="pl-sub-${esc(site.id)}">도급금액 (팀장 지급)</label>
           <input class="input" id="pl-sub-${esc(site.id)}" type="number" inputmode="numeric" min="0" step="1000"
                  data-pipeline-field="subcontractAmount" value="${contract.subcontractAmount || 0}">
+        </div>
+        <div class="field">
+          <label for="pl-shift-${esc(site.id)}">근무 기준</label>
+          <select class="input" id="pl-shift-${esc(site.id)}" data-pipeline-field="shiftType">
+            <option value="day"${site.shiftType === 'night' ? '' : ' selected'}>주간 기준 — 해당일 집계</option>
+            <option value="night"${site.shiftType === 'night' ? ' selected' : ''}>야간 기준 — 완료예정일(익일) 집계</option>
+          </select>
         </div>
         <div class="field">
           <label for="pl-rate-${esc(site.id)}">수수료율 (%)</label>
@@ -390,6 +398,7 @@ function pipelineFormValues(card) {
     subcontractAmount: number('subcontractAmount'),
     feeAmount: number('feeAmount'),
     feeRate,
+    shiftType: value('shiftType') === 'night' ? 'night' : 'day',
     leaderIds,
   };
 }
@@ -460,12 +469,13 @@ export async function handlePipelineClick(event, ctx) {
             feeAmount: values.feeAmount,
             feeRate: values.feeRate,
           },
+          shiftType: values.shiftType,
           leaderIds: values.leaderIds,
           actor: session ? session.name : '대표',
         },
         { actor: session },
       );
-      toast('도급가 · 담당 팀장을 저장했습니다. 아직 2번 어플에는 보이지 않습니다.');
+      toast('도급가 · 근무 기준 · 담당 팀장을 저장했습니다. 아직 2번 어플에는 보이지 않습니다.');
       await render();
     } catch (error) {
       toast(error.message || '저장하지 못했습니다.', { tone: 'error' });
@@ -517,6 +527,7 @@ export async function handlePipelineClick(event, ctx) {
             contractDate: site.contract && site.contract.contractDate ? site.contract.contractDate : site.startDate || '',
             billingDay: site.contract && site.contract.billingDay ? site.contract.billingDay : '매월 15일',
           },
+          shiftType: values.shiftType,
           leaderIds: values.leaderIds,
           actor: session ? session.name : '대표',
         },

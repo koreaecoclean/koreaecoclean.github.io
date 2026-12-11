@@ -291,6 +291,26 @@ function bodyTemplate(site, leaders) {
           <button class="link-btn" type="button" data-se="fill-frequency">아래 요일로 문구 채우기</button>
         </span>
       </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="se-shiftType">근무 기준 <span class="tiny muted">— 도급 일할 정산 기준일</span></label>
+          <select class="select" id="se-shiftType" data-se-field="shiftType">
+            <option value="day"${site.shiftType === 'night' ? '' : ' selected'}>주간 기준 — 그 날짜로 집계</option>
+            <option value="night"${site.shiftType === 'night' ? ' selected' : ''}>야간 기준 — 완료예정일(익일)로 집계</option>
+          </select>
+          <span class="field__hint">야간은 전날 저녁에 청소해도 고객사 출근 전까지면 다음 날(완료예정일) 한 번으로 셉니다.</span>
+        </div>
+        <div class="field">
+          <label for="se-nightFrom">야간 인정 시각</label>
+          <input class="input" id="se-nightFrom" type="time" value="${esc(site.nightFrom || '18:00')}" data-se-field="nightFrom">
+          <span class="field__hint">이 시각 이후 시작한 청소는 익일 기준일로 집계합니다(업장 출입 시간에 맞춰 조정).</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="se-monthlyCount">월 예정 청소횟수 <span class="tiny muted">— 비우면 청소 요일에서 자동 계산</span></label>
+        <input class="input" id="se-monthlyCount" type="number" inputmode="numeric" min="0" max="93" step="1" value="${Number(site.monthlyCount) || ''}" data-se-field="monthlyCount" placeholder="예: 22">
+        <span class="field__hint">도급가 일할 계산의 나누는 값입니다. 직접 넣은 값이 있으면 요일 계산 대신 이 값을 씁니다.</span>
+      </div>
       <div class="field">
         <label>청소 요일 <span class="tiny muted">— 일정을 만드는 요일</span></label>
         ${dayChips('data-se-day', storedDays, { daily: true })}
@@ -560,6 +580,9 @@ async function onSubmit(event) {
     contactPhone: valueOf('contactPhone'),
     taxEmail: valueOf('taxEmail'),
     frequency: valueOf('frequency'),
+    shiftType: valueOf('shiftType') === 'night' ? 'night' : 'day',
+    nightFrom: valueOf('nightFrom') || '18:00',
+    monthlyCount: valueOf('monthlyCount'),
     startDate: valueOf('startDate'),
     endDate: valueOf('endDate'),
     manageStartDate: valueOf('manageStartDate'),

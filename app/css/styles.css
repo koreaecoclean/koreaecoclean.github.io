@@ -6663,3 +6663,41 @@ body.coord-picker-open { overflow: hidden; }
 .manager-swap__card .field { margin-top: 12px; }
 .manager-swap__card .dialog__actions { margin-top: 16px; }
 .manager-swap__card select.input { width: 100%; }
+
+/* ---------- v2.39.0 — 주간·야간 일할 정산 · 수동 등록 · A/S ---------- */
+.settle-card {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.settle-card.is-open { border-color: var(--brand-500); }
+.settle-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.settle-card__head strong { font-size: 15px; font-weight: 900; color: var(--ink); }
+.settle-card__head span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+.settle-card__amount { text-align: right; white-space: nowrap; }
+.settle-card__amount span { font-size: 11px; color: var(--muted); }
+.settle-card__amount strong { font-size: 17px; font-weight: 900; color: var(--brand-700); }
+.settle-card__math {
+  display: flex; flex-wrap: wrap; gap: 6px 14px;
+  margin: 10px 0 6px; padding: 9px 11px;
+  background: var(--surface-2, #f6f8f4); border-radius: 10px;
+  font-size: 12.5px; color: var(--ink);
+}
+.settle-card__math em { font-style: normal; font-size: 11px; color: var(--muted); }
+.settle-card__formula { width: 100%; font-weight: 800; color: var(--brand-700); }
+.settle-card p.tiny { margin: 4px 0; }
+.settle-leaders { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.settle-leaders li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--surface-3, #f1f4ee); border-radius: 9px; font-size: 12.5px; }
+.settle-leaders li em { font-style: normal; color: var(--muted); margin-left: auto; margin-right: 10px; }
+.settle-detail { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.settle-form { display: grid; gap: 8px; margin-bottom: 10px; }
+.settle-entries { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 4px; }
+.settle-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 9px; background: var(--surface-2, #f6f8f4); border-radius: 9px; font-size: 12px; }
+.settle-entry__date { font-weight: 800; color: var(--ink); }
+.settle-entry__who { color: var(--ink); }
+.settle-entry .link-btn { margin-left: auto; }
+.report-kind { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+.report-kind .chips { margin: 0; }
+.settle-entry__btns { margin-left: auto; display: inline-flex; gap: 8px; }
+.settle-entry__btns .link-btn { margin-left: 0; }

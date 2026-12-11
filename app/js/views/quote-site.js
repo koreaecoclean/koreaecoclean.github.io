@@ -17,7 +17,10 @@ import {
   store,
   QUOTE_FREQUENCIES,
   QUOTE_DISCOUNT_RATES,
+  SHIFT_TYPES,
 } from '../store.js';
+
+const SHIFT_OPTIONS = [SHIFT_TYPES.day, SHIFT_TYPES.night];
 import { getSession, loginAdmin, logout, prepareAuth } from '../auth.js';
 import { preparePhoto } from '../photos.js';
 import { ocrBizLicense, isValidBizNumber, formatBizNumber } from '../biz-license.js';
@@ -69,6 +72,9 @@ function blankForm() {
     perWeek: 1,
     weekdays: '',
     workHours: '',
+    // v2.39.0 — 근무 기준(주간 · 야간). 야간은 전날 저녁에 해도 완료예정일로 셉니다.
+    shiftType: 'day',
+    nightFrom: '18:00',
     startDate: todayISO(),
     months: 12,
     processes: [],
@@ -344,6 +350,24 @@ export function createQuoteSiteView(container) {
               ).join('')}
             </div>
           </div>
+          <div class="field">
+            <label>근무 기준 <span class="tiny muted">— 도급 일할 정산의 기준일</span></label>
+            <div class="quote-form__freq" data-quote-shifts>
+              ${SHIFT_OPTIONS.map(
+                (row) => `<button class="quote-form__freq-btn${f.shiftType === row.key ? ' is-on' : ''}" type="button" data-quote-shift="${row.key}" aria-pressed="${f.shiftType === row.key}">
+                  <strong>${esc(row.label)}</strong><span>${esc(row.short)}</span></button>`,
+              ).join('')}
+            </div>
+            <span class="field__hint">${esc((SHIFT_OPTIONS.find((row) => row.key === f.shiftType) || SHIFT_OPTIONS[0]).hint)}</span>
+          </div>
+          ${
+            f.shiftType === 'night'
+              ? `<div class="field">
+                   <label for="q-night-from">야간 인정 시각 <span class="tiny muted">— 이 시각 이후 시작은 익일(완료예정일)로 집계</span></label>
+                   <input class="input" id="q-night-from" type="time" value="${esc(f.nightFrom || '18:00')}" data-quote-field="nightFrom">
+                 </div>`
+              : ''
+          }
           <div class="field-row">
             <div class="field">
               <label for="q-weekdays">청소 요일</label>
@@ -569,6 +593,9 @@ export function createQuoteSiteView(container) {
         address: f.address,
         area: f.area || (f.pyeong ? `${f.pyeong}평` : ''),
         frequency: frequencyTextOf({ perWeek: f.perWeek, weekdays: f.weekdays }),
+        // v2.39.0 — 견적 단계에서 고른 근무 기준을 업장에 그대로 저장합니다.
+        shiftType: f.shiftType === 'night' ? 'night' : 'day',
+        nightFrom: f.nightFrom || '18:00',
         startDate: f.startDate,
         contactName: f.contactName,
         contactPhone: f.contactPhone,
@@ -608,6 +635,8 @@ export function createQuoteSiteView(container) {
       clientCategory: state.form.category,
       area: state.form.area || (state.form.pyeong ? `${state.form.pyeong}평` : ''),
       frequency: frequencyTextOf({ perWeek: state.form.perWeek, weekdays: state.form.weekdays }),
+      shiftType: state.form.shiftType === 'night' ? 'night' : 'day',
+      nightFrom: state.form.nightFrom || '18:00',
       scope: scopeText,
       extraScope: scopeText,
       processes: (state.form.processes || []).slice(),
@@ -688,6 +717,8 @@ export function createQuoteSiteView(container) {
           vatIncluded: false,
           billingDay: 15,
           frequency: quote.frequency,
+          shiftType: quote.shiftType || (f.shiftType === 'night' ? 'night' : 'day'),
+          nightFrom: quote.nightFrom || f.nightFrom || '18:00',
           scope: quote.scope,
           extraScope: quote.extraScope,
           workHours: f.workHours,
@@ -915,6 +946,14 @@ export function createQuoteSiteView(container) {
     if (freq) {
       captureForm();
       state.form.perWeek = Number(freq.dataset.quoteFreq) || 1;
+      render();
+      return;
+    }
+    // v2.39.0 — 근무 기준(주간 · 야간)을 견적 때부터 고릅니다.
+    const shift = event.target.closest('[data-quote-shift]');
+    if (shift) {
+      captureForm();
+      state.form.shiftType = shift.dataset.quoteShift === 'night' ? 'night' : 'day';
       render();
       return;
     }

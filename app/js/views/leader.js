@@ -463,6 +463,8 @@ export function createLeaderView(container) {
       durationTouched: false,
       note: '',
       issueNote: '',
+      // v2.39.0 — 청소 구분: 정규 청소 / A/S 청소(무상 · 정산 횟수 제외).
+      kind: 'regular',
       photos: emptyPhotos(),
       checks: site.checklist.map(() => false),
       manualDay: defaultManualDay(site),
@@ -496,6 +498,7 @@ export function createLeaderView(container) {
       durationTouched: true,
       note: report.note || '',
       issueNote: report.issueNote || '',
+      kind: report.kind === 'as' ? 'as' : 'regular',
       photos: emptyPhotos(),
       checks: site.checklist.map((label) => rows.get(label) || false),
       manualDay: defaultManualDay(site),
@@ -2355,6 +2358,7 @@ export function createLeaderView(container) {
     return `
       ${siteHeaderCardTemplate(site, session, workEntry, draft, { showSteps: false })}
       ${arrivalPanelTemplate(site, workEntry)}
+      ${reportKindTemplate(site, draft)}
       ${workRecordCardTemplate(workEntry)}
       <details class="site-extra" data-site-extra>
         <summary>업장 정보 · 민원 · 비품 · 정산 (필요할 때만 펼치기)</summary>
@@ -2371,9 +2375,30 @@ export function createLeaderView(container) {
       ${stepNavTemplate({ next: started ? 'process' : '', nextLabel: '청소공정 시작' })}`;
   }
 
+  /** v2.39.0 — 청소 구분(정규 청소 / A/S 청소) — 보고 어느 단계에서든 바꿀 수 있습니다. */
+  function reportKindTemplate(site, draft) {
+    if (!draft) return '';
+    return `
+      <div class="report-kind" data-report-kind-row>
+        <span class="tiny muted">청소 구분</span>
+        <div class="chips">
+          <button class="chip${draft.kind === 'as' ? '' : ' is-on'}" type="button" data-report-kind="regular" aria-pressed="${draft.kind === 'as' ? 'false' : 'true'}">정규 청소</button>
+          <button class="chip${draft.kind === 'as' ? ' is-on' : ''}" type="button" data-report-kind="as" aria-pressed="${draft.kind === 'as' ? 'true' : 'false'}">A/S 청소 (무상 · 정산 제외)</button>
+        </div>
+        <span class="tiny muted" data-report-kind-note>${esc(
+          draft.kind === 'as'
+            ? 'A/S 청소는 도급 요금·실제 청소횟수에 더해지지 않습니다. 기록과 사진만 남습니다.'
+            : site.shiftType === 'night'
+              ? '야간 기준 — 기준일은 청소 완료예정일(익일)입니다.'
+              : '주간 기준 — 기준일은 방문 날짜와 같습니다.',
+        )}</span>
+      </div>`;
+  }
+
   function processStepTemplate(site, draft, hasManual) {
     if (!hasManual) {
       return `
+        ${reportKindTemplate(site, draft)}
         <section class="panel">
           <div class="section-head">
             <h2>점검 항목</h2>
@@ -2397,7 +2422,7 @@ export function createLeaderView(container) {
         </section>
         ${stepNavTemplate({ next: 'photos', nextLabel: '사진 등록' })}`;
     }
-    return `${manualCardTemplate(site, draft, { stepView: true })}${stepNavTemplate({ next: 'photos', nextLabel: '사진 등록' })}`;
+    return `${reportKindTemplate(site, draft)}${manualCardTemplate(site, draft, { stepView: true })}${stepNavTemplate({ next: 'photos', nextLabel: '사진 등록' })}`;
   }
 
   function photosStepTemplate(site, draft) {
@@ -2437,6 +2462,7 @@ export function createLeaderView(container) {
         }
       </section>
       ${noteSectionTemplate(draft)}
+      ${reportKindTemplate(site, draft)}
       <p class="tiny muted" style="text-align:center;margin:4px 0 8px">
         ${
           state.editingReportId
@@ -3105,6 +3131,7 @@ export function createLeaderView(container) {
               <strong>${esc(names.get(report.siteId) || report.siteName)}</strong>
               <span class="report-no" data-report-no>${esc(reportNoOf(report))}</span>
               <span>${esc(fmtDateLong(report.date))} ${esc(fmtTime(report.time))} · 사진 ${countReportPhotos(report)}장</span>
+              ${report.kind === 'as' ? '<em class="badge badge--revise" data-as-badge>A/S 청소 · 무상</em>' : ''}
               <em class="badge ${status.badge} my-report__status">${esc(status.label)}</em>
               ${returned && report.revisionReason ? `<p class="my-report__reason" data-revision-reason><strong>수정 요청 사유</strong> ${esc(report.revisionReason)}</p>` : ''}
               <div class="my-report__actions">
@@ -3582,6 +3609,7 @@ export function createLeaderView(container) {
               note: draft.note,
               issueNote: draft.issueNote,
               durationMin: draft.duration,
+              kind: draft.kind === 'as' ? 'as' : 'regular',
               photos: photoRefs,
             },
             { actor: session },
@@ -3595,6 +3623,8 @@ export function createLeaderView(container) {
             // 로그인한 계정을 그대로 연결해 보고서 → 팀장 계약 → 업장이 이어집니다.
             accountId: session.accountId || '',
             durationMin: draft.duration,
+            // v2.39.0 — 청소 구분(정규 · A/S). A/S 는 도급 요금·정산 횟수에 더하지 않습니다.
+            kind: draft.kind === 'as' ? 'as' : 'regular',
             // v2.22.0 — [등록하기(GPS)] 로 기록한 GPS 종료 시각(시작은 도착 기록에서 이어집니다).
             workEndAt: endAt || '',
             checklist: checkRows,
@@ -3879,6 +3909,13 @@ export function createLeaderView(container) {
       return;
     }
     if (await handlePresetClick(event, { actor: state.session })) return;
+    /* -------- v2.39.0 — 청소 구분 (정규 · A/S) -------- */
+    const kindButton = event.target.closest('[data-report-kind]');
+    if (kindButton) {
+      if (state.draft) state.draft.kind = kindButton.dataset.reportKind === 'as' ? 'as' : 'regular';
+      await render();
+      return;
+    }
     /* -------- v2.32.0 — 단계 전환 · 구역 넘김 · 항목 진행/사진 -------- */
     const stepGo = event.target.closest('[data-step-go]');
     if (stepGo) {

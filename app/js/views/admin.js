@@ -220,6 +220,8 @@ export function createAdminView(container) {  const state = {
     issueClose: null,
     // 9단계 — 청구 · 입금 · 미수금 · 도급 정산
     billing: { month: '', filter: '', open: '', extraQuoteId: '' },
+    // v2.39.0 — 일할 정산 · 최고관리자 수동 등록 (업장별 펼침 · 입력값)
+    settlement: { open: '', date: '', leaderId: '', kind: 'regular', note: '', editing: '', busy: false },
     // 10단계 — 직원 100점 평가 · 고객 컴플레인 · 대표 대시보드 접기
     evaluation: { month: '', open: '', draft: null, memo: '' },
     complaints: { filter: '', open: '' },
@@ -2769,6 +2771,161 @@ export function createAdminView(container) {  const state = {
       </section>`;
   }
 
+  /* ---------------- v2.39.0 — 주간·야간 일할 정산 · 수동 등록 · A/S ---------------- */
+
+  /** 한 줄 요약 — 날짜 · 담당자 · 사진 수 · 메모 (A/S 배지 포함). */
+  function workEntryLine(row, { removable = false } = {}) {
+    const kindBadge = row.kind === 'as'
+      ? '<span class="badge badge--revise" data-as-badge>A/S</span>'
+      : '';
+    const sourceTag = row.source === 'manual'
+      ? `<span class="badge" data-manual-badge>수동 등록${row.createdBy ? ` · ${esc(row.createdBy)}` : ''}</span>`
+      : '';
+    return `
+      <li class="settle-entry" data-settle-entry="${esc(row.id)}">
+        <span class="settle-entry__date">${esc(fmtDateLong(row.workDate))}${row.time ? ` ${esc(row.time)}` : ''}</span>
+        <span class="settle-entry__who">${esc(row.leaderName || '담당자 미정')}</span>
+        ${kindBadge}${sourceTag}
+        ${row.kind === 'as' ? '' : `<span class="tiny muted">${row.photos ? `사진 ${row.photos}장` : ''}${row.reportNo ? ` · ${esc(row.reportNo)}` : ''}</span>`}
+        ${row.kind === 'as' && row.note ? `<span class="tiny muted">${esc(row.note)}</span>` : ''}
+        ${removable
+          ? `<span class="settle-entry__btns">
+               <button class="link-btn" type="button" data-settle-edit="${esc(row.id)}">수정</button>
+               <button class="link-btn" type="button" data-settle-remove="${esc(row.id)}">삭제</button>
+             </span>`
+          : ''}
+      </li>`;
+  }
+
+  function settlementCardTemplate(row, accounts) {
+    const open = state.settlement.open === row.siteId;
+    const leaders = accounts.filter((account) => account.role === 'leader');
+    const expectedSource = row.expected.source === 'manual'
+      ? '직접 지정'
+      : row.expected.source === 'schedule'
+        ? '청소 요일 자동'
+        : '요일 미설정';
+    const formula = row.expected.count > 0
+      ? `Math.round(${fmtNumber(row.price)} ÷ ${row.expected.count} × ${row.cap}) = ${fmtWon(row.amount)}`
+      : '월 청소횟수가 0 — 청소 요일이나 월 예정 횟수를 정해 주세요.';
+    const manualRows = row.entries.filter((entry) => entry.source === 'manual');
+    const asRows = row.asEntries;
+    const form = state.settlement;
+    const editingId = form.editing || '';
+    const editing = editingId ? manualRows.find((entry) => entry.id === editingId) || null : null;
+    const formValue = (key, fallback = '') => esc(editing ? editing[key] ?? fallback : form[key] ?? fallback);
+    return `
+      <article class="settle-card${open ? ' is-open' : ''}" data-settle-site="${esc(row.siteId)}">
+        <header class="settle-card__head">
+          <div>
+            <strong>${esc(row.siteName)}</strong>
+            <span>${esc(row.siteCode || '')} · <span class="badge ${row.shiftType === 'night' ? 'badge--revise' : 'badge--wait'}" data-shift-badge>${esc(row.shiftLabel)}</span></span>
+          </div>
+          <div class="settle-card__amount">
+            <span>일할 정산</span>
+            <strong data-settle-amount="${esc(row.siteId)}">${esc(fmtWon(row.amount))}</strong>
+          </div>
+        </header>
+        <div class="settle-card__math">
+          <span>도급가 <strong>${esc(fmtNumber(row.price))}</strong></span>
+          <span>월 청소횟수 <strong data-settle-expected>${row.expected.count}</strong> <em>${esc(expectedSource)}</em></span>
+          <span>실제 청소횟수 <strong data-settle-actual>${row.actual}</strong></span>
+          <span class="settle-card__formula" data-settle-formula>${esc(formula)}</span>
+        </div>
+        ${
+          row.over > 0
+            ? `<p class="tiny" data-settle-over>⚠ 예정보다 <strong>${row.over}회 초과</strong> — 정산은 예정 ${row.expected.count}회까지만 계산합니다(도급가를 넘지 않음).</p>`
+            : ''
+        }
+        ${
+          row.short > 0 && row.expected.count > 0
+            ? `<p class="tiny muted" data-settle-short>예정보다 <strong>${row.short}회 부족</strong> — 그만큼 덜 계산됩니다.</p>`
+            : ''
+        }
+        ${
+          row.byLeader.length > 1 || (row.byLeader[0] && row.byLeader[0].count !== row.actual)
+            ? `<ul class="settle-leaders" data-settle-leaders>${row.byLeader
+                .map(
+                  (group) => `<li><span>${esc(group.leaderName)}</span><em>${group.count}회</em><strong>${esc(fmtWon(group.amount))}</strong></li>`,
+                )
+                .join('')}</ul>`
+            : ''
+        }
+        <div class="btn-row">
+          <button class="btn btn--quiet btn--sm" type="button" data-settle-open="${esc(row.siteId)}">${open ? '접기' : '수동 등록 · A/S 기록'}</button>
+        </div>
+        ${
+          open
+            ? `<div class="settle-detail" data-settle-detail>
+                 <div class="settle-form">
+                   <p class="details-head">청소 실적 수동 ${editing ? '수정' : '등록'} <span class="tiny muted">최고관리자(대표) 전용 — 앱 사용이 미숙한 인원의 청소를 대신 넣어 줍니다.</span></p>
+                   <div class="field-row">
+                     <div class="field"><label>청소 기준일</label><input class="input" type="date" data-settle-date value="${formValue('workDate')}"></div>
+                     <div class="field"><label>담당자</label>
+                       <select class="input" data-settle-leader>
+                         <option value="">— 담당자 선택 —</option>
+                         ${leaders.map((account) => `<option value="${esc(account.id)}"${(editing ? editing.leaderId : form.leaderId) === account.id ? ' selected' : ''}>${esc(account.name)} ${esc(account.title || '팀장')}</option>`).join('')}
+                       </select>
+                     </div>
+                   </div>
+                   <div class="field-row">
+                     <div class="field"><label>구분</label>
+                       <select class="input" data-settle-kind>
+                         <option value="regular"${(editing ? editing.kind : form.kind) === 'as' ? '' : ' selected'}>정규 청소 (횟수 · 정산 포함)</option>
+                         <option value="as"${(editing ? editing.kind : form.kind) === 'as' ? ' selected' : ''}>A/S 청소 (0원 · 횟수 제외)</option>
+                       </select>
+                     </div>
+                     <div class="field"><label>메모</label><input class="input" type="text" maxlength="200" data-settle-note value="${formValue('note')}" placeholder="예: 앱 미숙 — 대표가 대신 등록"></div>
+                   </div>
+                   <p class="tiny muted">야간 업장은 <strong>청소 완료예정일</strong>을 골라 주세요(전날 저녁 청소 → 익일). 등록·수정·삭제는 업장 이력에 남습니다.</p>
+                   <div class="btn-row">
+                     <button class="btn btn--primary btn--sm" type="button" data-settle-add="${esc(row.siteId)}" ${state.settlement.busy ? 'disabled' : ''}>${editing ? '수정 저장' : '수동 등록 저장'}</button>
+                     ${editing ? `<button class="btn btn--quiet btn--sm" type="button" data-settle-cancel-edit="${esc(row.siteId)}">수정 취소</button>` : ''}
+                   </div>
+                 </div>
+                 <p class="details-head">수동 등록 내역 ${manualRows.length ? `(${manualRows.length}건)` : ''}</p>
+                 ${manualRows.length
+                   ? `<ul class="settle-entries" data-settle-manual-list>${manualRows.map((entry) => workEntryLine(entry, { removable: true })).join('')}</ul>`
+                   : '<p class="tiny muted">수동 등록 내역이 없습니다.</p>'}
+                 <p class="details-head">A/S 청소 기록 ${asRows.length ? `(${asRows.length}건)` : ''} <span class="tiny muted">— 도급 요금 · 횟수에 더해지지 않습니다(0원)</span></p>
+                 ${asRows.length
+                   ? `<ul class="settle-entries" data-settle-as-list>${asRows.map((entry) => workEntryLine(entry)).join('')}</ul>`
+                   : '<p class="tiny muted">A/S 청소 기록이 없습니다.</p>'}
+                 <p class="details-head">이 달 정규 청소 ${row.actual}건</p>
+                 ${row.regularEntries.length
+                   ? `<ul class="settle-entries" data-settle-regular-list>${row.regularEntries.map((entry) => workEntryLine(entry)).join('')}</ul>`
+                   : '<p class="tiny muted">이 달 사진 보고가 없습니다.</p>'}
+               </div>`
+            : ''
+        }
+      </article>`;
+  }
+
+  function settlementPanelTemplate({ settlement, accounts }) {
+    if (!settlement) return '';
+    const { totals } = settlement;
+    return `
+      <section class="panel settlement-panel" data-settlement-panel>
+        <div class="section-head">
+          <h2>주간 · 야간 일할 정산</h2>
+          <p>${esc(settlement.monthLabel)} · 업장 ${settlement.rows.length}곳</p>
+        </div>
+        <div class="billing-totals">
+          <div><span>일할 정산 합계</span><strong data-settle-total="amount">${esc(fmtWon(totals.amount))}</strong></div>
+          <div><span>예정 횟수</span><strong data-settle-total="expected">${totals.expected}회</strong></div>
+          <div><span>실제 횟수</span><strong data-settle-total="actual">${totals.actual}회</strong></div>
+          <div><span>A/S 청소</span><strong data-settle-total="as">${totals.asCount}건 · 0원</strong></div>
+        </div>
+        <p class="tiny muted" style="margin:-4px 0 10px">
+          <strong>일할 금액 = Math.round(도급가 ÷ 월 청소횟수 × 실제 청소횟수)</strong> — 원 단위 반올림.
+          실제 횟수는 사진 보고 + 대표 수동 등록(정규 청소)이며, A/S 청소는 횟수 · 금액에 더하지 않습니다.
+        </p>
+        ${settlement.rows.length
+          ? `<div class="stack-10" data-settle-list>${settlement.rows.map((row) => settlementCardTemplate(row, accounts)).join('')}</div>`
+          : '<p class="tiny muted">등록된 업장이 없습니다.</p>'}
+      </section>`;
+  }
+
   /** 정산 목록을 팀장별로 묶어 보여 줍니다(이름 → 지급일 순). */
   function sortByLeader(payouts) {
     const rows = Array.isArray(payouts) ? payouts.slice() : [];
@@ -3018,6 +3175,109 @@ export function createAdminView(container) {  const state = {
     } finally {
       state.busy = false;
       setBusy(button, false);
+    }
+  }
+
+  /* ---------------- v2.39.0 — 일할 정산 수동 등록 (대표 전용) ---------------- */
+
+  /** 청소 실적 수동 등록 — 정규(횟수 · 정산 포함) 또는 A/S(0원 · 기록만). */
+  async function addSettlementManual(button) {
+    if (state.settlement.busy) return;
+    const siteId = button.dataset.settleAdd;
+    const card = button.closest('[data-settle-site]');
+    if (!card) return;
+    const value = (selector) => {
+      const field = card.querySelector(selector);
+      return field ? String(field.value || '').trim() : '';
+    };
+    const date = value('[data-settle-date]');
+    const leaderId = value('[data-settle-leader]');
+    const kind = value('[data-settle-kind]') === 'as' ? 'as' : 'regular';
+    if (!date) {
+      toast('청소 기준일을 골라 주세요.', { tone: 'error' });
+      return;
+    }
+    if (!leaderId) {
+      toast('담당자를 골라 주세요.', { tone: 'error' });
+      return;
+    }
+    state.settlement.busy = true;
+    const editingId = state.settlement.editing || '';
+    setBusy(button, true, editingId ? '저장 중…' : '등록 중…');
+    try {
+      const input = { workDate: date, leaderId, kind, note: value('[data-settle-note]') };
+      if (editingId) {
+        await store.updateManualWork(siteId, editingId, input, { actor: state.session });
+      } else {
+        await store.addManualWork(siteId, input, { actor: state.session });
+      }
+      state.settlement.date = '';
+      state.settlement.leaderId = '';
+      state.settlement.note = '';
+      state.settlement.kind = 'regular';
+      state.settlement.editing = '';
+      await render();
+      toast(
+        editingId
+          ? '수동 등록을 수정했습니다. 금액이 바뀌면 새로 고친 값을 확인해 주세요.'
+          : kind === 'as'
+            ? 'A/S 청소를 기록했습니다(정산 횟수 · 금액 제외).'
+            : '청소 실적을 수동 등록했습니다(실제 횟수에 포함).',
+        { duration: 7000 },
+      );
+    } catch (error) {
+      toast(error.message || '수동 등록하지 못했습니다.', { tone: 'error' });
+    } finally {
+      state.settlement.busy = false;
+      setBusy(button, false);
+    }
+  }
+
+  /** 수동 등록 수정 — 그 줄의 값(날짜 · 담당자 · 구분 · 메모)을 폼에 올립니다. */
+  async function startSettlementEdit(button) {
+    const id = button.dataset.settleEdit;
+    const card = button.closest('[data-settle-site]');
+    const siteId = card ? card.dataset.settleSite : '';
+    if (!id || !siteId) return;
+    try {
+      const rows = await store.listManualWorks(siteId, {}, { actor: state.session });
+      const row = rows.find((item) => item.id === id);
+      if (!row) return;
+      state.settlement.editing = id;
+      state.settlement.open = siteId;
+      state.settlement.date = row.workDate;
+      state.settlement.leaderId = row.leaderId;
+      state.settlement.kind = row.kind;
+      state.settlement.note = row.note;
+      await render();
+    } catch (error) {
+      toast(error.message || '수동 등록을 불러오지 못했습니다.', { tone: 'error' });
+    }
+  }
+
+  /** 수동 등록 삭제 — 확인 뒤 지우고 업장 이력에 남깁니다. */
+  async function removeSettlementManual(button) {
+    if (state.settlement.busy) return;
+    const id = button.dataset.settleRemove;
+    const card = button.closest('[data-settle-site]');
+    const siteId = card ? card.dataset.settleSite : '';
+    if (!id || !siteId) return;
+    const ok = await confirmDialog({
+      title: '수동 등록을 지울까요?',
+      message: '이 청소 실적을 삭제합니다. 삭제한 기록도 업장 이력에 남습니다.',
+      confirmLabel: '삭제',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    state.settlement.busy = true;
+    try {
+      await store.removeManualWork(siteId, id, { actor: state.session });
+      await render();
+      toast('수동 등록을 삭제했습니다.');
+    } catch (error) {
+      toast(error.message || '삭제하지 못했습니다.', { tone: 'error' });
+    } finally {
+      state.settlement.busy = false;
     }
   }
 
@@ -5691,6 +5951,10 @@ export function createAdminView(container) {  const state = {
     const billing = await store.billingSummary({ month: billingMonth }, { actor: session });
     const invoices = await store.listInvoices({ month: billingMonth }, { actor: session });
     const payouts = await store.listPayouts({ month: billingMonth }, { actor: session });
+    // v2.39.0 — 주간·야간 일할 정산 (대표 전용 · 업장별 도급가 ÷ 월 횟수 × 실제 횟수)
+    const settlement = state.isCeo
+      ? await store.settlementBoard({ month: billingMonth }, { actor: session }).catch(() => null)
+      : null;
     const quotes = await store.listQuotes({}, actor);
     const agreements = await store.listAgreements({}, actor);
     const staffContracts = await store.listStaffContracts({}, actor);
@@ -5932,6 +6196,8 @@ export function createAdminView(container) {  const state = {
           ? companyRevenuePanelTemplate({ sites, billing, month: billingMonth, accounts, staffContracts })
           : siteRevenuePanelTemplate({ sites: sites.filter((site) => site.active !== false), accounts, staffContracts, invoices, month: billingMonth })
       }
+
+      ${settlementPanelTemplate({ settlement, accounts })}
 
       ${billingPanelTemplate({ summary: billing, invoices, payouts, quotes, sites })}
 
@@ -8163,6 +8429,45 @@ export function createAdminView(container) {  const state = {
     const billGeneratePayouts = event.target.closest('[data-billing-generate-payouts]');
     if (billGeneratePayouts) {
       await generatePayoutsForMonth(billGeneratePayouts);
+      return;
+    }
+
+    /* -------- v2.39.0 — 일할 정산: 펼치기 · 수동 삭제·수정 -------- */
+    const settleOpen = event.target.closest('[data-settle-open]');
+    if (settleOpen) {
+      const siteId = settleOpen.dataset.settleOpen;
+      state.settlement.open = state.settlement.open === siteId ? '' : siteId;
+      state.settlement.editing = '';
+      state.settlement.date = '';
+      state.settlement.leaderId = '';
+      state.settlement.note = '';
+      state.settlement.kind = 'regular';
+      await render();
+      return;
+    }
+    const settleAdd = event.target.closest('[data-settle-add]');
+    if (settleAdd) {
+      await addSettlementManual(settleAdd);
+      return;
+    }
+    const settleRemove = event.target.closest('[data-settle-remove]');
+    if (settleRemove) {
+      await removeSettlementManual(settleRemove);
+      return;
+    }
+    const settleEdit = event.target.closest('[data-settle-edit]');
+    if (settleEdit) {
+      await startSettlementEdit(settleEdit);
+      return;
+    }
+    const settleCancelEdit = event.target.closest('[data-settle-cancel-edit]');
+    if (settleCancelEdit) {
+      state.settlement.editing = '';
+      state.settlement.date = '';
+      state.settlement.leaderId = '';
+      state.settlement.note = '';
+      state.settlement.kind = 'regular';
+      await render();
       return;
     }
 

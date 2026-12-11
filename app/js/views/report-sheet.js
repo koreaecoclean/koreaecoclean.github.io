@@ -328,8 +328,8 @@ export function reportSheetHtml(report, { site = null, internal = false, downloa
     <article class="sheet doc report-doc" data-report-sheet="${esc(report.id)}" data-report-no-full="${esc(reportNoOf(report))}">
       <header class="doc__head report-doc__head">
         <div>
-          <h1>청소 완료 보고서</h1>
-          <p class="doc__sub">${esc(reportNoOf(report))} · ${esc(SUPPLIER.nameKo)}</p>
+          <h1>청소 완료 보고서${report.kind === 'as' ? ' <span class="badge badge--revise" data-as-badge>A/S 청소 · 무상</span>' : ''}</h1>
+          <p class="doc__sub">${esc(reportNoOf(report))} · ${esc(SUPPLIER.nameKo)}${report.kind === 'as' ? ' · A/S 청소 (도급 요금 · 정산 횟수 제외)' : ''}</p>
         </div>
         <img class="report-doc__logo" src="/app/assets/logo.png" alt="" width="46" height="46" decoding="async">
       </header>

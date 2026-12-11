@@ -286,6 +286,7 @@ export function createCustomerView(container) {
             <strong>${esc(fmtTime(report.time))} 완료${rel ? ` · ${esc(rel)}` : ''}</strong>
             <span>${esc(report.leader)} ${esc(report.leaderRole || '팀장')}${report.workDurationText ? '' : report.durationMin ? ` · ${report.durationMin}분` : ''}${report.manualDay ? ` · ${esc(report.manualDay)}요일 청소공정` : ''}</span>
             <span class="report-no" data-report-no>${esc(reportNoOf(report))}</span>
+            ${report.kind === 'as' ? '<span class="badge badge--revise" data-as-badge>A/S 청소 · 무상</span>' : ''}
             ${report.workStartAt || report.workEndAt
               ? `<span class="sched-work-line" data-report-work="${esc(report.id)}">${report.workStartAt ? `시작 ${esc(fmtTime(report.workStartAt))}` : ''}${report.workStartAt && report.workEndAt ? ' → ' : ''}${report.workEndAt ? `완료 ${esc(fmtTime(report.workEndAt))}` : ''}${report.workDurationText ? ` (${esc(report.workDurationText)})` : ''}</span>`
               : ''}
