@@ -3574,8 +3574,20 @@ export function siteWorkEntries(site, reports = []) {
     if (!report || (report.siteId && report.siteId !== site.id)) continue;
     if (report.void || report.status === 'void') continue;
     const kind = report.kind === 'as' ? 'as' : 'regular';
+    // 실제 도착 시각(workStartISO)이 있으면 그 날짜·시각으로 기준일을 정합니다.
+    //  (야간: 12/01 22:00 시작 → 기준일 12/02. 보고서의 방문 날짜가 완료일로 적혔어도 흔들리지 않음)
+    let baseDate = isoDateOf(report.date);
+    let clock = hhmm(report.workStartAt) || hhmm(report.time);
+    const startISO = toText(report.workStartISO);
+    if (startISO) {
+      const started = new Date(startISO);
+      if (!Number.isNaN(started.getTime())) {
+        baseDate = todayISO(started);
+        clock = clockOfISO(startISO) || clock;
+      }
+    }
     const workDate = isoDateOf(report.workDate)
-      || workDateForShift({ date: report.date, time: report.workStartAt || report.time, shiftType, nightFrom });
+      || workDateForShift({ date: baseDate, time: clock, shiftType, nightFrom });
     if (!workDate) continue;
     entries.push({
       id: toText(report.id),
@@ -13970,7 +13982,10 @@ export class Store {
       // v2.39.0 — 청소 구분(정규 · A/S)과 기준일. 야간 업장은 전날 저녁 작업도
       //  **청소 완료예정일**로 적어 두어, 정산이 그 날짜로 집계됩니다.
       kind: input.kind === 'as' ? 'as' : 'regular',
-      workDate: siteWorkDateOf(site, { date: input.date, time: givenStart || input.time }),
+      workDate: siteWorkDateOf(site, {
+        date: visited.actualStartAt ? todayISO(new Date(visited.actualStartAt)) : input.date,
+        time: visited.actualStart || givenStart || input.time,
+      }),
       leader: input.leader,
       leaderRole: input.leaderRole || '팀장',
       durationMin: Number(input.durationMin) || null,
