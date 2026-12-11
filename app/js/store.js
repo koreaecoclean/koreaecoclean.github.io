@@ -11439,7 +11439,7 @@ export class Store {
   async markContractEmail(collection, id, patch = {}, { actor = null } = {}) {
     const now = new Date().toISOString();
     const picked = {};
-    for (const key of ['email', 'emailStatus', 'emailSentAt', 'emailTriedAt', 'emailError']) {
+    for (const key of ['email', 'emailStatus', 'emailSentAt', 'emailTriedAt', 'emailError', 'emailOwnerStatus', 'emailOwnerAt']) {
       if (patch && Object.prototype.hasOwnProperty.call(patch, key)) picked[key] = toText(patch[key]);
     }
     if (!Object.keys(picked).length) return null;
