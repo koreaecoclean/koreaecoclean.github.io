@@ -2101,34 +2101,34 @@
     g.lineCap = 'round'; g.lineJoin = 'round';
     var c = orbRGB(gold, 1);
 
-    // 공마다 전기 호 2가닥 — 밝은 머리가 표면을 타고 흐르고, 넓은 블룸이 전기장을 만든다
-    for (var f = 0; f < 2; f++){
-      var spin = t * (0.62 + 0.3 * f) + seed * 2.1 + f * 2.5;
-      var span = 1.15 + 0.85 * (0.5 + 0.5 * Math.sin(t * 0.8 + seed * 1.5 + f * 2.2));
+    // 공마다 전기 호 3가닥 — 밝은 머리가 표면을 타고 흐르고, 넓은 블룸이 전기장을 만든다
+    for (var f = 0; f < 3; f++){
+      var spin = t * (0.62 + 0.3 * f) + seed * 2.1 + f * 2.1;
+      var span = 0.95 + 0.75 * (0.5 + 0.5 * Math.sin(t * 0.8 + seed * 1.5 + f * 2.2));
       var a0 = spin % TAU;
       var a1 = a0 + span;
-      var base = 1.035 + f * 0.045;
+      var base = 1.032 + f * 0.038;
       var br = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + seed * 1.15 + f * 2.4));
       var pts = orbArcPath(g, cx, cy, rr, base, a0, a1, seed + f * 3.3, t);
       var glow = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
       glow.addColorStop(0, 'rgba(' + c + ',0)');
-      glow.addColorStop(0.32, 'rgba(' + c + ',' + (0.10 * br).toFixed(3) + ')');
-      glow.addColorStop(0.74, 'rgba(' + c + ',' + (0.26 * br).toFixed(3) + ')');
-      glow.addColorStop(1, 'rgba(' + c + ',' + (0.22 * br).toFixed(3) + ')');
+      glow.addColorStop(0.32, 'rgba(' + c + ',' + (0.07 * br).toFixed(3) + ')');
+      glow.addColorStop(0.74, 'rgba(' + c + ',' + (0.17 * br).toFixed(3) + ')');
+      glow.addColorStop(1, 'rgba(' + c + ',' + (0.15 * br).toFixed(3) + ')');
       g.strokeStyle = glow;
-      g.lineWidth = Math.max(9, rr * 0.34); g.stroke();       // 부드럽게 번지는 전기장
+      g.lineWidth = Math.min(13, Math.max(6, rr * 0.16)); g.stroke();   // 부드럽게 번지는 전기장
       var lg = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
       lg.addColorStop(0, 'rgba(' + c + ',0)');
-      lg.addColorStop(0.32, 'rgba(' + c + ',' + (0.40 * br).toFixed(3) + ')');
-      lg.addColorStop(0.76, 'rgba(' + c + ',' + (0.90 * br).toFixed(3) + ')');
-      lg.addColorStop(1, 'rgba(' + c + ',' + (0.99 * br).toFixed(3) + ')');
+      lg.addColorStop(0.32, 'rgba(' + c + ',' + (0.30 * br).toFixed(3) + ')');
+      lg.addColorStop(0.76, 'rgba(' + c + ',' + (0.62 * br).toFixed(3) + ')');
+      lg.addColorStop(1, 'rgba(' + c + ',' + (0.72 * br).toFixed(3) + ')');
       var wg = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
       wg.addColorStop(0, 'rgba(255,255,255,0)');
       wg.addColorStop(0.36, 'rgba(255,255,255,' + (0.35 * br).toFixed(3) + ')');
       wg.addColorStop(0.78, 'rgba(255,255,255,' + (0.92 * br).toFixed(3) + ')');
       wg.addColorStop(1, 'rgba(255,255,255,' + (0.99 * br).toFixed(3) + ')');
       g.strokeStyle = lg;
-      g.lineWidth = Math.min(3.2, Math.max(1.5, rr * 0.045)); g.stroke();   // 가는 시안/골드 플라즈마
+      g.lineWidth = Math.min(2.8, Math.max(1.4, rr * 0.038)); g.stroke();   // 가는 시안/골드 플라즈마
       g.strokeStyle = wg;
       g.lineWidth = 1; g.stroke();                            // 1px 백열 코어
       // 호의 밝은 머리에서 표면 밖으로 튀는 가는 전기 가시
