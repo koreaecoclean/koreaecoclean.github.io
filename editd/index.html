@@ -829,6 +829,91 @@
     body{align-items:center;}
     .app{height:min(100dvh, 900px);}
   }
+
+  /* ================= CHAE3DUNG2 · 냥이키우기 흐름 (boot → login → lobby → game) ================= */
+  .app[hidden]{display:none !important;}
+  .scr{position:fixed; inset:0; z-index:60; display:none; flex-direction:column;}
+  .scr.on{display:flex;}
+  #boot{z-index:100;}
+
+  /* 1단계: #login */
+  #login{align-items:center; justify-content:center; padding:28px 20px; overflow-y:auto; background:#080d19;}
+  #login .login-bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; opacity:.62;}
+  #login .login-vig{position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(115% 82% at 50% 42%, rgba(2,6,14,.18) 0%, rgba(2,6,14,.58) 58%, rgba(2,6,14,.95) 100%),
+      linear-gradient(180deg, rgba(2,6,14,.84) 0%, rgba(2,6,14,.30) 26%, rgba(2,6,14,.42) 62%, rgba(2,6,14,.94) 100%);}
+  #login .login-inner{position:relative; z-index:2; width:100%; max-width:420px;}
+  #login h1{margin:0; font-family:"Black Han Sans","Pretendard",sans-serif; font-weight:400; font-size:30px; line-height:1.16; text-align:center; color:#ffd77a; letter-spacing:1px; text-shadow:0 2px 0 #7a4b10, 0 0 22px rgba(255,206,92,.35);}
+  #login h1 .zap{display:inline-block; filter:drop-shadow(0 0 8px rgba(255,220,110,.95));}
+  #login .sub{text-align:center; color:#a9b0c8; font-size:13px; margin-top:8px;}
+  #login .card{background:rgba(24,30,51,.88); border:1px solid #2b3452; border-radius:14px; padding:14px; margin-top:14px; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 18px 44px rgba(0,0,0,.5);}
+  #login input[type=text], #login input[type=password]{width:100%; padding:13px 14px; border-radius:12px; border:1px solid #333d5e; background:#141a2c; color:#fff; font-size:16px; margin-top:10px; font-family:inherit; outline:none;}
+  #login input[type=text]{margin-top:0;}
+  #login input:focus{border-color:#7fe3ff; box-shadow:0 0 0 2px rgba(127,227,255,.2);}
+  #login .keep{display:flex; gap:8px; align-items:center; margin-top:10px; font-size:14px; color:#dfe4f2; cursor:pointer;}
+  #login .keep input{width:auto; margin:0;}
+  #login .note{text-align:center; color:#a9b0c8; font-size:12px; margin-top:8px; line-height:1.5;}
+  #login .btn{display:block; width:100%; padding:13px 14px; border:0; border-radius:12px; font-size:16px; font-weight:800; color:#241700; background:#ffce5c; margin-top:10px; cursor:pointer; font-family:inherit; transition:filter .15s, transform .08s;}
+  #login .btn:active{transform:scale(.985); filter:brightness(.93);}
+  #login .err{color:#ff8a8a; font-size:13px; margin-top:8px; min-height:18px; text-align:center;}
+
+  /* 2단계: #lobby */
+  #lobby{background:#10131f;}
+  #lTop{flex:none; padding:10px 12px 8px; background:#11152a; z-index:6; border-bottom:1px solid rgba(255,255,255,.06);}
+  #lobby .top{display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px;}
+  #lobby .res{display:flex; gap:5px; align-items:center; font-weight:700;}
+  #lobby .res span{font-size:11.5px; color:#ffe6a8; white-space:nowrap;}
+  #lobby .btn{display:inline-block; width:auto; padding:6px 10px; border:0; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; margin:0; -webkit-appearance:none; appearance:none; transition:filter .15s, transform .08s; white-space:nowrap;}
+  #lobby .btn:active{transform:scale(.985); filter:brightness(.93);}
+  #lobby .btn.blue{background:#3f8fe0; color:#fff;}
+  #lobby .btn.gray{background:#2f3754; color:#dfe4f2;}
+  #lobby .btn.yellow{background:#ffce5c; color:#241700;}
+  #lobby .card{background:rgba(24,30,51,.90); border:1px solid #2b3452; border-radius:14px; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 12px 32px rgba(0,0,0,.45);}
+  #lMain{position:relative; flex:1; min-height:0; overflow:hidden;}
+  #lMain .l-bg{position:absolute; inset:0; z-index:0; background:#050b16 url("splash-bg.webp") center 28%/cover no-repeat; opacity:.52; transform:scale(1.02);}
+  #lMain .l-shade{position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:
+      linear-gradient(180deg, rgba(16,19,31,.30) 0%, rgba(16,19,31,.08) 34%, rgba(16,19,31,.52) 68%, rgba(16,19,31,.94) 100%),
+      radial-gradient(120% 70% at 50% 24%, rgba(16,19,31,0) 0%, rgba(16,19,31,.24) 68%, rgba(16,19,31,.62) 100%);}
+  .rail{position:absolute; top:8px; z-index:3; display:flex; flex-direction:column; gap:6px;}
+  #railL{left:6px;} #railR{right:6px;}
+  .rl{width:50px; padding:7px 0 6px; border-radius:12px; background:rgba(16,20,36,.76); border:1px solid rgba(255,255,255,.10); text-align:center; cursor:pointer; color:#e8ecf8; transition:background .15s,color .15s; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);}
+  .rl i{display:flex; align-items:center; justify-content:center; height:22px; font-style:normal; font-size:19px; line-height:1.1;}
+  .rl span{font-size:11px; font-weight:600; letter-spacing:-.2px; display:block;}
+  .rl:active{transform:scale(.97);}
+  .rl.on{background:#ffce5c; border-color:#ffce5c; color:#241700;}
+  #lMain #sBox{position:absolute; left:64px; right:64px; bottom:8px; margin:0; z-index:3; padding:8px 8px 7px; text-align:center;}
+  #sBox .s-modes{display:grid; grid-template-columns:repeat(5,1fr); gap:4px;}
+  .smode{appearance:none; border:1px solid #2b3452; background:#151b30; color:#c8d2e8; border-radius:9px; padding:5px 0 4px; font-size:11px; font-weight:700; cursor:pointer; font-family:inherit; line-height:1.15; display:flex; flex-direction:column; align-items:center; gap:1px; min-width:0; white-space:nowrap;}
+  .smode small{font-size:8.5px; color:#8390ad; font-weight:600; letter-spacing:-.2px;}
+  .smode.on{background:#ffce5c; color:#241700; border-color:#ffce5c;}
+  .smode.on small{color:#6a4a10;}
+  .smode.locked{opacity:.56;}
+  #sBox .s-row{display:flex; align-items:center; justify-content:center; gap:14px; margin-top:4px;}
+  #sBox .big{font-family:"Bodoni Moda", Georgia, serif; font-size:32px; font-weight:800; color:#ffd77a; line-height:1; min-width:76px; cursor:pointer; text-shadow:0 2px 0 #7a4b10;}
+  #sBox .sub{font-size:11px; color:#a9b0c8; margin-top:3px; line-height:1.45; word-break:keep-all;}
+  #sBox .btn.yellow{width:100%; padding:10px 12px; font-size:15.5px; margin-top:7px; border-radius:12px;}
+
+  /* #sheet (냥이키우기와 같은 오버레이) */
+  #sheet{position:absolute; inset:0; z-index:20; display:none; background:rgba(0,0,0,.55); padding:8px 64px 8px 64px;}
+  #sheet.on{display:block;}
+  .shc{margin:0; height:100%; box-sizing:border-box; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:12px;}
+  #shX{flex:none;}
+  #sheet .top{gap:8px; padding-bottom:8px; border-bottom:1px solid #263050; margin-bottom:8px;}
+  #sheet .top b{font-size:16px; color:#ffd77a;}
+  .sh-pane[hidden]{display:none;}
+  .sh-pane{display:flex; flex-direction:column; gap:10px;}
+  .sh-note{font-size:11.5px; color:#9fb0c8; line-height:1.55; word-break:keep-all;}
+  .sh-row{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 0; border-bottom:1px solid #263050; font-size:13px; color:#e4edf9;}
+  .sh-row b{font-size:12.5px; color:#ffe7ad;}
+  .sh-row .sh-note{text-align:right;}
+  .sh-rule{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px;}
+  .sh-rule li{font-size:12.5px; line-height:1.6; color:#dce7f5; word-break:keep-all;}
+  .sh-rule b{color:#ffd77a;}
+  .sh-empty{padding:22px 10px; text-align:center; font-size:12.5px; color:#a2b6cd; border:1px dashed rgba(150,215,255,.28); border-radius:14px;}
+  @media(max-width:430px){#sheet{padding:6px 6px;}}
+  html[data-screen="lobby"] .toast{bottom:calc(186px + env(safe-area-inset-bottom));}
 </style>
 </head>
 <body>
@@ -837,11 +922,11 @@
 <div class="sky-shimmer" aria-hidden="true"></div>
 <div class="sky-veil" aria-hidden="true"></div>
 
-<!-- 1단계: CHAE3DUNG2 번개 인트로 + 로딩 -->
-<div class="intro" id="intro" aria-label="CHAE3DUNG2 인트로">
+<!-- 0단계: #boot 번개 로딩 -->
+<div class="intro" id="boot" aria-label="CHAE3DUNG2 로딩">
   <img class="intro-bg" id="splashImg" src="splash-bg.webp" alt="" decoding="async" fetchpriority="high">
   <div class="intro-vignette" aria-hidden="true"></div>
-  <svg class="intro-bolt" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<svg class="intro-bolt" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="boltGold" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#fffbe8"/>
@@ -890,65 +975,164 @@
     </g>
     <circle class="bolt-impact" cx="180" cy="664" r="86" fill="url(#boltImpactGrad)"/>
   </svg>
-  <div class="intro-sparks" id="introSparks" aria-hidden="true"></div>
+  <div class="intro-sparks" id="bootSparks" aria-hidden="true"></div>
   <div class="intro-flash" aria-hidden="true"></div>
   <div class="intro-center">
-    <div class="intro-title" id="introTitle"><span class="zap">⚡</span>CHAE3DUNG2</div>
+    <div class="intro-title" id="bootTitle"><span class="zap">⚡</span>CHAE3DUNG2</div>
     <div class="intro-sub">EDITD · 눈으로만 따라가는 집중력 테스트</div>
   </div>
-  <button type="button" class="intro-skip" id="introSkip" aria-label="인트로 건너뛰기">건너뛰기 ›</button>
   <div class="intro-load">
-    <div class="intro-load-row"><span>LOADING</span><span id="introPct">0%</span></div>
-    <div class="intro-bar" id="introBar"><div class="intro-bar-fill" id="introBarFill"></div></div>
+    <div class="intro-load-row"><span>LOADING</span><span id="bootPct">0%</span></div>
+    <div class="intro-bar" id="bootBar"><div class="intro-bar-fill" id="bootBarFill"></div></div>
   </div>
 </div>
 
-<!-- 2단계: 시작 화면 (로비) -->
-<section class="lobby" id="lobby" hidden aria-label="에딧디 시작 화면">
-  <div class="lobby-bg" aria-hidden="true"></div>
-  <div class="lobby-shade" aria-hidden="true"></div>
-  <div class="lobby-inner">
-    <div class="lobby-badge">⚡ CHAE3DUNG2</div>
-    <div class="lobby-logo">
-      <h2 class="lobby-title">에딧디</h2>
-      <p class="lobby-sub">눈으로만 따라가는 집중력 테스트</p>
-    </div>
-    <div class="lobby-card">
-      <label class="lobby-nick-label" for="lobbyNick">내 닉네임</label>
-      <form class="lobby-nick-row" id="lobbyNickForm" autocomplete="off">
-        <input id="lobbyNick" type="text" maxlength="12" placeholder="닉네임 (최대 12자)" aria-label="닉네임">
-        <button type="submit" id="lobbyNickSave">저장</button>
+<!-- 1단계: #login (냥이키우기 로그인 구조) -->
+<div class="scr" id="login" aria-label="에딧디 로그인">
+  <img class="login-bg" src="splash-bg.webp" alt="" decoding="async">
+  <div class="login-vig" aria-hidden="true"></div>
+  <div class="login-inner">
+    <h1><span class="zap">⚡</span> CHAE3DUNG2<br>에딧디</h1>
+    <div class="sub">눈으로만 따라가는 집중력 테스트</div>
+    <div class="card">
+      <form id="lform" autocomplete="on" onsubmit="return false">
+        <input id="nick" name="username" type="text" autocomplete="username" placeholder="닉네임 (2~12자)" maxlength="12" aria-label="닉네임">
+        <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="비밀번호 (4자 이상)" aria-label="비밀번호">
+        <label class="keep"><input id="keep" type="checkbox" checked> 로그인 유지</label>
+        <div class="note">☁️ 닉네임+비밀번호가 계정이에요. 처음이면 입력한 닉네임으로 계정이 만들어져요.</div>
+        <button class="btn" id="bLogin" type="submit">로그인 / 시작하기</button>
       </form>
-      <div class="lobby-nick-msg" id="lobbyNickMsg"></div>
-      <div class="lobby-best-head">
-        <span>내 최고 기록</span>
-        <span class="lobby-total">합계 <b id="lobbyTotal">0</b></span>
-      </div>
-      <div class="lobby-stats">
-        <div><span>초급</span><b id="lobbyEasy">0</b></div>
-        <div><span>중급</span><b id="lobbyMedium">0</b></div>
-        <div><span>고급</span><b id="lobbyHard">0</b></div>
-        <div class="cup"><span>종이컵</span><b id="lobbyCup">0</b></div>
-        <div class="eye"><span>눈썰미</span><b id="lobbyEye">0</b></div>
-      </div>
+      <div class="err" id="lerr"></div>
     </div>
-    <div class="lobby-actions">
-      <button id="startBtn" class="lobby-btn primary" type="button">▶ 게임 시작</button>
-      <button id="lobbyRankBtn" class="lobby-btn ghost" type="button">🏆 기록 보기</button>
-    </div>
-    <p class="lobby-foot">1~1,000 스테이지 · 초급·중급·고급 15초 추적 · 종이컵 보스 · 눈썰미</p>
   </div>
-</section>
+</div>
 
-<div class="app">
+<!-- 2단계: #lobby (냥이키우기 로비 구조) -->
+<div class="scr" id="lobby" aria-label="에딧디 로비">
+  <div id="lTop">
+    <div class="top">
+      <b id="lNick"></b>
+      <div class="res">
+        <span id="lSum">합계 0</span>
+        <button class="btn blue" id="bSave" type="button">저장</button>
+        <button class="btn gray" id="bLogout" type="button">로그아웃</button>
+      </div>
+    </div>
+    <div class="top" style="margin-top:6px;font-size:12px;color:#a9b0c8">
+      <span id="lStat"></span>
+      <span id="lBest"></span>
+    </div>
+  </div>
+  <div id="lMain">
+    <div class="l-bg" aria-hidden="true"></div>
+    <div class="l-shade" aria-hidden="true"></div>
+    <div class="rail" id="railL">
+      <div class="rl" data-t="rank" role="button" tabindex="0"><i>🏆</i><span>랭킹</span></div>
+      <div class="rl" data-t="friends" role="button" tabindex="0"><i>👥</i><span>친구</span></div>
+      <div class="rl" data-t="share" role="button" tabindex="0"><i>📤</i><span>공유</span></div>
+    </div>
+    <div class="rail" id="railR">
+      <div class="rl" data-t="opt" role="button" tabindex="0"><i>⚙️</i><span>설정</span></div>
+      <div class="rl" data-t="rule" role="button" tabindex="0"><i>📖</i><span>규칙</span></div>
+    </div>
+    <div class="card stagebox" id="sBox">
+      <div class="s-modes" id="sModes">
+        <button type="button" class="smode" data-mode="easy">초급<small>8구슬</small></button>
+        <button type="button" class="smode" data-mode="medium">중급<small>12구슬</small></button>
+        <button type="button" class="smode" data-mode="hard">고급<small>15구슬</small></button>
+        <button type="button" class="smode" data-mode="cup">종이컵<small>보스</small></button>
+        <button type="button" class="smode" data-mode="eye">눈썰미<small>그림</small></button>
+      </div>
+      <div class="s-row">
+        <button class="btn gray" id="sPrev" type="button" aria-label="이전 스테이지">◀</button>
+        <div class="big" id="sNum" role="button" tabindex="0" aria-label="스테이지 직접 입력">1</div>
+        <button class="btn gray" id="sNext" type="button" aria-label="다음 스테이지">▶</button>
+      </div>
+      <div class="sub" id="sInfo"></div>
+      <button class="btn yellow" id="bStart" type="button">게임 시작</button>
+    </div>
+    <div id="sheet">
+      <div class="card shc">
+        <div class="top"><b id="shT"></b><button class="btn gray" id="shX" type="button" aria-label="닫기">✕</button></div>
+        <div id="panel">
+          <div class="sh-pane" data-pane="rank" hidden>
+            <div class="my-card">
+              <div class="my-top">
+                <span class="my-label">내 기록</span>
+                <span class="my-rank" id="myRank">내 순위 —</span>
+              </div>
+              <div class="my-nick" id="myNick">—</div>
+              <div class="my-stats">
+                <div><span>초급</span><b id="myEasy">0</b></div>
+                <div><span>중급</span><b id="myMedium">0</b></div>
+                <div><span>고급</span><b id="myHard">0</b></div>
+                <div class="cup"><span>종이컵</span><b id="myCup">0</b></div>
+                <div class="eye"><span>눈썰미</span><b id="myEye">0</b></div>
+                <div class="tot"><span>합계</span><b id="myTotal">0</b></div>
+              </div>
+              <button type="button" class="share-btn" id="shareBtn">📤 기록 카드 공유</button>
+              <div class="sync-note" id="syncNote"></div>
+            </div>
+            <div class="rank-tabs" role="tablist" aria-label="랭킹 구분">
+              <button type="button" class="rtab active" data-rtab="total" role="tab">전체</button>
+              <button type="button" class="rtab" data-rtab="easy" role="tab">초급</button>
+              <button type="button" class="rtab" data-rtab="medium" role="tab">중급</button>
+              <button type="button" class="rtab" data-rtab="hard" role="tab">고급</button>
+              <button type="button" class="rtab" data-rtab="cup" role="tab">종이컵</button>
+              <button type="button" class="rtab" data-rtab="eye" role="tab">눈썰미</button>
+              <button type="button" class="refresh-btn" id="rankRefresh" aria-label="랭킹 새로고침">↻</button>
+            </div>
+            <ol class="rank-list" id="rankList"></ol>
+            <div class="rank-foot" id="rankFoot">이 기기에 저장되는 로컬 명예의 전당이에요.</div>
+          </div>
+          <div class="sh-pane" data-pane="friends" hidden>
+            <div class="sh-note">기록 카드를 주고받은 친구 목록이에요. 이 기기에 저장됩니다.</div>
+            <ol class="rank-list" id="friendList"></ol>
+            <div class="sh-empty" id="friendEmpty">아직 친구 기록이 없어요. 📤 공유 탭에서 기록 카드를 보내 보세요.</div>
+          </div>
+          <div class="sh-pane" data-pane="share" hidden>
+            <div class="share-card-wrap"><canvas id="shareCanvas" width="720" height="960" aria-label="공유용 기록 카드 미리보기"></canvas></div>
+            <div class="m-actions" style="margin-top:8px">
+              <button type="button" class="ghost" id="shareCopyBtn">링크 복사</button>
+              <button type="button" class="primary" id="shareSaveBtn">이미지 저장</button>
+            </div>
+            <div class="share-link-row">
+              <input id="shareLink" type="text" readonly aria-label="공유 링크">
+              <button type="button" id="shareNativeBtn">공유</button>
+            </div>
+            <div class="share-note" id="shareNote">링크를 받은 친구가 열면 내 기록이 친구의 명예의 전당에 추가됩니다.</div>
+          </div>
+          <div class="sh-pane" data-pane="opt" hidden>
+            <div class="sh-row"><span>👤 내 계정</span><b id="setAcc">—</b></div>
+            <div class="sh-row"><span>🔊 효과음</span><button type="button" class="btn gray" id="setSound">🔈 켜짐</button></div>
+            <div class="sh-row"><span>🌆 배경 시간대</span><button type="button" class="btn gray" id="setSky">🌆 자동</button></div>
+            <div class="sh-row"><span>💾 기록 저장</span><span class="sh-note" id="setSaved">이 기기에 자동 저장</span></div>
+            <button type="button" class="btn blue" id="setLogout" style="width:100%;padding:11px;font-size:14px;margin-top:4px">로그아웃</button>
+          </div>
+          <div class="sh-pane" data-pane="rule" hidden>
+            <ul class="sh-rule">
+              <li><b>초급·중급·고급</b> — 구슬이 2초 동안 색으로 표시됩니다. 15초 동안 굴러다니는 구슬을 눈으로만 따라가 빨간 구슬이 몇 번인지 고르세요. (초급 1개 · 중급 2개 · 고급 3개)</li>
+              <li><b>종이컵 보스</b> — 고급 1단계를 클리어하면 열립니다. 라임 공이 든 컵을 기억하고, 15초 동안 섞이는 컵을 따라가 찾으세요.</li>
+              <li><b>눈썰미</b> — 종이컵 1단계를 클리어하면 열립니다. 똑같은 그림 중 다른 칸을 찾아 누르세요.</li>
+              <li><b>15초가 끝나면 시간이 멈춥니다.</b> 천천히 답을 고르고 <b>확인</b>을 누르면 됩니다.</li>
+              <li>정답이면 다음 단계로 이어지고, 틀리면 같은 단계에서 다시 도전합니다. 최고 기록은 내 계정에 저장됩니다.</li>
+              <li>스테이지는 로비에서 ◀ ▶ 로 옮기거나 숫자를 눌러 바로 이동할 수 있습니다. (1~1,000)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="game" hidden>
   <header class="head">
     <div class="topline">
       <span class="eyebrow">SEOUL <em>/</em> <b id="skyLabel">밤</b></span>
       <div class="top-actions">
-        <button id="homeBtn" class="chip-btn" type="button" aria-label="시작 화면으로 돌아가기">🏠 홈</button>
+        <button id="quit" class="chip-btn quit" type="button" aria-label="로비로 나가기">나가기</button>
         <button id="skyBtn" class="chip-btn sky" type="button" aria-label="배경 시간대 미리보기 바꾸기">🌆 자동</button>
         <button id="soundBtn" class="chip-btn" type="button" aria-label="효과음 켜기 또는 끄기">🔈</button>
-        <button id="rankBtn" class="chip-btn gold" type="button" aria-label="명예의 전당 보기">🏆 기록</button>
       </div>
     </div>
     <div class="title-row">
@@ -1030,75 +1214,6 @@
   </div>
 </div>
 
-<!-- 명예의 전당 (로컬) -->
-<section class="sheet" id="rankSheet" hidden aria-label="명예의 전당">
-  <div class="sheet-inner">
-    <div class="sheet-head">
-      <div>
-        <div class="sheet-eyebrow">EDITD HALL OF FAME</div>
-        <h2 class="sheet-title">🏆 명예의 전당</h2>
-      </div>
-      <button type="button" id="rankClose" class="close-btn">닫기 ✕</button>
-    </div>
-
-    <div class="my-card">
-      <div class="my-top">
-        <span class="my-label">내 기록</span>
-        <span class="my-rank" id="myRank">내 순위 —</span>
-      </div>
-      <div class="my-nick" id="myNick">닉네임을 정해 보세요</div>
-      <div class="my-stats">
-        <div><span>초급</span><b id="myEasy">0</b></div>
-        <div><span>중급</span><b id="myMedium">0</b></div>
-        <div><span>고급</span><b id="myHard">0</b></div>
-        <div class="cup"><span>종이컵</span><b id="myCup">0</b></div>
-        <div class="eye"><span>눈썰미</span><b id="myEye">0</b></div>
-        <div class="tot"><span>합계</span><b id="myTotal">0</b></div>
-      </div>
-      <form class="nick-form" id="nickForm" autocomplete="off">
-        <input id="nickInput" type="text" maxlength="12" placeholder="닉네임 (최대 12자)" aria-label="닉네임">
-        <button type="submit" id="nickSave">닉네임 저장</button>
-      </form>
-      <button type="button" class="share-btn" id="shareBtn">📤 기록 카드 공유</button>
-      <div class="sync-note" id="syncNote"></div>
-    </div>
-
-    <div class="rank-tabs" role="tablist" aria-label="랭킹 구분">
-      <button type="button" class="rtab active" data-rtab="total" role="tab">전체</button>
-      <button type="button" class="rtab" data-rtab="easy" role="tab">초급</button>
-      <button type="button" class="rtab" data-rtab="medium" role="tab">중급</button>
-      <button type="button" class="rtab" data-rtab="hard" role="tab">고급</button>
-      <button type="button" class="rtab" data-rtab="cup" role="tab">종이컵</button>
-      <button type="button" class="rtab" data-rtab="eye" role="tab">눈썰미</button>
-      <button type="button" class="refresh-btn" id="rankRefresh" aria-label="랭킹 새로고침">↻</button>
-    </div>
-
-    <ol class="rank-list" id="rankList"></ol>
-    <div class="rank-foot" id="rankFoot">이 기기에 저장되는 로컬 명예의 전당이에요. 기록 카드를 친구에게 보내면 친구의 명예의 전당에 내 기록이 올라갑니다.</div>
-  </div>
-</section>
-
-<!-- 기록 카드 공유 -->
-<div class="modal" id="shareModal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
-    <div class="m-eyebrow">EDITD RECORD CARD</div>
-    <h3 id="shareTitle">📤 내 기록 카드</h3>
-    <div class="share-card-wrap"><canvas id="shareCanvas" width="720" height="960" aria-label="공유용 기록 카드 미리보기"></canvas></div>
-    <div class="m-actions">
-      <button type="button" class="ghost" id="shareCopyBtn">링크 복사</button>
-      <button type="button" class="primary" id="shareSaveBtn">이미지 저장</button>
-    </div>
-    <div class="share-link-row">
-      <input id="shareLink" type="text" readonly aria-label="공유 링크">
-      <button type="button" id="shareNativeBtn">공유</button>
-    </div>
-    <div class="share-note" id="shareNote">링크를 받은 친구가 열면 내 기록이 친구의 명예의 전당에 추가됩니다.</div>
-    <div class="m-actions">
-      <button type="button" class="ghost" id="shareCloseBtn">닫기</button>
-    </div>
-  </div>
-</div>
-
 <script>
 (function(){
   'use strict';
@@ -1138,8 +1253,26 @@
     if (!isFinite(v)) return lo;
     return Math.max(lo, Math.min(hi, v));
   }
-  function getBest(m){ return clampInt(intOr(lsGet('editd_best_' + m, '0'), 0), 0, STAGES); }
-  function getStage(m){ return clampInt(intOr(lsGet('editd_stage_' + m, '1'), 1), 1, STAGES); }
+  function getBest(m){
+    if (curAcc && curAcc.best) return clampInt(intOr(curAcc.best[m], 0), 0, STAGES);
+    return clampInt(intOr(lsGet('editd_best_' + m, '0'), 0), 0, STAGES);
+  }
+  function getStage(m){
+    if (curAcc && curAcc.stage) return clampInt(intOr(curAcc.stage[m], 1), 1, STAGES);
+    return clampInt(intOr(lsGet('editd_stage_' + m, '1'), 1), 1, STAGES);
+  }
+  function setBest(m, v){
+    v = clampInt(v, 0, STAGES);
+    if (curAcc && curAcc.best){
+      curAcc.best[m] = v; curAcc.updated = new Date().toISOString(); saveAccounts();
+    }
+  }
+  function setStage(m, v){
+    v = clampInt(v, 1, STAGES);
+    if (curAcc && curAcc.stage){
+      curAcc.stage[m] = v; curAcc.updated = new Date().toISOString(); saveAccounts();
+    }
+  }
 
   var mode = lsGet('editd_mode', 'easy');
   if (!MODES[mode]) mode = 'easy';
@@ -1154,7 +1287,6 @@
   var felt = $('felt');
   var ctx = canvas.getContext('2d');
   var soundBtn = $('soundBtn');
-  var rankBtn = $('rankBtn');
   var skyBtn = $('skyBtn');
   var skyLabel = $('skyLabel');
   var stageBtn = $('stageBtn');
@@ -1174,6 +1306,9 @@
   var eyeGrid = $('eyeGrid');
   var modeBtns = Array.prototype.slice.call(document.querySelectorAll('.mode-btn'));
 
+  var gameEl = $('game');
+  var quitBtn = $('quit');
+
   var stageModal = $('stageModal');
   var modalBest = $('modalBest');
   var stageForm = $('stageForm');
@@ -1182,8 +1317,7 @@
   var stageError = $('stageError');
   var stageCancel = $('stageCancel');
 
-  var rankSheet = $('rankSheet');
-  var rankClose = $('rankClose');
+  // 랭킹 (로비 #sheet 안)
   var myRank = $('myRank');
   var myNick = $('myNick');
   var myEasy = $('myEasy');
@@ -1192,44 +1326,57 @@
   var myCup = $('myCup');
   var myEye = $('myEye');
   var myTotal = $('myTotal');
-  var nickForm = $('nickForm');
-  var nickInput = $('nickInput');
-  var nickSave = $('nickSave');
   var syncNote = $('syncNote');
   var rtabBtns = Array.prototype.slice.call(document.querySelectorAll('.rtab'));
   var rankRefresh = $('rankRefresh');
   var rankList = $('rankList');
   var rankFoot = $('rankFoot');
 
-  // 인트로 · 시작 화면(로비) · 기록 카드 공유
-  var introEl = $('intro');
-  var introSkip = $('introSkip');
-  var introPct = $('introPct');
-  var introBarFill = $('introBarFill');
-  var introSparks = $('introSparks');
+  // #boot · #login · #lobby
+  var bootEl = $('boot');
+  var bootPct = $('bootPct');
+  var bootBarFill = $('bootBarFill');
+  var bootSparks = $('bootSparks');
   var splashImg = $('splashImg');
+  var loginEl = $('login');
+  var lform = $('lform');
+  var nickInput = $('nick');
+  var pwInput = $('pw');
+  var keepInput = $('keep');
+  var lerr = $('lerr');
   var lobbyEl = $('lobby');
-  var lobbyNickInput = $('lobbyNick');
-  var lobbyNickForm = $('lobbyNickForm');
-  var lobbyNickMsg = $('lobbyNickMsg');
-  var lobbyTotal = $('lobbyTotal');
-  var lobbyEasy = $('lobbyEasy');
-  var lobbyMedium = $('lobbyMedium');
-  var lobbyHard = $('lobbyHard');
-  var lobbyCup = $('lobbyCup');
-  var lobbyEye = $('lobbyEye');
-  var startBtn = $('startBtn');
-  var lobbyRankBtn = $('lobbyRankBtn');
-  var homeBtn = $('homeBtn');
+  var lNick = $('lNick');
+  var lSum = $('lSum');
+  var lStat = $('lStat');
+  var lBest = $('lBest');
+  var bSave = $('bSave');
+  var bLogout = $('bLogout');
+  var sModes = $('sModes');
+  var smodeBtns = Array.prototype.slice.call(document.querySelectorAll('.smode'));
+  var sPrev = $('sPrev');
+  var sNext = $('sNext');
+  var sNum = $('sNum');
+  var sInfo = $('sInfo');
+  var bStart = $('bStart');
+  var sheetEl = $('sheet');
+  var shT = $('shT');
+  var shX = $('shX');
+  var panel = $('panel');
+  var railEls = Array.prototype.slice.call(document.querySelectorAll('.rl'));
+  var friendList = $('friendList');
+  var friendEmpty = $('friendEmpty');
+  var setAcc = $('setAcc');
+  var setSound = $('setSound');
+  var setSky = $('setSky');
+  var setSaved = $('setSaved');
+  var setLogout = $('setLogout');
   var shareBtn = $('shareBtn');
-  var shareModal = $('shareModal');
   var shareCanvas = $('shareCanvas');
   var shareLink = $('shareLink');
   var shareNote = $('shareNote');
   var shareCopyBtn = $('shareCopyBtn');
   var shareSaveBtn = $('shareSaveBtn');
   var shareNativeBtn = $('shareNativeBtn');
-  var shareCloseBtn = $('shareCloseBtn');
 
   /* ================= 사운드 ================= */
   var ac = null;
@@ -1287,13 +1434,15 @@
     soundBtn.classList.toggle('muted', muted);
     soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
     soundBtn.setAttribute('aria-label', muted ? '효과음 켜기' : '효과음 끄기');
+    if (setSound) setSound.textContent = muted ? '🔇 꺼짐' : '🔈 켜짐';
   }
-  soundBtn.addEventListener('click', function(){
+  function toggleSound(){
     muted = !muted;
     lsSet('editd_muted', muted ? '1' : '0');
     updateSoundBtn();
     if (!muted){ ensureAudio(); sfx('tap'); }
-  });
+  }
+  soundBtn.addEventListener('click', toggleSound);
   document.addEventListener('pointerdown', function(){ ensureAudio(); }, {passive:true});
 
   /* ================= 서울 배경 ================= */
@@ -1671,6 +1820,7 @@
     skyLabel.textContent = SKY_NAMES[skySlot] || '밤';
     if (skyMode === 'auto') skyBtn.textContent = '🌆 자동';
     else skyBtn.textContent = '🌆 ' + (SKY_NAMES[skySlot] || '');
+    if (setSky) setSky.textContent = (skyMode === 'auto') ? '🌆 자동' : ('🌆 ' + (SKY_NAMES[skySlot] || ''));
 
     var p = PALETTES[skySlot];
     var w = skyW, h = skyH;
@@ -1813,8 +1963,7 @@
   var resultOk = false;
   var lastTs = 0;
   var paused = false;
-  var screen = 'intro';          // 'intro' → 'lobby' → 'game'
-  var introDone = false;
+  var screen = 'boot';           // 'boot' → 'login' → 'lobby' → 'game'
   var ivorySprite = null, redSprite = null, shadowSprite = null;
   var lastDpr = 0;
 
@@ -3558,7 +3707,7 @@
       if (ok){
         var before = best;
         best = Math.max(best, stage);
-        lsSet('editd_best_' + mode, best);
+        setBest(mode, best);
         if (mode === 'hard' && before < 1){
           showToast('🥤 종이컵 보스 모드가 열렸습니다!', 'info', 3200);
         } else if (mode === 'cup' && before < 1){
@@ -3571,7 +3720,7 @@
     } else if (phase === 'result'){
       if (resultOk){
         stage = stage >= STAGES ? 1 : stage + 1;
-        lsSet('editd_stage_' + mode, stage);
+        setStage(mode, stage);
       }
       startRound();
     }
@@ -3590,7 +3739,7 @@
 
   /* ================= 스테이지 이동 팝업 ================= */
   function syncPaused(){
-    paused = screen !== 'game' || !stageModal.hidden || !rankSheet.hidden || !shareModal.hidden;
+    paused = screen !== 'game' || !stageModal.hidden || sheetOpen;
   }
   function openStageModal(){
     stageError.textContent = '';
@@ -3626,10 +3775,11 @@
       return;
     }
     stage = val;
-    lsSet('editd_stage_' + mode, stage);
+    setStage(mode, stage);
     closeStageModal();
     updateHud();
-    startRound();
+    if (screen === 'game') startRound();
+    else renderLobby();
   });
 
   /* ================= 로컬 명예의 전당 (localStorage) ================= */
@@ -3720,6 +3870,12 @@
 
   // 내 기록을 로컬 명예의 전당에 반영하고 순위를 다시 매긴다.
   function refreshLocalRanking(silent){
+    if (!curAcc){
+      serverRankings = sortBy(hof, 'total');
+      me = null;
+      if (!silent && sheetOpen && sheetPane === 'rank') renderRankSheet();
+      return;
+    }
     if (!profile) loadProfile();
     if (!hof.length) loadHof();
     var bests = localBests();
@@ -3749,9 +3905,9 @@
     saveHof();
     if (!silent){
       updateMyCardOnly();
-      if (!rankSheet.hidden) renderRankSheet();
+      if (sheetOpen && sheetPane === 'rank') renderRankSheet();
     }
-    refreshLobby();
+    if (screen === 'lobby') renderLobby();
   }
 
   function setSyncNote(msg){ if (syncNote) syncNote.textContent = msg || ''; }
@@ -3861,9 +4017,6 @@
 
   function renderRankSheet(){
     updateMyCardOnly();
-    if (document.activeElement !== nickInput){
-      nickInput.value = (profile && profile.nickname) ? profile.nickname : '';
-    }
     for (var i = 0; i < rtabBtns.length; i++){
       var on = rtabBtns[i].getAttribute('data-rtab') === rankTab;
       rtabBtns[i].classList.toggle('active', on);
@@ -3884,19 +4037,7 @@
     rankFoot.textContent = '이 기기에 저장되는 로컬 명예의 전당이에요. 📤 기록 카드를 친구에게 보내면 친구의 명예의 전당에 내 기록이 올라갑니다.';
   }
 
-  function openRankSheet(){
-    rankSheet.hidden = false;
-    syncPaused();
-    sfx('tap');
-    refreshLocalRanking(true);
-    renderRankSheet();
-  }
-  function closeRankSheet(){
-    rankSheet.hidden = true;
-    syncPaused();
-  }
-  rankBtn.addEventListener('click', openRankSheet);
-  rankClose.addEventListener('click', function(){ closeRankSheet(); sfx('tap'); });
+  function openRankSheet(){ openSheet('rank'); }
   rankRefresh.addEventListener('click', function(){ sfx('tick'); refreshRank(); });
 
   for (var ri = 0; ri < rtabBtns.length; ri++){
@@ -3907,116 +4048,368 @@
     });
   }
 
-  nickForm.addEventListener('submit', function(e){
-    e.preventDefault();
-    var nick = cleanNick(nickInput.value);
-    if (!nick){
-      setSyncNote('닉네임을 1~12자로 입력해 주세요.');
-      return;
-    }
-    nickInput.value = nick;
-    if (!profile) loadProfile();
-    profile.nickname = nick;
-    saveProfile();
-    pushScore();
-    setSyncNote('닉네임을 이 기기에 저장했습니다.');
-    sfx('pick');
-  });
-
   document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible' && !rankSheet.hidden) refreshRank();
+    if (document.visibilityState === 'visible' && sheetOpen && sheetPane === 'rank') refreshRank();
   });
 
-  /* ================= 시작 화면 (로비) ================= */
-  function refreshLobby(){
-    var b = localBests();
-    var total = b.easy_best + b.medium_best + b.hard_best + b.cup_best + b.eye_best;
-    if (lobbyEasy) lobbyEasy.textContent = String(b.easy_best);
-    if (lobbyMedium) lobbyMedium.textContent = String(b.medium_best);
-    if (lobbyHard) lobbyHard.textContent = String(b.hard_best);
-    if (lobbyCup) lobbyCup.textContent = String(b.cup_best);
-    if (lobbyEye) lobbyEye.textContent = String(b.eye_best);
-    if (lobbyTotal) lobbyTotal.textContent = String(total);
-    if (lobbyNickInput && document.activeElement !== lobbyNickInput){
-      lobbyNickInput.value = (profile && profile.nickname) || '';
+  /* ================= 계정 (닉네임 + 비밀번호, localStorage) ================= */
+  var ACC_KEY = 'c3d_editd_accounts_v1';
+  var AUTO_KEY = 'c3d_editd_auto_v1';
+  var LAST_KEY = 'c3d_editd_last_v1';
+  var accounts = {};
+  var curAcc = null;
+  var sheetOpen = false, sheetPane = null;
+
+  function accKey(n){ return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function hashPw(nick, pw){
+    var s = 'editd:' + accKey(nick) + ':' + pw, h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+  function normAcc(o){
+    o = o || {};
+    var bestObj = {}, stageObj = {};
+    for (var i = 0; i < MODE_KEYS.length; i++){
+      var m = MODE_KEYS[i];
+      bestObj[m] = clampInt(intOr(o.best && o.best[m], 0), 0, STAGES);
+      stageObj[m] = clampInt(intOr(o.stage && o.stage[m], 1), 1, STAGES);
     }
+    return { nick: cleanNick(o.nick || ''), pw: String(o.pw || ''), best: bestObj, stage: stageObj, created: String(o.created || ''), updated: String(o.updated || '') };
+  }
+  function loadAccounts(){
+    var a = null;
+    try { a = JSON.parse(lsGet(ACC_KEY, '{}')); } catch(e){ a = null; }
+    if (!a || typeof a !== 'object' || Array.isArray(a)) a = {};
+    var out = {};
+    for (var k in a){
+      if (!Object.prototype.hasOwnProperty.call(a, k)) continue;
+      if (!a[k] || typeof a[k] !== 'object') continue;
+      var key = accKey(k || a[k].nick);
+      if (!key) continue;
+      out[key] = normAcc(a[k]);
+      if (!out[key].nick) out[key].nick = String(k);
+    }
+    accounts = out;
+    return out;
+  }
+  function saveAccounts(){ lsSet(ACC_KEY, JSON.stringify(accounts)); }
+
+  // 이전 버전(계정 없이 이 기기에만 저장하던 기록)에서 한 번만 옮겨온다
+  function legacySeed(){
+    var bestObj = {}, stageObj = {}, any = false;
+    for (var i = 0; i < MODE_KEYS.length; i++){
+      var m = MODE_KEYS[i];
+      bestObj[m] = clampInt(intOr(lsGet('editd_best_' + m, '0'), 0), 0, STAGES);
+      stageObj[m] = clampInt(intOr(lsGet('editd_stage_' + m, '1'), 1), 1, STAGES);
+      if (bestObj[m] > 0) any = true;
+    }
+    return any ? { best: bestObj, stage: stageObj } : null;
   }
 
-  function showLobby(){
-    closeStageModal();
-    rankSheet.hidden = true;
-    shareModal.hidden = true;
-    lobbyEl.hidden = false;
-    screen = 'lobby';
-    document.documentElement.setAttribute('data-screen', 'lobby');
-    refreshLocalRanking(true);
-    refreshLobby();
-    renderRankSheet();
-    syncPaused();
-  }
-
-  function enterGame(){
-    if (screen === 'game') return;
-    shareModal.hidden = true;
-    rankSheet.hidden = true;
-    stageModal.hidden = true;
-    lobbyEl.hidden = true;
-    screen = 'game';
-    document.documentElement.setAttribute('data-screen', 'game');
-    sfx('go');
-    syncPaused();
-    // 저장된 모드 · 스테이지 · 최고 기록을 다시 읽는다
+  function applyAccount(key){
+    curAcc = accounts[key] || null;
+    if (!curAcc) return false;
+    profile = { id: 'acc-' + key, nickname: curAcc.nick };
+    saveProfile();
     mode = lsGet('editd_mode', 'easy');
     if (!MODES[mode]) mode = 'easy';
     if (mode === 'cup' && getBest('hard') < 1) mode = 'easy';
     if (mode === 'eye' && getBest('cup') < 1) mode = 'easy';
     stage = getStage(mode);
     best = getBest(mode);
+    return true;
+  }
+
+  function doLogin(nickRaw, pwRaw, keep){
+    var nick = cleanNick(nickRaw), pw = String(pwRaw == null ? '' : pwRaw);
+    if (nick.length < 2) return { err: '닉네임은 2~12자로 입력해 주세요.' };
+    if (pw.length < 4) return { err: '비밀번호는 4자 이상 입력해 주세요.' };
+    var key = accKey(nick);
+    var a = loadAccounts();
+    var acc = a[key], created = false;
+    if (acc){
+      if (acc.pw !== hashPw(nick, pw)) return { err: '비밀번호가 맞지 않아요.' };
+    } else {
+      var seed = Object.keys(a).length === 0 ? legacySeed() : null;
+      var now = new Date().toISOString();
+      acc = normAcc({ nick: nick, pw: hashPw(nick, pw), best: seed ? seed.best : {}, stage: seed ? seed.stage : {}, created: now, updated: now });
+      acc.nick = nick;
+      a[key] = acc;
+      created = true;
+    }
+    acc.updated = new Date().toISOString();
+    accounts = a;
+    saveAccounts();
+    if (keep) lsSet(AUTO_KEY, JSON.stringify({ n: key, lp: acc.pw }));
+    else lsSet(AUTO_KEY, '');
+    lsSet(LAST_KEY, acc.nick);
+    applyAccount(key);
+    return { err: '', created: created };
+  }
+
+  function autoLogin(){
+    var au = null;
+    try { au = JSON.parse(lsGet(AUTO_KEY, 'null')); } catch(e){ au = null; }
+    if (!au || !au.n || !au.lp) return false;
+    var a = loadAccounts();
+    var acc = a[au.n];
+    if (!acc || acc.pw !== au.lp) return false;
+    lsSet(LAST_KEY, acc.nick);
+    return applyAccount(au.n);
+  }
+
+  function doLogout(){
+    if (curAcc){ curAcc.updated = new Date().toISOString(); saveAccounts(); }
+    lsSet(AUTO_KEY, '');
+    curAcc = null;
+    showLogin();
+    showToast('로그아웃했어요', 'info', 1500);
+  }
+
+  /* ================= 화면 전환 ================= */
+  function showScreen(name){
+    loginEl.classList.toggle('on', name === 'login');
+    lobbyEl.classList.toggle('on', name === 'lobby');
+    gameEl.hidden = (name !== 'game');
+    screen = name;
+    document.documentElement.setAttribute('data-screen', name);
+    if (name !== 'lobby') closeSheet(true);
+    syncPaused();
+  }
+
+  function showLogin(){
+    var last = lsGet(LAST_KEY, '');
+    if (last) nickInput.value = last;
+    pwInput.value = '';
+    lerr.textContent = '';
+    keepInput.checked = true;
+    showScreen('login');
+    try { if (!nickInput.value) nickInput.focus(); } catch(e){}
+  }
+
+  /* ================= 2단계: #lobby ================= */
+  function updateLobbyModes(){
+    for (var i = 0; i < smodeBtns.length; i++){
+      var btn = smodeBtns[i];
+      var m = btn.getAttribute('data-mode');
+      var on = m === mode;
+      var locked = (m === 'cup' && !cupUnlocked()) || (m === 'eye' && !eyeUnlocked());
+      btn.classList.toggle('on', on);
+      btn.classList.toggle('locked', locked);
+      var small = m === 'cup' ? '보스' : m === 'eye' ? '그림' : (MODES[m].n + '구슬');
+      btn.innerHTML = (locked ? '🔒 ' : '') + MODES[m].name + '<small>' + small + '</small>';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  function updateLobbyStage(){
+    sNum.textContent = String(stage);
+    var info = '';
+    if (mode === 'cup') info = '종이컵 보스 · 12컵 중 라임 공 컵 찾기 · 15초';
+    else if (mode === 'eye') info = '눈썰미 · ' + eyeCfgLabel();
+    else info = MODES[mode].name + ' · ' + MODES[mode].n + '구슬 중 빨간 구슬 ' + MODES[mode].k + '개 · 15초';
+    sInfo.textContent = info + ' · 최고 ' + best + '단계';
+  }
+  function renderLobby(){
+    if (!curAcc) return;
+    stage = getStage(mode); best = getBest(mode);
+    var b = localBests();
+    var total = b.easy_best + b.medium_best + b.hard_best + b.cup_best + b.eye_best;
+    lNick.textContent = curAcc.nick;
+    lSum.textContent = '합계 ' + total;
+    lStat.textContent = '초 ' + b.easy_best + ' · 중 ' + b.medium_best + ' · 고 ' + b.hard_best + ' · 컵 ' + b.cup_best + ' · 눈 ' + b.eye_best;
+    lBest.textContent = '최고 ' + best + '단계';
+    updateLobbyModes();
+    updateLobbyStage();
+    if (sheetOpen){
+      if (sheetPane === 'rank') renderRankSheet();
+      else if (sheetPane === 'friends') renderFriendsPane();
+      else if (sheetPane === 'opt') renderOptPane();
+    }
+  }
+
+  function showLobby(){
+    closeStageModal();
+    if (!curAcc){ showLogin(); return; }
+    if (mode === 'cup' && !cupUnlocked()) mode = 'easy';
+    if (mode === 'eye' && !eyeUnlocked()) mode = 'easy';
+    stage = getStage(mode); best = getBest(mode);
+    showScreen('lobby');
+    refreshLocalRanking(true);
+    renderLobby();
+    updateSoundBtn();
+    if (pendingShareNick){
+      var nick = pendingShareNick;
+      pendingShareNick = '';
+      setTimeout(function(){ showToast('🏆 ' + nick + '님의 기록이 명예의 전당에 추가됐어요!', 'info', 2800); }, 600);
+    }
+  }
+
+  function enterGame(){
+    if (screen === 'game' || !curAcc) return;
+    closeSheet(true);
+    stageModal.hidden = true;
+    mode = lsGet('editd_mode', 'easy');
+    if (!MODES[mode]) mode = 'easy';
+    var b = localBests();
+    if (mode === 'cup' && b.hard_best < 1) mode = 'easy';
+    if (mode === 'eye' && b.cup_best < 1) mode = 'easy';
+    stage = getStage(mode);
+    best = getBest(mode);
+    showScreen('game');
+    sfx('go');
+    syncPaused();
     resize();
     updateHud();
     startRound();
   }
 
-  startBtn.addEventListener('click', function(){ enterGame(); });
-  lobbyRankBtn.addEventListener('click', function(){ openRankSheet(); });
-  homeBtn.addEventListener('click', function(){
+  function quitGame(){
     if (screen !== 'game') return;
+    // 진행 중이던 라운드는 여기서 멈추고, 다음 게임 시작 때 새 라운드로 정리된다
+    if (curAcc){ curAcc.updated = new Date().toISOString(); saveAccounts(); }
     sfx('tap');
     showLobby();
-  });
+  }
 
-  lobbyNickForm.addEventListener('submit', function(e){
-    e.preventDefault();
-    var nick = cleanNick(lobbyNickInput.value);
-    if (!nick){
-      lobbyNickMsg.textContent = '닉네임을 1~12자로 입력해 주세요.';
-      sfx('nope');
-      return;
+  /* ================= 레일 · #sheet ================= */
+  var SHEET_TITLES = { rank:'🏆 랭킹', friends:'👥 친구', share:'📤 공유', opt:'⚙️ 설정', rule:'📖 규칙' };
+  function renderFriendsPane(){
+    if (!friendList) return;
+    while (friendList.firstChild) friendList.removeChild(friendList.firstChild);
+    var friends = hof.filter(function(r){ return r.friend; });
+    if (!friends.length){ friendEmpty.hidden = false; return; }
+    friendEmpty.hidden = true;
+    var rows = sortBy(friends, 'total');
+    for (var i = 0; i < rows.length; i++) friendList.appendChild(rankRowNode(rows[i], i, 'total'));
+  }
+  function renderOptPane(){
+    if (setAcc && curAcc){
+      var cd = curAcc.created ? new Date(curAcc.created) : null;
+      var since = (cd && !isNaN(cd.getTime())) ? (cd.getFullYear() + '.' + String(cd.getMonth() + 1).padStart(2, '0') + '.' + String(cd.getDate()).padStart(2, '0')) : '';
+      setAcc.textContent = curAcc.nick + (since ? (' · ' + since + '부터') : '');
     }
-    lobbyNickInput.value = nick;
-    if (!profile) loadProfile();
-    profile.nickname = nick;
-    saveProfile();
-    refreshLocalRanking(true);
-    lobbyNickMsg.textContent = '✓ 「' + nick + '」 닉네임으로 저장했습니다.';
+    if (setSaved && curAcc){
+      var d = curAcc.updated ? new Date(curAcc.updated) : null;
+      if (d && !isNaN(d.getTime())){
+        var p2 = function(n){ return String(n).padStart(2, '0'); };
+        setSaved.textContent = '마지막 저장 ' + d.getFullYear() + '.' + p2(d.getMonth() + 1) + '.' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+      } else setSaved.textContent = '이 기기에 자동 저장';
+    }
+  }
+  function openSheet(tab){
+    if (!SHEET_TITLES[tab] || !lobbyEl.classList.contains('on')) return;
+    sheetOpen = true; sheetPane = tab;
+    shT.textContent = SHEET_TITLES[tab];
+    var panes = panel.querySelectorAll('.sh-pane');
+    for (var i = 0; i < panes.length; i++) panes[i].hidden = panes[i].getAttribute('data-pane') !== tab;
+    for (var j = 0; j < railEls.length; j++) railEls[j].classList.toggle('on', railEls[j].getAttribute('data-t') === tab);
+    sheetEl.classList.add('on');
+    if (tab === 'rank'){ refreshLocalRanking(true); renderRankSheet(); }
+    else if (tab === 'friends') renderFriendsPane();
+    else if (tab === 'share') renderSharePane();
+    else if (tab === 'opt') renderOptPane();
+    sfx('tap');
+    syncPaused();
+  }
+  function closeSheet(silent){
+    if (!sheetEl) return;
+    if (!sheetOpen && !sheetEl.classList.contains('on')) return;
+    sheetOpen = false; sheetPane = null;
+    sheetEl.classList.remove('on');
+    for (var j = 0; j < railEls.length; j++) railEls[j].classList.remove('on');
+    if (!silent) syncPaused();
+  }
+  function renderSharePane(){
+    drawShareCard();
+    shareLink.value = shareUrl();
+    shareNote.textContent = '링크를 받은 친구가 열면 내 기록이 친구의 명예의 전당에 추가됩니다.';
+    shareNativeBtn.hidden = !(navigator.share);
+  }
+
+  // 로그인 폼
+  lform.addEventListener('submit', function(e){
+    e.preventDefault();
+    lerr.textContent = '';
+    var res = doLogin(nickInput.value, pwInput.value, keepInput.checked);
+    if (res.err){ lerr.textContent = res.err; sfx('nope'); return; }
+    pwInput.value = '';
     sfx('pick');
-    showToast('닉네임을 저장했습니다 · ' + nick, 'info', 1600);
+    showLobby();
+    showToast(res.created ? ('✨ 새 계정이 만들어졌어요 · ' + curAcc.nick) : ('👋 ' + curAcc.nick + ' 로그인'), 'info', 2000);
   });
 
-  /* ================= CHAE3DUNG2 번개 인트로 ================= */
-  var INTRO_MS = 2000;
-  var introRaf = 0;
-  var introTimer = 0;
+  // 상단 바
+  bSave.addEventListener('click', function(){
+    if (!curAcc) return;
+    curAcc.updated = new Date().toISOString();
+    saveAccounts();
+    refreshLocalRanking(true);
+    renderLobby();
+    sfx('pick');
+    showToast('💾 이 기기에 저장했어요', 'info', 1600);
+  });
+  bLogout.addEventListener('click', function(){ sfx('tap'); doLogout(); });
+
+  // 모드 선택 · 스테이지 선택 (로비)
+  for (var si = 0; si < smodeBtns.length; si++){
+    smodeBtns[si].addEventListener('click', function(){
+      var m = this.getAttribute('data-mode');
+      if (!MODES[m] || m === mode) return;
+      if (m === 'cup' && !cupUnlocked()){ sfx('nope'); showToast('고급 모드를 1스테이지 이상 클리어하면 열립니다!', 'lock', 2400); return; }
+      if (m === 'eye' && !eyeUnlocked()){ sfx('nope'); showToast('종이컵 모드를 1스테이지 이상 클리어하면 열립니다!', 'lock', 2400); return; }
+      mode = m;
+      lsSet('editd_mode', mode);
+      stage = getStage(mode);
+      best = getBest(mode);
+      sfx('tap');
+      renderLobby();
+    });
+  }
+  sPrev.addEventListener('click', function(){
+    stage = stage <= 1 ? STAGES : stage - 1;
+    setStage(mode, stage);
+    sfx('tick');
+    updateLobbyStage();
+  });
+  sNext.addEventListener('click', function(){
+    stage = stage >= STAGES ? 1 : stage + 1;
+    setStage(mode, stage);
+    sfx('tick');
+    updateLobbyStage();
+  });
+  sNum.addEventListener('click', function(){ openStageModal(); });
+  bStart.addEventListener('click', function(){ enterGame(); });
+  quitBtn.addEventListener('click', quitGame);
+
+  // 좌우 레일 · #sheet
+  for (var rj = 0; rj < railEls.length; rj++){
+    railEls[rj].addEventListener('click', function(){
+      var t = this.getAttribute('data-t');
+      if (sheetOpen && sheetPane === t){ closeSheet(); sfx('tap'); return; }
+      openSheet(t);
+    });
+  }
+  shX.addEventListener('click', function(){ sfx('tap'); closeSheet(); });
+  sheetEl.addEventListener('pointerdown', function(e){ if (e.target === sheetEl) closeSheet(); });
+
+  // 설정 탭
+  setSound.addEventListener('click', toggleSound);
+  setSky.addEventListener('click', cycleSky);
+  setLogout.addEventListener('click', function(){ sfx('tap'); doLogout(); });
+
+  /* ================= 0단계: #boot 번개 로딩 ================= */
+  var BOOT_MS = 1400;
+  var bootRaf = 0, bootTimer = 0, bootDone = false;
 
   if (splashImg){
     if (splashImg.complete && splashImg.naturalWidth) splashImg.classList.add('is-loaded');
     else splashImg.addEventListener('load', function(){ splashImg.classList.add('is-loaded'); });
   }
 
-  function spawnIntroSparks(){
-    if (!introSparks) return;
-    introSparks.innerHTML = '';
-    var n = 30;
+  function spawnBootSparks(){
+    if (!bootSparks) return;
+    bootSparks.innerHTML = '';
+    var n = 26;
     for (var i = 0; i < n; i++){
       var s = document.createElement('i');
       if (i % 3 === 0) s.className = 'streak';
@@ -4029,55 +4422,49 @@
       s.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
       s.style.setProperty('--dy', (Math.sin(ang) * dist + 14).toFixed(1) + 'px');
       s.style.setProperty('--rot', (Math.random() * 200 - 100).toFixed(0) + 'deg');
-      s.style.animationDelay = (0.26 + Math.random() * 0.72).toFixed(2) + 's';
-      s.style.animationDuration = (0.55 + Math.random() * 0.55).toFixed(2) + 's';
-      introSparks.appendChild(s);
+      s.style.animationDelay = (0.18 + Math.random() * 0.56).toFixed(2) + 's';
+      s.style.animationDuration = (0.5 + Math.random() * 0.5).toFixed(2) + 's';
+      bootSparks.appendChild(s);
     }
   }
 
-  function finishIntro(){
-    if (introDone) return;
-    introDone = true;
-    cancelAnimationFrame(introRaf);
-    clearTimeout(introTimer);
-    if (introPct) introPct.textContent = '100%';
-    if (introBarFill) introBarFill.style.width = '100%';
-    showLobby();
-    if (introEl){
-      introEl.classList.add('is-out');
-      setTimeout(function(){ introEl.hidden = true; }, 520);
+  function finishBoot(){
+    if (bootDone) return;
+    bootDone = true;
+    cancelAnimationFrame(bootRaf);
+    clearTimeout(bootTimer);
+    if (bootPct) bootPct.textContent = '100%';
+    if (bootBarFill) bootBarFill.style.width = '100%';
+    // 냥이키우기 boot()처럼 자동 로그인 체크: 유지된 계정이 있으면 로비, 없으면 로그인
+    if (autoLogin()){
+      showLobby();
+      showToast('👋 ' + curAcc.nick + ' 자동 로그인', 'info', 1800);
+    } else {
+      showLogin();
     }
-    if (pendingShareNick){
-      var nick = pendingShareNick;
-      pendingShareNick = '';
-      setTimeout(function(){ showToast('🏆 ' + nick + '님의 기록이 명예의 전당에 추가됐어요!', 'info', 2800); }, 700);
+    if (bootEl){
+      bootEl.classList.add('is-out');
+      setTimeout(function(){ bootEl.hidden = true; }, 480);
     }
-  }
-  if (introSkip){
-    introSkip.addEventListener('click', function(){
-      sfx('tap');
-      finishIntro();
-    });
   }
 
-  function startIntro(){
-    screen = 'intro';
-    document.documentElement.setAttribute('data-screen', 'intro');
-    introDone = false;
-    if (introEl){ introEl.hidden = false; introEl.classList.remove('is-out'); }
-    spawnIntroSparks();
+  function startBoot(){
+    screen = 'boot';
+    document.documentElement.setAttribute('data-screen', 'boot');
+    bootDone = false;
+    spawnBootSparks();
     var t0 = performance.now();
     function tick(now){
-      if (introDone) return;
-      var t = Math.min(1, Math.max(0, (now - t0) / (INTRO_MS - 120)));
-      var e = 1 - Math.pow(1 - t, 2.1);       // 처음엔 빠르게, 끝에서 부드럽게
-      if (introPct) introPct.textContent = Math.round(e * 100) + '%';
-      if (introBarFill) introBarFill.style.width = (e * 100).toFixed(1) + '%';
-      if (t < 1) introRaf = requestAnimationFrame(tick);
+      if (bootDone) return;
+      var t = Math.min(1, Math.max(0, (now - t0) / (BOOT_MS - 90)));
+      var e = 1 - Math.pow(1 - t, 2.1);
+      if (bootPct) bootPct.textContent = Math.round(e * 100) + '%';
+      if (bootBarFill) bootBarFill.style.width = (e * 100).toFixed(1) + '%';
+      if (t < 1) bootRaf = requestAnimationFrame(tick);
     }
-    introRaf = requestAnimationFrame(tick);
-    clearTimeout(introTimer);
-    introTimer = setTimeout(finishIntro, INTRO_MS);
+    bootRaf = requestAnimationFrame(tick);
+    clearTimeout(bootTimer);
+    bootTimer = setTimeout(finishBoot, BOOT_MS);
   }
 
   /* ================= 기록 카드 공유 ================= */
@@ -4220,24 +4607,9 @@
     g.fillText(dateStr + ' · koreaecoclean.github.io/editd/', CW / 2, 916);
   }
 
-  function openShareModal(){
-    if (!shareModal) return;
-    if (!profile) loadProfile();
-    shareModal.hidden = false;
-    syncPaused();
-    sfx('tap');
-    drawShareCard();
-    shareLink.value = shareUrl();
-    shareNote.textContent = '링크를 받은 친구가 열면 내 기록이 친구의 명예의 전당에 추가됩니다.';
-    shareNativeBtn.hidden = !(navigator.share);
-  }
-  function closeShareModal(){
-    shareModal.hidden = true;
-    syncPaused();
-  }
+  function openShareModal(){ openSheet('share'); }
+  function closeShareModal(){ closeSheet(); }
   shareBtn.addEventListener('click', openShareModal);
-  shareCloseBtn.addEventListener('click', function(){ closeShareModal(); sfx('tap'); });
-  shareModal.addEventListener('pointerdown', function(e){ if (e.target === shareModal) closeShareModal(); });
 
   function copyShareLink(){
     var url = shareLink.value || shareUrl();
@@ -4305,12 +4677,10 @@
   loadProfile();
   loadHof();
   importSharedFromHash();
-  refreshLocalRanking(true);
-  updateMyCardOnly();
-  refreshLobby();
+  loadAccounts();
   syncPaused();
   requestAnimationFrame(frame);
-  startIntro();
+  startBoot();
 
   // 검수용 상태/제어는 주소에 ?test=1 을 붙였을 때만 열린다 (일반 플레이에서는 감춤)
   var TEST_MODE = /(?:^|[?&#])test=1(?:$|[&#])/.test(location.search + location.hash);
@@ -4319,12 +4689,18 @@
   window.__editdState = function(){
     return {
       screen: screen,
-      introDone: introDone,
-      introHidden: introEl ? introEl.hidden : null,
-      introPct: introPct ? introPct.textContent : null,
-      introBarWidth: introBarFill ? introBarFill.style.width : null,
-      lobbyHidden: lobbyEl ? lobbyEl.hidden : null,
-      shareOpen: shareModal ? !shareModal.hidden : false,
+      bootDone: bootDone,
+      bootHidden: bootEl ? bootEl.hidden : null,
+      bootPct: bootPct ? bootPct.textContent : null,
+      bootBarWidth: bootBarFill ? bootBarFill.style.width : null,
+      loginOn: loginEl ? loginEl.classList.contains('on') : false,
+      lobbyOn: lobbyEl ? lobbyEl.classList.contains('on') : false,
+      gameHidden: gameEl ? gameEl.hidden : null,
+      sheetOpen: sheetOpen,
+      sheetPane: sheetPane,
+      account: curAcc ? { nick: curAcc.nick, best: Object.assign({}, curAcc.best), stage: Object.assign({}, curAcc.stage) } : null,
+      accountKeys: Object.keys(accounts),
+      autoLogin: lsGet(AUTO_KEY, ''),
       profile: profile ? { id: profile.id, nickname: profile.nickname } : null,
       hof: serverRankings.slice(),
       mode: mode,
@@ -4365,18 +4741,25 @@
   };
 
   window.__editdDebug = {
-    skipIntro: function(){ finishIntro(); return introDone; },
+    skipBoot: function(){ finishBoot(); return bootDone; },
+    login: function(n, p, keep){ var r = doLogin(n, p, keep !== false); if (!r.err) showLobby(); return r; },
+    logout: function(){ doLogout(); return screen; },
     showLobby: function(){ showLobby(); return screen; },
     enterGame: function(){ enterGame(); return screen; },
-    openShare: function(){ openShareModal(); return !shareModal.hidden; },
-    closeShare: function(){ closeShareModal(); },
+    quitGame: function(){ quitGame(); return screen; },
+    openSheet: function(t){ openSheet(t); return sheetPane; },
+    closeSheet: function(){ closeSheet(); return sheetOpen; },
+    openShare: function(){ openSheet('share'); return sheetOpen; },
+    closeShare: function(){ closeSheet(); return sheetOpen; },
     shareUrl: function(){ return shareUrl(); },
-    setNickname: function(n){ if (!profile) loadProfile(); profile.nickname = cleanNick(n) || profile.nickname; saveProfile(); refreshLocalRanking(); return profile.nickname; },
+    setStage: function(s){ stage = clampInt(s, 1, STAGES); setStage(mode, stage); best = getBest(mode); updateHud(); if (screen === 'lobby') renderLobby(); return stage; },
+    justSave: function(){ if (curAcc){ curAcc.updated = new Date().toISOString(); saveAccounts(); } return true; },
     setMode: function(m){
       if (!MODES[m]) return false;
       mode = m; lsSet('editd_mode', mode);
       stage = getStage(mode); best = getBest(mode);
-      updateHud(); startRound();
+      updateHud();
+      if (screen === 'game') startRound(); else if (screen === 'lobby') renderLobby();
       return true;
     },
     setTimeScale: function(x){
