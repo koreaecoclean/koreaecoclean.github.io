@@ -965,17 +965,24 @@
   #sheet .sh-row .btn.on{background:#1e5c3b; color:#d6ffe4; border:1px solid rgba(120,235,170,.38);}
   #sheet .sh-row .btn.off{background:#4a2430; color:#ffd7df; border:1px solid rgba(255,140,170,.36);}
 
-  /* ================= v3: 타이틀 · 로딩 · 볼륨 · 구슬(공) 주변 번개 아우라 ================= */
-  /* #boot: 검은 화면 번개 인트로 (약 1.2초) */
-  #boot{background:#000; align-items:center; justify-content:center;}
+  /* ================= v5: 첫 터치 오프닝 · 종료 화면 · 고퀄리티 구슬 플라즈마 ================= */
+  /* #boot: 검은 화면 — 자동으로 넘어가지 않고 첫 터치를 기다린다 */
+  #boot{background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity .26s ease;}
   .boot-flash{position:absolute; inset:0; pointer-events:none; opacity:0; mix-blend-mode:screen;
-    background:radial-gradient(60% 46% at 50% 50%, rgba(255,255,255,.92) 0%, rgba(170,238,255,.55) 26%, rgba(255,240,190,.22) 54%, rgba(0,0,0,0) 80%);
-    animation:bootFlash 1.15s ease-out .02s forwards;}
-  @keyframes bootFlash{0%{opacity:0;} 6%{opacity:.9;} 14%{opacity:.08;} 24%{opacity:.6;} 40%{opacity:.05;} 56%{opacity:.3;} 100%{opacity:0;}}
-  .boot-bolt{position:absolute; top:50%; left:50%; width:min(34vw, 150px); height:auto; transform:translate(-50%,-54%); opacity:.9;
-    filter:drop-shadow(0 0 16px rgba(255,214,110,.9)) drop-shadow(0 0 40px rgba(127,227,255,.55));}
-  .boot-bolt-path{fill:none; stroke:url(#bootGold); stroke-width:8; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:1; animation:boltDraw .42s cubic-bezier(.12,.72,.24,1) .04s forwards, bootBoltPulse .2s linear .5s 4 alternate;}
-  @keyframes bootBoltPulse{from{opacity:.4;} to{opacity:1;}}
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.90) 0%, rgba(232,250,255,.82) 46%, rgba(255,248,222,.76) 100%),
+      radial-gradient(74% 54% at 50% 47%, rgba(255,255,255,.99) 0%, rgba(198,244,255,.80) 22%, rgba(255,242,196,.38) 52%, rgba(0,0,0,0) 82%),
+      radial-gradient(130% 96% at 50% 52%, rgba(150,225,255,.40) 0%, rgba(0,0,0,0) 72%);}
+  #boot.kicked .boot-flash{animation:bootFlash .55s ease-out forwards;}
+  @keyframes bootFlash{0%{opacity:0;} 4%{opacity:1;} 12%{opacity:.28;} 21%{opacity:.92;} 32%{opacity:.20;} 52%{opacity:.52;} 100%{opacity:0;}}
+  .boot-bolt{position:absolute; top:50%; left:50%; width:160vw; height:160vh; transform:translate(-50%,-50%) rotate(-19deg);
+    opacity:0; pointer-events:none; overflow:visible;}
+  #boot.kicked .boot-bolt{animation:bootBoltBlink .55s ease-out forwards;}
+  @keyframes bootBoltBlink{0%{opacity:0;} 6%{opacity:1;} 15%{opacity:.22;} 24%{opacity:.98;} 40%{opacity:.14;} 58%{opacity:.55;} 100%{opacity:0;}}
+  .boot-bolt-path{fill:none; stroke:#ffffff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:1;
+    filter:drop-shadow(0 0 5px rgba(255,255,255,.98)) drop-shadow(0 0 16px rgba(132,226,255,.92)) drop-shadow(0 0 40px rgba(255,214,120,.75));}
+  #boot.kicked .boot-bolt-path{animation:boltDraw .13s linear forwards, bootBoltPulse .075s linear .13s 6 alternate;}
+  @keyframes bootBoltPulse{from{opacity:.5;} to{opacity:1;}}
   .boot-center{position:relative; z-index:3; text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0 18px;}
   .boot-title{font-family:"Black Han Sans","Pretendard",sans-serif; font-weight:400; font-size:clamp(34px, 10.6vw, 48px); line-height:1.05; letter-spacing:1px; color:#ffffff; white-space:nowrap;
     text-shadow:0 0 16px rgba(127,227,255,.9), 0 0 40px rgba(255,214,110,.65), 0 3px 0 rgba(0,0,0,.5);
@@ -983,6 +990,37 @@
   .boot-title .zap{display:inline-block; margin-right:4px; filter:drop-shadow(0 0 10px rgba(255,220,110,.95));}
   @keyframes bootTitleIn{0%{opacity:0; transform:scale(.82); filter:blur(6px);} 100%{opacity:1; transform:scale(1); filter:blur(0);}}
   .boot-sub{font-size:11.5px; font-weight:600; letter-spacing:1.8px; color:#9fb7cf; animation:bootTitleIn .4s ease-out .3s both;}
+  /* 화면을 터치하세요 — 은은하게 맥동하는 첫 터치 안내 */
+  .boot-touch{margin-top:20px; font-size:15px; font-weight:700; letter-spacing:2.6px; color:#d6efff; white-space:nowrap;
+    text-shadow:0 0 12px rgba(127,227,255,.85), 0 0 30px rgba(255,206,92,.45);
+    animation:touchPulse 1.9s ease-in-out infinite;}
+  .boot-touch::after{content:''; display:block; width:42px; height:1px; margin:10px auto 0; border-radius:99px;
+    background:linear-gradient(90deg, rgba(127,227,255,0), rgba(190,244,255,.95), rgba(127,227,255,0));}
+  @keyframes touchPulse{0%,100%{opacity:.62; transform:scale(.99);} 50%{opacity:1; transform:scale(1.035);}}
+  #boot.kicked .boot-touch{opacity:0; transition:opacity .12s ease; animation:none;}
+  /* #exitScreen: 실제 게임 종료 화면 */
+  #exitScreen{z-index:95; align-items:center; justify-content:center; background:#04060c;}
+  #exitScreen.on{animation:exitIn .42s ease both;}
+  @keyframes exitIn{from{opacity:0;} to{opacity:1;}}
+  #exitScreen .exit-bg{position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(74% 48% at 50% 44%, rgba(30,58,90,.55) 0%, rgba(4,6,12,0) 72%),
+      linear-gradient(180deg,#05080f 0%,#04060c 58%,#020306 100%);}
+  #exitScreen .exit-inner{position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; gap:11px;
+    padding:0 26px; text-align:center;}
+  .exit-zap{font-size:46px; line-height:1; filter:drop-shadow(0 0 18px rgba(127,227,255,.6)) drop-shadow(0 0 36px rgba(255,206,92,.4));
+    animation:exitZap 3.2s ease-in-out infinite;}
+  @keyframes exitZap{0%,100%{opacity:.5; transform:scale(1);} 50%{opacity:1; transform:scale(1.08);}}
+  .exit-title{margin:0; font-family:"Black Han Sans","Pretendard",sans-serif; font-weight:400; font-size:clamp(26px,7.8vw,33px);
+    letter-spacing:1px; color:#eef6ff; text-shadow:0 2px 0 rgba(0,0,0,.6), 0 0 22px rgba(127,227,255,.45);}
+  .exit-sub{margin:0; font-size:12.5px; color:#93a9c2; letter-spacing:.6px;}
+  .exit-restart{appearance:none; cursor:pointer; margin-top:16px; padding:9px 20px; border-radius:999px; font-family:inherit;
+    font-size:12.5px; font-weight:700; color:#cfe4f7; background:rgba(12,26,44,.85); border:1px solid rgba(168,224,255,.26);
+    transition:transform .08s, background .15s;}
+  .exit-restart:active{transform:scale(.97); background:rgba(20,40,64,.9);}
+  html[data-screen="exit"] .app{opacity:0; pointer-events:none;}
+  html[data-screen="exit"] #sky, html[data-screen="exit"] #starfield,
+  html[data-screen="exit"] .sky-shimmer, html[data-screen="exit"] .sky-veil{visibility:hidden;}
 
   /* #title: 타이틀 메인 화면 */
   #title{z-index:60; align-items:center; justify-content:space-between; overflow:hidden; background:#050b16;
@@ -993,10 +1031,11 @@
   @keyframes loginBgGlow{from{filter:brightness(.94);} to{filter:brightness(1.05);}}
   .splash-sway{will-change:transform;}
   #title .splash-sway{z-index:1; opacity:.95;}
-  #title .sway-owl, #login .sway-owl{animation:owlSway 4.4s ease-in-out -1.6s infinite;}
-  #title .sway-cat, #login .sway-cat{animation:catSway 3.4s ease-in-out infinite;}
-  @keyframes catSway{0%,100%{transform:translateX(-7px) rotate(-.45deg);} 50%{transform:translateX(7px) rotate(.45deg);}}
-  @keyframes owlSway{0%,100%{transform:translateX(-5.5px) rotate(.6deg);} 50%{transform:translateX(5.5px) rotate(-.6deg);}}
+  /* 고양이(우측)는 빠른 템포, 부엉이(좌측)는 느린 템포로 반대 위상 — 눈에 띄게 크게 흔든다 */
+  #title .sway-owl, #login .sway-owl{animation:owlSway 3.9s ease-in-out -1.35s infinite;}
+  #title .sway-cat, #login .sway-cat{animation:catSway 2.4s ease-in-out infinite;}
+  @keyframes catSway{0%,100%{transform:translateX(-14px) rotate(-1.2deg);} 50%{transform:translateX(14px) rotate(1.2deg);}}
+  @keyframes owlSway{0%,100%{transform:translateX(11px) rotate(-1.4deg);} 50%{transform:translateX(-11px) rotate(1.4deg);}}
   #login .login-bg{z-index:0;}
   #login .splash-sway{z-index:1; opacity:.78;}
   #login .login-vig{z-index:2;}
@@ -1087,23 +1126,16 @@
 <div class="sky-shimmer" aria-hidden="true"></div>
 <div class="sky-veil" aria-hidden="true"></div>
 
-<!-- 0단계: #boot 번개 인트로 (검은 화면, 약 1.2초) -->
-<div class="intro" id="boot" aria-label="CHAE3DUNG2 인트로">
+<!-- 0단계: #boot — 첫 터치를 기다리는 오프닝 (터치 → 사운드 · 번개 번쩍 → 타이틀) -->
+<div class="intro" id="boot" aria-label="CHAE3DUNG2 인트로 — 화면을 터치하세요">
   <div class="boot-flash" aria-hidden="true"></div>
-  <svg class="boot-bolt" viewBox="0 0 120 200" aria-hidden="true">
-    <defs>
-      <linearGradient id="bootGold" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fffbe8"/>
-        <stop offset=".4" stop-color="#ffe390"/>
-        <stop offset=".75" stop-color="#ffd166"/>
-        <stop offset="1" stop-color="#fff5cc"/>
-      </linearGradient>
-    </defs>
-    <path class="boot-bolt-path" pathLength="1" d="M76 6 L36 98 L66 104 L22 194 L92 84 L60 78 L96 6"/>
+  <svg class="boot-bolt" viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true">
+    <path class="boot-bolt-path" pathLength="1" d="M299 5 L186 94 L233 107 L117 171 L169 187 L21 296"/>
   </svg>
   <div class="boot-center">
     <div class="boot-title"><span class="zap">⚡</span>CHAE3DUNG2</div>
     <div class="boot-sub">EDITD · 눈으로만 따라가는 집중력 테스트</div>
+    <div class="boot-touch" id="bootTouch">화면을 터치하세요</div>
   </div>
 </div>
 
@@ -1410,6 +1442,30 @@
   </div>
 </div>
 
+<!-- 타이틀 나가기 확인 (나가면 실제로 게임이 끝난다) -->
+<div class="modal" id="exitModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="exitModalTitle">
+    <div class="m-eyebrow">QUIT GAME</div>
+    <h3 id="exitModalTitle">게임을 나가시겠습니까?</h3>
+    <p class="m-sub">나가면 게임이 <b>종료</b>됩니다. 다시 하려면 다시 들어와 주세요.</p>
+    <div class="m-actions">
+      <button type="button" id="exitStay" class="ghost">계속하기</button>
+      <button type="button" id="exitLeave" class="primary">나가기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 게임 종료 화면 -->
+<div class="scr" id="exitScreen" aria-label="게임 종료">
+  <div class="exit-bg" aria-hidden="true"></div>
+  <div class="exit-inner">
+    <div class="exit-zap" aria-hidden="true">⚡</div>
+    <h2 class="exit-title">게임을 종료했어요</h2>
+    <p class="exit-sub">창을 닫으셔도 됩니다</p>
+    <button type="button" id="exitRestart" class="exit-restart">다시 시작</button>
+  </div>
+</div>
+
 <script>
 (function(){
   'use strict';
@@ -1543,6 +1599,8 @@
   var tStartBtn = $('tStart');
   var tOptionBtn = $('tOption');
   var tQuitBtn = $('tQuit');
+  var exitModal = $('exitModal'), exitStayBtn = $('exitStay'), exitLeaveBtn = $('exitLeave');
+  var exitScreenEl = $('exitScreen'), exitRestartBtn = $('exitRestart');
   var titleOptModal = $('titleOptModal');
   var tOptOk = $('tOptOk');
   var bgmEl = $('bgmAudio');
@@ -1625,6 +1683,42 @@
     } catch(e){}
     return c;
   }
+  function noiseBuffer(sec){
+    var len = Math.max(1, Math.floor(ac.sampleRate * sec));
+    var buf = ac.createBuffer(1, len, ac.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  // 번개가 번쩍일 때 우르릉 — 찢어지는 크랙 + 낮게 깔리는 천둥
+  function thunderBurst(){
+    if (!ac) return;
+    var vol = Math.max(0, Math.min(1, sfxVol / 100));
+    if (vol <= 0) return;
+    try {
+      var t0 = ac.currentTime;
+      var crack = ac.createBufferSource(); crack.buffer = noiseBuffer(0.22);
+      var hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2100;
+      var cg = ac.createGain();
+      cg.gain.setValueAtTime(0.0001, t0);
+      cg.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.5 * vol), t0 + 0.006);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.20);
+      crack.connect(hp); hp.connect(cg); cg.connect(sfxBus || ac.destination);
+      crack.start(t0); crack.stop(t0 + 0.24);
+      var rum = ac.createBufferSource(); rum.buffer = noiseBuffer(1.4);
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1500, t0);
+      lp.frequency.exponentialRampToValueAtTime(150, t0 + 1.4);
+      var rg = ac.createGain();
+      rg.gain.setValueAtTime(0.0001, t0);
+      rg.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.42 * vol), t0 + 0.05);
+      rg.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
+      rum.connect(lp); lp.connect(rg); rg.connect(sfxBus || ac.destination);
+      rum.start(t0 + 0.01); rum.stop(t0 + 1.45);
+    } catch(e){
+      tone(64, 0.9, {type:'sine', vol:0.20, to:34});
+    }
+  }
   function tone(freq, dur, opt){
     opt = opt || {};
     if (sfxVol <= 0 || !ac) return;
@@ -1671,6 +1765,9 @@
         [783.99, 587.33, 440, 293.66].forEach(function(f, i){
           tone(f, 0.24, {type:'triangle', vol:0.07, delay:i * 0.085, to:f * 0.86});
         });
+        break;
+      case 'thunder':
+        thunderBurst();
         break;
       case 'modal':
         tone(330, 0.11, {type:'sine', vol:0.05, to:392});
@@ -1721,10 +1818,10 @@
     clearInterval(bgmFadeTimer); bgmFadeTimer = 0;
     var target = bgmTargetVol();
     if (target <= 0) return;
-    // 0에서 오래 끌지 않고 바로 들리는 0.15에서 목표 음량으로 빠르게(0.4초) 올린다
+    // 0에서 오래 끌지 않고 바로 들리는 0.15에서 목표 음량으로 빠르게(0.3초) 올린다
     var from = Math.min(target, 0.15);
     if (from >= target){ try { bgmEl.volume = target; } catch(e){} return; }
-    var steps = Math.max(1, Math.round((ms || 400) / 40));
+    var steps = Math.max(1, Math.round((ms || 300) / 40));
     var i = 0;
     try { if (!(bgmEl.volume > 0)) bgmEl.volume = from; } catch(e){}
     bgmFadeTimer = setInterval(function(){
@@ -1739,7 +1836,7 @@
     var target = bgmTargetVol();
     if (!bgmEl.paused){
       bgmStarted = true; bgmStarting = false;
-      if (fade){ bgmFadeIn(400); }
+      if (fade){ bgmFadeIn(300); }
       else { clearInterval(bgmFadeTimer); bgmFadeTimer = 0; bgmApplyVolume(); }
       return;
     }
@@ -1751,7 +1848,7 @@
     var onOk = function(){
       bgmStarting = false; bgmStarted = true;
       clearTimeout(bgmStartGuard);
-      if (fade){ bgmFadeIn(400); }
+      if (fade){ bgmFadeIn(300); }
       else { clearInterval(bgmFadeTimer); bgmFadeTimer = 0; bgmApplyVolume(); }
     };
     var onFail = function(){
@@ -1848,7 +1945,7 @@
   /* ---------- 첫 터치 전 1회성 소리 안내 ---------- */
   var sndHintEl = $('sndHint'), sndHintTimer = 0, sndHintDone = false;
   function showSoundHint(){
-    if (sndHintDone || !sndHintEl || bgmUnlocked || bgmVol <= 0 || bgmStarted) return;
+    if (sndHintDone || !sndHintEl || bgmVol <= 0 || bgmIsRunning()) return;   // 소리가 이미 나면 띄우지 않는다
     sndHintDone = true;                       // 한 번만 보여 준다
     sndHintEl.hidden = false;
     requestAnimationFrame(function(){ if (sndHintEl) sndHintEl.classList.add('on'); });
@@ -1885,27 +1982,21 @@
   // 그림(900×1350) 기준 정규화 좌표 (0~1) — 고양이 · 부엉이(좌우 흔들림 전용) · 테이블 위 구슬 위치
   var FX_CAT = { cx: 0.735, cy: 0.355, rx: 0.205, ry: 0.200 };
   var FX_OWL = { cx: 0.165, cy: 0.445, rx: 0.155, ry: 0.125 };
-  var FX_BALLS = [
-    [0.445, 0.660], [0.190, 0.605], [0.595, 0.590], [0.700, 0.600],
-    [0.115, 0.745], [0.300, 0.830], [0.590, 0.800], [0.830, 0.770],
-    [0.030, 0.900], [0.785, 0.960]
-  ];
-  // 번개 글로우는 테이블 위 구슬(공) 무리 주변에만 — 고양이 · 부엉이 · 컵 주변은 그리지 않는다
-  var FX_AURA = [
-    { nx: 0.205, ny: 0.685, rx: 0.165, ry: 0.110, gold: true,  phase: 1.2 },
-    { nx: 0.470, ny: 0.700, rx: 0.180, ry: 0.115, gold: false, phase: 3.1 },
-    { nx: 0.700, ny: 0.700, rx: 0.165, ry: 0.110, gold: true,  phase: 2.2 },
-    { nx: 0.470, ny: 0.890, rx: 0.355, ry: 0.100, gold: false, phase: 4.4 }
-  ];
-  // 번개 줄기가 감고 도는 구슬 무리 (그림 좌표)
-  var FX_ORBITS = [
-    { reg: 'ballA', nx: 0.210, ny: 0.690, rx: 0.150, ry: 0.105 },
-    { reg: 'ballB', nx: 0.470, ny: 0.690, rx: 0.165, ry: 0.110 },
-    { reg: 'ballC', nx: 0.705, ny: 0.700, rx: 0.145, ry: 0.105 },
-    { reg: 'ballD', nx: 0.480, ny: 0.895, rx: 0.330, ry: 0.095 }
+  // 테이블 위 구슬(공) — 중심(0~1)과 반지름(그림 폭 기준). 공 표면을 따라 전기가 감긴다
+  var FX_ORBS = [
+    { nx:0.198, ny:0.574, rn:0.043, gold:false },
+    { nx:0.622, ny:0.574, rn:0.043, gold:true  },
+    { nx:0.747, ny:0.585, rn:0.038, gold:false },
+    { nx:0.467, ny:0.674, rn:0.116, gold:true  },
+    { nx:0.167, ny:0.722, rn:0.069, gold:false },
+    { nx:0.292, ny:0.822, rn:0.073, gold:true  },
+    { nx:0.614, ny:0.807, rn:0.082, gold:false },
+    { nx:0.856, ny:0.793, rn:0.067, gold:false },
+    { nx:0.067, ny:0.900, rn:0.061, gold:true  },
+    { nx:0.828, ny:0.937, rn:0.064, gold:false }
   ];
   // 구슬 주변 보케 입자가 떠다니는 구역 (그림 세로 좌표) — 위쪽 고양이/부엉이 쪽으로는 올라가지 않는다
-  var FX_MOTE_TOP = 0.560, FX_MOTE_BOTTOM = 1.060;
+  var FX_MOTE_TOP = 0.600, FX_MOTE_BOTTOM = 1.060;
 
   // 고양이 · 부엉이의 좌우 흔들림은 CSS(@keyframes catSway / owlSway)만 담당한다 (번개 이펙트는 구슬 쪽만)
 
@@ -1936,47 +2027,29 @@
       ctx: canvas ? canvas.getContext('2d') : null,
       w: 0, h: 0, dpr: 1, frames: 0,
       lastTs: 0, t0: 0,
-      motes: [], sparks: [], streamers: [], chains: [],
-      nextSparkAt: 0
+      motes: [], arcs: [], rims: [], pulses: [],
+      nextArcAt: 0, nextRimAt: 0, nextPulseAt: 0
     };
   }
   var titleFx = createSplashFx(titleFxEl);
   var loginFx = createSplashFx(loginFxEl);
 
-  function makeStreamer(regId, k, count){
-    var base = k * (Math.PI * 2 / count);
-    return {
-      reg: regId,
-      start: base + Math.random() * 1.1,
-      span: 0.85 + Math.random() * 1.25,
-      speed: (Math.random() < 0.5 ? -1 : 1) * (0.30 + Math.random() * 0.50),
-      pts: [],
-      nextJitter: 0,
-      gold: Math.random() < 0.48
-    };
-  }
   function seedSplashFx(st){
     st.motes = [];
     for (var i = 0; i < 24; i++){
       st.motes.push({
         nx: Math.random(), ny: FX_MOTE_TOP + Math.random() * (FX_MOTE_BOTTOM - FX_MOTE_TOP),
-        r: 6 + Math.random() * 20,
+        r: 5 + Math.random() * 14,
         sp: 0.003 + Math.random() * 0.007,
         sway: 0.003 + Math.random() * 0.008,
         ph: Math.random() * Math.PI * 2,
         sw: 0.25 + Math.random() * 0.5,
-        a: 0.05 + Math.random() * 0.11,
+        a: 0.03 + Math.random() * 0.06,
         gold: Math.random() < 0.6
       });
     }
-    st.sparks = [];
-    st.streamers = [];
-    st.chains = [];
-    st.nextSparkAt = 0;
-    var defs = [ ['ballA', 3], ['ballB', 4], ['ballC', 3], ['ballD', 4] ];
-    for (var d = 0; d < defs.length; d++){
-      for (var k = 0; k < defs[d][1]; k++) st.streamers.push(makeStreamer(defs[d][0], k, defs[d][1]));
-    }
+    st.arcs = []; st.rims = []; st.pulses = [];
+    st.nextArcAt = 0; st.nextRimAt = 0; st.nextPulseAt = 0;
   }
   function resizeSplashFx(st){
     if (!st || !st.canvas || !st.ctx) return;
@@ -1990,54 +2063,129 @@
     try { st.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch(e){}
     seedSplashFx(st);
   }
-  function buildStreamerPts(sm, now){
-    var n = 15 + Math.floor(Math.random() * 6);
-    var pts = [];
-    for (var i = 0; i <= n; i++){
-      var u = i / n;
-      var ang = sm.start + sm.span * u;
-      var taper = Math.sin(Math.PI * u);
-      var jag = (Math.random() - 0.5) * 0.22 + (Math.random() < 0.13 ? (Math.random() - 0.5) * 0.60 : 0);
-      var rad = 1.0 + jag * (0.35 + 0.65 * taper);
-      pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad]);
-    }
-    sm.pts = pts;
-    sm.nextJitter = now + 65 + Math.random() * 80;
+  /* ---------- 고퀄리티 플라즈마: 굵은 지그재그 선 없이, 다중 사인으로 일렁이는 가는 전기 ---------- */
+  // 여러 주기의 사인을 겹친 섬동(Perlin 느낌) — 각도에 따라 둥글게 물결친다
+  function waveNoise(a, seed, t){
+    return Math.sin(a + t * 1.6 + seed) * 0.55
+         + Math.sin(a * 2.3 - t * 2.4 + seed * 1.7) * 0.28
+         + Math.sin(a * 4.2 + t * 3.1 + seed * 2.9) * 0.17;
   }
-  function strokeElec(g, gold, flick, weight){
-    var w = weight || 1;
-    var cr = gold ? 255 : 130, cg = gold ? 214 : 226, cb = gold ? 120 : 255;
+  // 공 가장자리를 따라 감기는 플라즈마 링 (부드러운 블룸 + 시안/골드 본체 + 1px 백열 코어)
+  function orbRGB(gold, br){
+    return gold
+      ? '255,' + Math.round(196 + 24 * br) + ',126'
+      : '86,' + Math.round(194 + 44 * br) + ',255';
+  }
+  // 공 가장자리를 따라 흐르는 전기 호 좌표 — 큰 물결 + 날카로운 잔물결이 섞인 '번개' 결
+  function orbArcPath(g, cx, cy, rr, base, ang0, ang1, seed, t){
+    var STEPS = 18;
+    var jit = (1.1 + rr * 0.028) / rr;
+    g.beginPath();
+    for (var i = 0; i <= STEPS; i++){
+      var ang = ang0 + (ang1 - ang0) * (i / STEPS);
+      var k = base
+            + waveNoise(ang, seed, t) * jit * 0.70
+            + Math.sin(ang * 13 + t * 7.5 + seed) * jit * 0.42
+            + Math.sin(ang * 27 - t * 11.3 + seed * 2.1) * jit * 0.20;
+      var x = cx + Math.cos(ang) * rr * k;
+      var y = cy + Math.sin(ang) * rr * k;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    return {
+      x0: cx + Math.cos(ang0) * rr * base, y0: cy + Math.sin(ang0) * rr * base,
+      x1: cx + Math.cos(ang1) * rr * base, y1: cy + Math.sin(ang1) * rr * base
+    };
+  }
+  function drawOrbPlasma(g, cx, cy, rr, t, seed, gold){
+    var TAU = Math.PI * 2;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (0.30 * flick).toFixed(3) + ')';
-    g.lineWidth = 11 * w; g.stroke();
-    g.strokeStyle = 'rgba(' + Math.min(255, cr + 0) + ',' + Math.min(255, cg + 26) + ',' + cb + ',' + (0.78 * flick).toFixed(3) + ')';
-    g.lineWidth = 4.2 * w; g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,' + (0.98 * flick).toFixed(3) + ')';
-    g.lineWidth = 1.6 * w; g.stroke();
+    var c = orbRGB(gold, 1);
+
+    // 공마다 전기 호 2가닥 — 밝은 머리가 표면을 타고 흐르고, 넓은 블룸이 전기장을 만든다
+    for (var f = 0; f < 2; f++){
+      var spin = t * (0.62 + 0.3 * f) + seed * 2.1 + f * 2.5;
+      var span = 1.15 + 0.85 * (0.5 + 0.5 * Math.sin(t * 0.8 + seed * 1.5 + f * 2.2));
+      var a0 = spin % TAU;
+      var a1 = a0 + span;
+      var base = 1.035 + f * 0.045;
+      var br = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + seed * 1.15 + f * 2.4));
+      var pts = orbArcPath(g, cx, cy, rr, base, a0, a1, seed + f * 3.3, t);
+      var glow = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
+      glow.addColorStop(0, 'rgba(' + c + ',0)');
+      glow.addColorStop(0.32, 'rgba(' + c + ',' + (0.10 * br).toFixed(3) + ')');
+      glow.addColorStop(0.74, 'rgba(' + c + ',' + (0.26 * br).toFixed(3) + ')');
+      glow.addColorStop(1, 'rgba(' + c + ',' + (0.22 * br).toFixed(3) + ')');
+      g.strokeStyle = glow;
+      g.lineWidth = Math.max(9, rr * 0.34); g.stroke();       // 부드럽게 번지는 전기장
+      var lg = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
+      lg.addColorStop(0, 'rgba(' + c + ',0)');
+      lg.addColorStop(0.32, 'rgba(' + c + ',' + (0.40 * br).toFixed(3) + ')');
+      lg.addColorStop(0.76, 'rgba(' + c + ',' + (0.90 * br).toFixed(3) + ')');
+      lg.addColorStop(1, 'rgba(' + c + ',' + (0.99 * br).toFixed(3) + ')');
+      var wg = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
+      wg.addColorStop(0, 'rgba(255,255,255,0)');
+      wg.addColorStop(0.36, 'rgba(255,255,255,' + (0.35 * br).toFixed(3) + ')');
+      wg.addColorStop(0.78, 'rgba(255,255,255,' + (0.92 * br).toFixed(3) + ')');
+      wg.addColorStop(1, 'rgba(255,255,255,' + (0.99 * br).toFixed(3) + ')');
+      g.strokeStyle = lg;
+      g.lineWidth = Math.min(3.2, Math.max(1.5, rr * 0.045)); g.stroke();   // 가는 시안/골드 플라즈마
+      g.strokeStyle = wg;
+      g.lineWidth = 1; g.stroke();                            // 1px 백열 코어
+      // 호의 밝은 머리에서 표면 밖으로 튀는 가는 전기 가시
+      if (br > 0.55){
+        var sa = a1 - span * (0.10 + 0.18 * Math.abs(Math.sin(t * 2.9 + seed + f)));
+        var ix = cx + Math.cos(sa) * rr * base, iy = cy + Math.sin(sa) * rr * base;
+        var len = 5 + rr * (0.12 + 0.16 * br);
+        g.beginPath();
+        g.moveTo(ix, iy);
+        g.lineTo(ix + Math.cos(sa + 0.28) * len, iy + Math.sin(sa + 0.28) * len);
+        g.strokeStyle = gold ? 'rgba(255,206,150,' + (0.34 * br).toFixed(3) + ')' : 'rgba(120,212,255,' + (0.36 * br).toFixed(3) + ')';
+        g.lineWidth = 6; g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,' + (0.85 * br).toFixed(3) + ')';
+        g.lineWidth = 1; g.stroke();
+      }
+    }
   }
-  function spawnChain(st, now){
-    var nodes = FX_BALLS;
-    var i = Math.floor(Math.random() * nodes.length);
-    var j = Math.floor(Math.random() * nodes.length);
-    if (i === j) j = (j + 1) % nodes.length;
-    var A = nodes[i], B = nodes[j];
-    var guard = 0;
-    while (Math.hypot(B[0] - A[0], B[1] - A[1]) > 0.34 && guard++ < 9){
-      j = Math.floor(Math.random() * nodes.length);
-      B = nodes[j];
+  // 구슬과 구슬 사이를 가늘게 스치는 전기 아크
+  function spawnArc(st, ts){
+    var n = FX_ORBS.length, i = Math.floor(Math.random() * n), j = -1, best = 9;
+    for (var k = 0; k < n; k++){
+      if (k === i) continue;
+      var dx = FX_ORBS[k].nx - FX_ORBS[i].nx;
+      var dy = (FX_ORBS[k].ny - FX_ORBS[i].ny) * 1.5;
+      var d = Math.hypot(dx, dy);
+      if (d > 0.05 && d < 0.27 && d < best){ best = d; j = k; }
     }
-    var n = 9 + Math.floor(Math.random() * 4);
-    var dxn = B[0] - A[0], dyn = B[1] - A[1];
-    var len = Math.hypot(dxn, dyn) || 1;
-    var px = -dyn / len, py = dxn / len;
-    var pts = [];
-    for (var k = 0; k <= n; k++){
-      var u = k / n;
-      var env = Math.sin(Math.PI * u);
-      var off = (Math.random() - 0.5) * 0.052 * env + (Math.random() < 0.18 ? (Math.random() - 0.5) * 0.085 * env : 0);
-      pts.push([ A[0] + dxn * u + px * off, A[1] + dyn * u + py * off ]);
-    }
-    st.chains.push({ pts: pts, t0: now, life: 140 + Math.random() * 220, gold: Math.random() < 0.42 });
+    if (j < 0) return;
+    var A = FX_ORBS[i], B = FX_ORBS[j];
+    var dxn = B.nx - A.nx, dyn = B.ny - A.ny;
+    var len = Math.hypot(dxn, dyn * 1.5) || 1;
+    var ux = dxn / len, uy = dyn / len;
+    var sx = A.nx + ux * A.rn, sy = A.ny + uy * A.rn;
+    var ex = B.nx - ux * B.rn, ey = B.ny - uy * B.rn;
+    var bow = (Math.random() - 0.5) * 0.042;
+    st.arcs.push({
+      sx:sx, sy:sy, ex:ex, ey:ey,
+      mx:(sx + ex) / 2 - uy * bow, my:(sy + ey) / 2 + ux * bow,
+      t0:ts, life:130 + Math.random() * 170, gold:Math.random() < 0.42
+    });
+    if (st.arcs.length > 9) st.arcs.shift();
+  }
+  // 공 표면을 스치며 도는 미세한 전기 글로우 (짧은 호)
+  function spawnRim(st, ts){
+    var o = Math.floor(Math.random() * FX_ORBS.length);
+    st.rims.push({
+      orb:o, a0:Math.random() * Math.PI * 2, span:0.65 + Math.random() * 1.5,
+      dir:Math.random() < 0.5 ? -1 : 1, t0:ts, life:260 + Math.random() * 380
+    });
+    if (st.rims.length > 12) st.rims.shift();
+  }
+  // 구슬 주변에 은은하게 퍼지는 전기 파동 링
+  function spawnPulse(st, ts){
+    var o = Math.floor(Math.random() * FX_ORBS.length);
+    if (FX_ORBS[o].rn < 0.06) o = 3;          // 큰 구슬에서 주로 퍼진다
+    st.pulses.push({ orb:o, t0:ts, life:1400 + Math.random() * 700, gold:FX_ORBS[o].gold });
+    if (st.pulses.length > 6) st.pulses.shift();
   }
 
   function drawSplashFx(st, ts){
@@ -2046,7 +2194,7 @@
     if (!st.w || !st.h) return;
     var g = st.ctx, W = st.w, H = st.h;
     if (!st.t0) st.t0 = ts;
-    var elapsed = ts - st.t0;
+    var t = (ts - st.t0) / 1000;
     var dt = st.lastTs ? Math.min(0.05, Math.max(0, (ts - st.lastTs) / 1000)) : 0.016;
     st.lastTs = ts;
     st.frames++;
@@ -2056,22 +2204,19 @@
     g.clearRect(0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
 
-    // 1) 은은한 전기 오라 (테이블 위 구슬 주변의 시안/골드 글로우)
-    for (var a = 0; a < FX_AURA.length; a++){
-      var au = FX_AURA[a];
-      var ax = fxX(map, au.nx), ay = fxY(map, au.ny);
-      var arx = au.rx * map.dw, ary = au.ry * map.dh;
-      var pulse = 0.5 + 0.5 * Math.sin(elapsed / 1000 * 1.9 + au.phase);
-      g.globalAlpha = 0.17 + 0.17 * pulse;
-      var spr = au.gold ? fxSpriteGold : fxSpriteCyan;
-      g.save();
-      g.translate(ax, ay);
-      g.scale((arx * 2.5) / 64, (ary * 2.5) / 64);
-      g.drawImage(spr, -32, -32);
-      g.restore();
+    // 1) 공마다 은은하게 숨 쉬는 전기 글로우 (오직 구슬 구역에만)
+    for (var o = 0; o < FX_ORBS.length; o++){
+      var ob = FX_ORBS[o];
+      var ox = fxX(map, ob.nx), oy = fxY(map, ob.ny);
+      var orr = ob.rn * map.dw;
+      var breathe = 0.5 + 0.5 * Math.sin(t * 1.9 + o * 1.7);
+      var gs = orr * (3.0 + 0.55 * breathe);
+      g.globalAlpha = 0.16 + 0.15 * breathe;
+      g.drawImage(ob.gold ? fxSpriteGold : fxSpriteCyan, ox - gs / 2, oy - gs / 2, gs, gs);
     }
+    g.globalAlpha = 1;
 
-    // 2) 떠다니는 보케 입자
+    // 2) 떠다니는 전기 보케 입자
     for (var i = 0; i < st.motes.length; i++){
       var m = st.motes[i];
       m.ny -= m.sp * dt;
@@ -2087,67 +2232,87 @@
     }
     g.globalAlpha = 1;
 
-    // 3) 테이블 위 구슬(공) 무리를 감고 도는 번개 줄기
-    var regs = {};
-    for (var r2 = 0; r2 < FX_ORBITS.length; r2++){
-      var ob = FX_ORBITS[r2];
-      regs[ob.reg] = { cx: fxX(map, ob.nx), cy: fxY(map, ob.ny), rx: ob.rx * map.dw, ry: ob.ry * map.dh };
-    }
-    for (var s = 0; s < st.streamers.length; s++){
-      var sm = st.streamers[s], rg = regs[sm.reg];
-      if (!rg) continue;
-      sm.start += sm.speed * dt;
-      if (!sm.pts.length || ts >= sm.nextJitter) buildStreamerPts(sm, ts);
-      var pts = sm.pts;
-      g.beginPath();
-      for (var p = 0; p < pts.length; p++){
-        var sx2 = rg.cx + pts[p][0] * rg.rx;
-        var sy2 = rg.cy + pts[p][1] * rg.ry;
-        if (p === 0) g.moveTo(sx2, sy2); else g.lineTo(sx2, sy2);
-      }
-      var flick = 0.55 + 0.45 * Math.abs(Math.sin(ts * 0.011 + s * 1.7));
-      strokeElec(g, sm.gold, flick, 1);
+    // 3) 공 표면을 따라 일렁이며 감기는 플라즈마 링 (고퀄리티 전기 오라)
+    for (var r2 = 0; r2 < FX_ORBS.length; r2++){
+      var ob2 = FX_ORBS[r2];
+      drawOrbPlasma(g, fxX(map, ob2.nx), fxY(map, ob2.ny), ob2.rn * map.dw, t + r2 * 0.41, 1.3 + r2 * 2.1, ob2.gold);
     }
 
-    // 4) 테이블 위 구슬 · 컵 사이를 잇고 맴도는 번개 줄기 (체인)
-    for (var c = st.chains.length - 1; c >= 0; c--){
-      var ch = st.chains[c];
-      var cp = (ts - ch.t0) / ch.life;
-      if (cp >= 1){ st.chains.splice(c, 1); continue; }
-      var ca = Math.sin(Math.PI * Math.min(1, cp)) * (0.62 + 0.38 * Math.abs(Math.sin(ts * 0.03 + c)));
-      g.beginPath();
-      for (var q = 0; q < ch.pts.length; q++){
-        var qx = fxX(map, ch.pts[q][0]), qy = fxY(map, ch.pts[q][1]);
-        if (q === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
-      }
-      strokeElec(g, ch.gold, ca, 0.85);
+    // 4) 구슬 주변에 은은하게 퍼지는 전기 파동 링
+    for (var p1 = st.pulses.length - 1; p1 >= 0; p1--){
+      var pu = st.pulses[p1];
+      var pp = (ts - pu.t0) / pu.life;
+      if (pp >= 1){ st.pulses.splice(p1, 1); continue; }
+      var obp = FX_ORBS[pu.orb];
+      var pcx = fxX(map, obp.nx), pcy = fxY(map, obp.ny);
+      var prr = obp.rn * map.dw * (1.12 + 0.88 * pp);
+      var pa = Math.pow(1 - pp, 2.2);
+      g.beginPath(); g.arc(pcx, pcy, prr, 0, Math.PI * 2);
+      g.lineWidth = Math.max(7, prr * 0.17);
+      g.strokeStyle = pu.gold ? 'rgba(255,210,150,' + (0.16 * pa).toFixed(3) + ')' : 'rgba(120,214,255,' + (0.18 * pa).toFixed(3) + ')';
+      g.stroke();
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(235,252,255,' + (0.16 * pa).toFixed(3) + ')';
+      g.stroke();
     }
-    var chainGuard = 0;
-    while (st.chains.length < 5 && chainGuard++ < 8) spawnChain(st, ts);
 
-    // 5) 구슬에서 튀는 전기 스파크 입자
-    if (ts >= st.nextSparkAt){
-      var bb = FX_BALLS[Math.floor(Math.random() * FX_BALLS.length)];
-      var snx = bb[0] + (Math.random() - 0.5) * 0.075;
-      var sny = bb[1] + (Math.random() - 0.5) * 0.075;
-      st.sparks.push({ nx: snx, ny: sny, vx: (Math.random() - 0.5) * 0.035, vy: -0.02 - Math.random() * 0.05, t0: ts, life: 380 + Math.random() * 520, gold: Math.random() < 0.5 });
-      st.nextSparkAt = ts + 55 + Math.random() * 90;
+    // 5) 구슬과 구슬 사이를 가늘고 날카롭게 스치는 미세 전기 아크
+    for (var a1 = st.arcs.length - 1; a1 >= 0; a1--){
+      var ar = st.arcs[a1];
+      var ap = (ts - ar.t0) / ar.life;
+      if (ap >= 1){ st.arcs.splice(a1, 1); continue; }
+      var al = Math.sin(Math.PI * ap) * (0.6 + 0.4 * Math.abs(Math.sin(ts * 0.05 + a1)));
+      if (al <= 0.02) continue;
+      var x0 = fxX(map, ar.sx), y0 = fxY(map, ar.sy);
+      var x1 = fxX(map, ar.ex), y1 = fxY(map, ar.ey);
+      var cxx = fxX(map, ar.mx), cyy = fxY(map, ar.my);
+      var midx = 0.25 * x0 + 0.5 * cxx + 0.25 * x1, midy = 0.25 * y0 + 0.5 * cyy + 0.25 * y1;
+      var gsz = 14 + 10 * al;
+      g.globalAlpha = 0.5 * al;
+      g.drawImage(ar.gold ? fxSpriteGold : fxSpriteCyan, midx - gsz / 2, midy - gsz / 2, gsz, gsz);
+      g.globalAlpha = 1;
+      g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cxx, cyy, x1, y1);
+      g.lineCap = 'round';
+      g.lineWidth = 7;
+      g.strokeStyle = ar.gold ? 'rgba(255,205,140,' + (0.10 * al).toFixed(3) + ')' : 'rgba(120,212,255,' + (0.11 * al).toFixed(3) + ')';
+      g.stroke();
+      g.lineWidth = 1.5;
+      g.strokeStyle = ar.gold ? 'rgba(255,232,180,' + (0.55 * al).toFixed(3) + ')' : 'rgba(160,238,255,' + (0.55 * al).toFixed(3) + ')';
+      g.stroke();
+      g.lineWidth = 0.9;
+      g.strokeStyle = 'rgba(255,255,255,' + (0.92 * al).toFixed(3) + ')';
+      g.stroke();
     }
-    for (var k = st.sparks.length - 1; k >= 0; k--){
-      var sp = st.sparks[k];
-      var spP = (ts - sp.t0) / sp.life;
-      if (spP >= 1){ st.sparks.splice(k, 1); continue; }
-      sp.nx += sp.vx * dt; sp.ny += sp.vy * dt;
-      sp.vy += 0.02 * dt;
-      var spx = fxX(map, sp.nx), spy = fxY(map, sp.ny);
-      var ss = (sp.gold ? 12 : 10) * (1 - 0.5 * spP);
-      g.globalAlpha = (1 - spP) * 0.9;
-      g.drawImage(sp.gold ? fxSpriteGold : fxSpriteCyan, spx - ss / 2, spy - ss / 2, ss, ss);
+
+    // 6) 공 표면을 스치며 도는 미세한 전기 잔광 (짧은 호)
+    for (var m1 = st.rims.length - 1; m1 >= 0; m1--){
+      var rm = st.rims[m1];
+      var rp = (ts - rm.t0) / rm.life;
+      if (rp >= 1){ st.rims.splice(m1, 1); continue; }
+      var obr = FX_ORBS[rm.orb];
+      var rcx = fxX(map, obr.nx), rcy = fxY(map, obr.ny);
+      var rrad = obr.rn * map.dw * (1.05 + 0.025 * Math.sin(t * 2 + m1));
+      var a0r = rm.a0 + rm.dir * rp * 1.6;
+      var ra = Math.sin(Math.PI * rp);
+      g.beginPath(); g.arc(rcx, rcy, rrad, a0r, a0r + rm.span);
+      g.lineCap = 'round';
+      g.lineWidth = 7;
+      g.strokeStyle = obr.gold ? 'rgba(255,210,150,' + (0.16 * ra).toFixed(3) + ')' : 'rgba(120,214,255,' + (0.18 * ra).toFixed(3) + ')';
+      g.stroke();
+      g.lineWidth = 1.15;
+      g.strokeStyle = 'rgba(255,255,255,' + (0.45 * ra).toFixed(3) + ')';
+      g.stroke();
     }
+
+    // 7) 새 전기 아크 · 잔광 · 파동 링 만들기
+    if (ts >= st.nextArcAt){ spawnArc(st, ts); st.nextArcAt = ts + 80 + Math.random() * 110; }
+    if (ts >= st.nextRimAt){ spawnRim(st, ts); st.nextRimAt = ts + 55 + Math.random() * 85; }
+    if (ts >= st.nextPulseAt){ spawnPulse(st, ts); st.nextPulseAt = ts + 480 + Math.random() * 620; }
 
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
+
 
   function titleFxLoop(ts){
     requestAnimationFrame(titleFxLoop);
@@ -2174,10 +2339,11 @@
     imgEl.style.maskImage = css;
   }
   function updateSwayMasks(){
-    applySwayMask(titleOwlEl, FX_OWL.cx, FX_OWL.cy, 0.215, 0.165);
-    applySwayMask(titleCatEl, FX_CAT.cx, FX_CAT.cy, 0.255, 0.235);
-    applySwayMask(loginOwlEl, FX_OWL.cx, FX_OWL.cy, 0.215, 0.165);
-    applySwayMask(loginCatEl, FX_CAT.cx, FX_CAT.cy, 0.255, 0.235);
+    // ±14px 흔들여도 마스크 경계가 잘리지 않도록 오버레이 영역을 넉넉히 둔다
+    applySwayMask(titleOwlEl, FX_OWL.cx, FX_OWL.cy, 0.265, 0.205);
+    applySwayMask(titleCatEl, FX_CAT.cx, FX_CAT.cy, 0.300, 0.275);
+    applySwayMask(loginOwlEl, FX_OWL.cx, FX_OWL.cy, 0.265, 0.205);
+    applySwayMask(loginCatEl, FX_CAT.cx, FX_CAT.cy, 0.300, 0.275);
   }
   updateSwayMasks();
   window.addEventListener('resize', function(){
@@ -2222,9 +2388,15 @@
     quitGame();
   }
   window.addEventListener('popstate', function(){
-    if (screen !== 'game') return;
-    pushGameHistory();          // 페이지를 벗어나지 않도록 엔트리를 다시 쌓는다
-    if (!quitAsk) openQuitAsk();
+    if (screen === 'game'){
+      pushGameHistory();          // 페이지를 벗어나지 않도록 엔트리를 다시 쌓는다
+      if (!quitAsk) openQuitAsk();
+      return;
+    }
+    if (screen === 'title'){      // 타이틀에서 뒤로가기 → 나가기 확인
+      pushTitleHistory();
+      if (!exitAsk) openExitAsk();
+    }
   });
   if (quitStay) quitStay.addEventListener('click', stayInGame);
   if (quitLeave) quitLeave.addEventListener('click', leaveGameConfirmed);
@@ -4971,7 +5143,10 @@
 
   function showTitle(){
     closeStageModal();
+    closeExitAsk();
+    if (exitScreenEl) exitScreenEl.classList.remove('on');
     showScreen('title');
+    pushTitleHistory();
   }
 
   function showLogin(){
@@ -4990,6 +5165,8 @@
 
   function startLoading(){
     if (loadingTimer) return;
+    titleHistory = false;
+    try { if (history.state && history.state.editd === 'title') history.replaceState(null, '', location.href); } catch(e){}
     showScreen('loading');
     loadingTimer = setTimeout(function(){
       loadingTimer = 0;
@@ -5012,11 +5189,58 @@
   function closeTitleOpt(){
     if (titleOptModal) titleOptModal.hidden = true;
   }
-  function quitFromTitle(){
-    lsSet(AUTO_KEY, '');
-    curAcc = null;
+  /* ---------- 타이틀 나가기 → 확인 모달 → 실제 게임 종료 ---------- */
+  var exitAsk = false, titleHistory = false;
+
+  function pushTitleHistory(){
+    try { history.pushState({ editd:'title' }, '', location.href); titleHistory = true; }
+    catch(e){ titleHistory = false; }
+  }
+  function openExitAsk(){
+    if (screen !== 'title') return;
+    closeTitleOpt();
+    exitAsk = true;
+    if (exitModal) exitModal.hidden = false;
+    sfx('modal');
+  }
+  function closeExitAsk(){
+    exitAsk = false;
+    if (exitModal) exitModal.hidden = true;
+  }
+  function stayInTitle(){
+    if (!exitAsk) return;
+    closeExitAsk();
+    if (!titleHistory) pushTitleHistory();
+    sfx('tap');
+  }
+  function showExitScreen(){
+    closeTitleOpt();
+    closeExitAsk();
+    closeStageModal();
+    titleEl.classList.remove('on');
+    loadingEl.classList.remove('on');
+    loginEl.classList.remove('on');
+    lobbyEl.classList.remove('on');
+    gameEl.hidden = true;
+    screen = 'exit';
+    document.documentElement.setAttribute('data-screen', 'exit');
+    if (exitScreenEl) exitScreenEl.classList.add('on');
+    titleHistory = false;
+    try { if (history.state && history.state.editd) history.replaceState(null, '', location.href); } catch(e){}
+  }
+  function exitGameConfirmed(){
+    closeExitAsk();
+    bgmPause();                        // 배경음 정지
     sfx('exit');
-    showToast('자동 로그인을 해제했어요. 앱을 닫으면 종료됩니다.', 'info', 2400);
+    try { window.close(); } catch(e){} // 탭 닫기 시도
+    showExitScreen();                  // 브라우저가 막아도 게임은 끝난 상태로 전환
+  }
+  function restartFromExit(){
+    if (exitScreenEl) exitScreenEl.classList.remove('on');
+    bgmUnlocked = true;
+    bgmPlay(true);
+    sfx('pick');
+    showTitle();
   }
 
   /* ================= 2단계: #lobby ================= */
@@ -5238,33 +5462,71 @@
   // 타이틀 메인 메뉴 · 타이틀 옵션 모달
   if (tStartBtn) tStartBtn.addEventListener('click', function(){ sfx('start'); startLoading(); });
   if (tOptionBtn) tOptionBtn.addEventListener('click', function(){ openTitleOpt(); });
-  if (tQuitBtn) tQuitBtn.addEventListener('click', function(){ quitFromTitle(); });
+  if (tQuitBtn) tQuitBtn.addEventListener('click', function(){ openExitAsk(); });
+  if (exitStayBtn) exitStayBtn.addEventListener('click', stayInTitle);
+  if (exitLeaveBtn) exitLeaveBtn.addEventListener('click', exitGameConfirmed);
+  if (exitModal) exitModal.addEventListener('pointerdown', function(e){ if (e.target === exitModal) stayInTitle(); });
+  if (exitRestartBtn) exitRestartBtn.addEventListener('click', restartFromExit);
   if (tOptOk) tOptOk.addEventListener('click', function(){ closeTitleOpt(); sfx('tap'); });
   if (titleOptModal) titleOptModal.addEventListener('pointerdown', function(e){ if (e.target === titleOptModal) closeTitleOpt(); });
 
-  /* ================= 0단계: #boot 번개 인트로 (약 1.2초) ================= */
-  var BOOT_MS = 1200;
-  var bootTimer = 0, bootDone = false;
+  /* ================= 0단계: #boot — 첫 터치를 기다리는 오프닝 ================= */
+  var bootDone = false, bootKicked = false, bootKickTimer = 0, bootHideTimer = 0;
 
-  function finishBoot(){
-    if (bootDone) return;
+  function leaveBoot(){
+    if (bootDone) return bootDone;
     bootDone = true;
-    clearTimeout(bootTimer);
+    clearTimeout(bootKickTimer);
     showTitle();
-    showSoundHint();                 // 아직 터치가 없었다면 '터치하면 소리가 켜집니다' 안내
     if (bootEl){
       bootEl.classList.add('is-out');
-      setTimeout(function(){ bootEl.hidden = true; }, 480);
+      bootHideTimer = setTimeout(function(){ bootEl.hidden = true; }, 320);
     }
+    return bootDone;
+  }
+
+  // 첫 터치(click · touchend · keydown) 순간: 사운드 ON + 천둥 + 번개 번쩍 → 타이틀
+  function bootKick(){
+    if (bootKicked || bootDone) return;
+    bootKicked = true;
+    clearTimeout(bootKickTimer); clearTimeout(bootHideTimer);
+    unlockAudio();                                  // 재생 제스처 안에서 오디오 잠금 해제
+    bgmUnlocked = true;
+    bgmPlay(true);                                  // bgm.mp3 즉시 재생 + 0.3초 페이드인
+    sfx('thunder');                                 // 번개/천둥 효과음
+    if (bootEl) bootEl.classList.add('kicked');     // 화면을 가로질러 번쩍하는 섬광 + 날카로운 번개 (0.55초)
+    bootKickTimer = setTimeout(leaveBoot, 380);     // 섬광이 걷히면서 타이틀로
+    // 혹시 브라우저가 재생을 막았다면 살짝 안내 (소리가 났으면 뜨지 않는다)
+    setTimeout(function(){ if (bgmVol > 0 && !bgmIsRunning()) showSoundHint(); }, 900);
+  }
+
+  function onFirstTouch(e){
+    if (bootDone || bootKicked) return;
+    if (screen !== 'boot') return;
+    if (e && e.type === 'keydown'){
+      var k = e.key;
+      if (k && k !== 'Enter' && k !== ' ' && k !== 'Spacebar') return;
+    }
+    bootKick();
+  }
+
+  function finishBoot(){                            // 검수·디버그용: 기다리지 않고 타이틀로
+    bootKicked = true;
+    return leaveBoot();
   }
 
   function startBoot(){
     screen = 'boot';
-    document.documentElement.setAttribute('data-screen', 'boot');
+    bootKicked = false;
     bootDone = false;
-    clearTimeout(bootTimer);
-    bootTimer = setTimeout(finishBoot, BOOT_MS);
+    document.documentElement.setAttribute('data-screen', 'boot');
+    if (bootEl){ bootEl.hidden = false; bootEl.classList.remove('kicked', 'is-out'); }
+    clearTimeout(bootKickTimer); clearTimeout(bootHideTimer);
   }
+
+  document.addEventListener('touchend', onFirstTouch, {passive:true});
+  document.addEventListener('click', onFirstTouch, {passive:true});
+  document.addEventListener('keydown', onFirstTouch);
 
   /* ================= 기록 카드 공유 ================= */
   function encodeShare(rec){
@@ -5492,7 +5754,14 @@
     return {
       screen: screen,
       bootDone: bootDone,
+      bootKicked: bootKicked,
       bootHidden: bootEl ? bootEl.hidden : null,
+      bootKickedClass: bootEl ? bootEl.classList.contains('kicked') : null,
+      exitAsk: exitAsk,
+      exitModalHidden: exitModal ? exitModal.hidden : null,
+      exitScreenOn: exitScreenEl ? exitScreenEl.classList.contains('on') : null,
+      titleHistory: titleHistory,
+      titleText: $('bootTouch') ? ($('bootTouch').textContent || '') : '',
       titleOn: titleEl ? titleEl.classList.contains('on') : false,
       loadingOn: loadingEl ? loadingEl.classList.contains('on') : false,
       titleOptOpen: titleOptModal ? !titleOptModal.hidden : null,
@@ -5567,6 +5836,11 @@
 
   window.__editdDebug = {
     skipBoot: function(){ finishBoot(); return bootDone; },
+    bootKick: function(){ bootKick(); return bootKicked; },
+    exitAsk: function(){ openExitAsk(); return exitAsk; },
+    exitStay: function(){ stayInTitle(); return exitAsk; },
+    exitLeave: function(){ exitGameConfirmed(); return screen; },
+    restart: function(){ restartFromExit(); return screen; },
     login: function(n, p, keep){ var r = doLogin(n, p, keep !== false); if (!r.err) showLobby(); return r; },
     logout: function(){ doLogout(); return screen; },
     showLobby: function(){ showLobby(); return screen; },
@@ -5587,6 +5861,28 @@
     toggleBgm: function(){ toggleBgm(); return bgmVol > 0; },
     toggleSfx: function(){ toggleSound(); return sfxVol > 0; },
     bgmRunning: function(){ return bgmIsRunning(); },
+    sfxNow: function(k){ sfx(k || 'thunder'); return true; },
+    audioProbe: function(ms){
+      if (!ac || !masterGain) return null;
+      try {
+        var an = ac.createAnalyser(); an.fftSize = 2048;
+        var sink = ac.createGain(); sink.gain.value = 0;
+        masterGain.connect(an); an.connect(sink); sink.connect(ac.destination);
+        var buf = new Float32Array(an.fftSize);
+        var dur = ms || 500;
+        return new Promise(function(res){
+          var peak = 0, t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+          (function loop(){
+            an.getFloatTimeDomainData(buf);
+            for (var i = 0; i < buf.length; i++){ var v = Math.abs(buf[i]); if (v > peak) peak = v; }
+            var now = (window.performance && performance.now) ? performance.now() : Date.now();
+            if (now - t0 < dur){ requestAnimationFrame(loop); return; }
+            try { masterGain.disconnect(an); an.disconnect(); sink.disconnect(); } catch(e){}
+            res({ peak: Number(peak.toFixed(4)), ctx: ac.state });
+          })();
+        });
+      } catch(e){ return { err: String(e) }; }
+    },
     titleFxFrames: function(){ return titleFx.frames; },
     loginFxFrames: function(){ return loginFx.frames; },
     openShare: function(){ openSheet('share'); return sheetOpen; },
