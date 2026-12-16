@@ -838,7 +838,7 @@
 
   /* 1단계: #login */
   #login{align-items:center; justify-content:center; padding:28px 20px; overflow-y:auto; background:#080d19;}
-  #login .login-bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; opacity:.62;}
+  #login .login-bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; opacity:.78;}
   #login .login-vig{position:absolute; inset:0; pointer-events:none;
     background:
       radial-gradient(115% 82% at 50% 42%, rgba(2,6,14,.18) 0%, rgba(2,6,14,.58) 58%, rgba(2,6,14,.95) 100%),
@@ -917,7 +917,7 @@
 
   /* ================= v2: 사운드 · 로그인 모션 · 클릭 메뉴 ================= */
   /* 배경 호흡 (로그인 · 로비 · 부팅) */
-  #login .login-bg{animation:loginBgBreath 24s ease-in-out infinite alternate, loginBgPan 30s ease-in-out infinite alternate;}
+  #login .login-bg{animation:loginBgGlow 7s ease-in-out infinite alternate;}
   @keyframes loginBgBreath{0%{transform:scale(1.05);} 100%{transform:scale(1.16);}}
   @keyframes loginBgPan{0%{object-position:center 22%;} 100%{object-position:center 40%;}}
   #lMain .l-bg{animation:lobbyBgBreath 28s ease-in-out infinite alternate;}
@@ -964,82 +964,175 @@
   #sBox .menu-row .btn:active{transform:scale(.985); filter:brightness(.94);}
   #sheet .sh-row .btn.on{background:#1e5c3b; color:#d6ffe4; border:1px solid rgba(120,235,170,.38);}
   #sheet .sh-row .btn.off{background:#4a2430; color:#ffd7df; border:1px solid rgba(255,140,170,.36);}
+
+  /* ================= v3: 타이틀 · 로딩 · 볼륨 · 고양이/부엉이 전기 아우라 ================= */
+  /* #boot: 검은 화면 번개 인트로 (약 1.2초) */
+  #boot{background:#000; align-items:center; justify-content:center;}
+  .boot-flash{position:absolute; inset:0; pointer-events:none; opacity:0; mix-blend-mode:screen;
+    background:radial-gradient(60% 46% at 50% 50%, rgba(255,255,255,.92) 0%, rgba(170,238,255,.55) 26%, rgba(255,240,190,.22) 54%, rgba(0,0,0,0) 80%);
+    animation:bootFlash 1.15s ease-out .02s forwards;}
+  @keyframes bootFlash{0%{opacity:0;} 6%{opacity:.9;} 14%{opacity:.08;} 24%{opacity:.6;} 40%{opacity:.05;} 56%{opacity:.3;} 100%{opacity:0;}}
+  .boot-bolt{position:absolute; top:50%; left:50%; width:min(34vw, 150px); height:auto; transform:translate(-50%,-54%); opacity:.9;
+    filter:drop-shadow(0 0 16px rgba(255,214,110,.9)) drop-shadow(0 0 40px rgba(127,227,255,.55));}
+  .boot-bolt-path{fill:none; stroke:url(#bootGold); stroke-width:8; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:1; animation:boltDraw .42s cubic-bezier(.12,.72,.24,1) .04s forwards, bootBoltPulse .2s linear .5s 4 alternate;}
+  @keyframes bootBoltPulse{from{opacity:.4;} to{opacity:1;}}
+  .boot-center{position:relative; z-index:3; text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px; padding:0 18px;}
+  .boot-title{font-family:"Black Han Sans","Pretendard",sans-serif; font-weight:400; font-size:clamp(34px, 10.6vw, 48px); line-height:1.05; letter-spacing:1px; color:#ffffff; white-space:nowrap;
+    text-shadow:0 0 16px rgba(127,227,255,.9), 0 0 40px rgba(255,214,110,.65), 0 3px 0 rgba(0,0,0,.5);
+    animation:bootTitleIn .42s cubic-bezier(.18,1.35,.32,1) .12s both;}
+  .boot-title .zap{display:inline-block; margin-right:4px; filter:drop-shadow(0 0 10px rgba(255,220,110,.95));}
+  @keyframes bootTitleIn{0%{opacity:0; transform:scale(.82); filter:blur(6px);} 100%{opacity:1; transform:scale(1); filter:blur(0);}}
+  .boot-sub{font-size:11.5px; font-weight:600; letter-spacing:1.8px; color:#9fb7cf; animation:bootTitleIn .4s ease-out .3s both;}
+
+  /* #title: 타이틀 메인 화면 */
+  #title{z-index:60; align-items:center; justify-content:space-between; overflow:hidden; background:#050b16;
+    padding:max(24px, env(safe-area-inset-top)) 20px max(26px, env(safe-area-inset-bottom));}
+  .splash-bg-layer{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; pointer-events:none; user-select:none; -webkit-user-select:none;}
+  #title .title-bg{opacity:.95; z-index:0; animation:titleBgGlow 7s ease-in-out infinite alternate;}
+  @keyframes titleBgGlow{from{filter:brightness(.95) saturate(1);} to{filter:brightness(1.06) saturate(1.08);}}
+  @keyframes loginBgGlow{from{filter:brightness(.94);} to{filter:brightness(1.05);}}
+  .splash-sway{will-change:transform;}
+  #title .splash-sway{z-index:1; opacity:.95;}
+  #title .sway-owl, #login .sway-owl{animation:owlSway 4.4s ease-in-out -1.6s infinite;}
+  #title .sway-cat, #login .sway-cat{animation:catSway 3.4s ease-in-out infinite;}
+  @keyframes catSway{0%,100%{transform:translateX(-7px) rotate(-.45deg);} 50%{transform:translateX(7px) rotate(.45deg);}}
+  @keyframes owlSway{0%,100%{transform:translateX(-5.5px) rotate(.6deg);} 50%{transform:translateX(5.5px) rotate(-.6deg);}}
+  #login .login-bg{z-index:0;}
+  #login .splash-sway{z-index:1; opacity:.78;}
+  #login .login-vig{z-index:2;}
+  #login .login-inner{z-index:4;}
+  #loginFx{position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; display:block;}
+  #title .title-vig{position:absolute; inset:0; z-index:2; pointer-events:none;
+    background:
+      radial-gradient(120% 78% at 50% 40%, rgba(2,6,14,0) 0%, rgba(2,6,14,.24) 58%, rgba(2,6,14,.78) 100%),
+      linear-gradient(180deg, rgba(2,6,14,.78) 0%, rgba(2,6,14,.18) 22%, rgba(2,6,14,.05) 48%, rgba(2,6,14,.58) 74%, rgba(2,6,14,.94) 100%);}
+  #titleFx{position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none; display:block;}
+  .title-top{position:relative; z-index:4; width:100%; max-width:480px; margin:0 auto; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; padding-top:3.5vh;}
+  .title-brand{font-family:"Barlow Condensed","Pretendard",sans-serif; font-size:13px; font-weight:700; letter-spacing:2.4px; color:#ffe7ad; text-shadow:0 0 14px rgba(255,206,92,.7), 0 1px 6px rgba(0,0,0,.85);}
+  .title-brand .zap{filter:drop-shadow(0 0 8px rgba(255,220,110,.95));}
+  .title-brand small{font-size:10.5px; letter-spacing:1.6px; color:#dbe5f5; margin-left:2px;}
+  .title-main{margin:0; font-family:"Black Han Sans","Pretendard",sans-serif; font-weight:400; font-size:clamp(52px, 17vw, 76px); line-height:1.02; letter-spacing:2px; color:#ffffff;
+    text-shadow:0 4px 0 rgba(0,0,0,.45), 0 0 24px rgba(127,227,255,.75), 0 0 58px rgba(255,190,110,.5); animation:titleMainGlow 3.6s ease-in-out infinite;}
+  @keyframes titleMainGlow{0%,100%{text-shadow:0 4px 0 rgba(0,0,0,.45), 0 0 22px rgba(127,227,255,.66), 0 0 52px rgba(255,190,110,.42);} 50%{text-shadow:0 4px 0 rgba(0,0,0,.45), 0 0 32px rgba(190,240,255,.95), 0 0 74px rgba(255,210,110,.72);}}
+  .title-sub{font-size:13.5px; font-weight:600; color:#ecf5ff; letter-spacing:-.1px; text-shadow:0 1px 10px rgba(0,6,16,.95);}
+  .title-menu{position:relative; z-index:4; width:100%; max-width:300px; margin:0 auto 2.5vh; display:flex; flex-direction:column; align-items:stretch; gap:10px;}
+  .tbtn{appearance:none; cursor:pointer; border-radius:16px; font-family:inherit; font-weight:900; letter-spacing:.3px; transition:transform .08s, filter .15s;}
+  .tbtn:active{transform:translateY(1px) scale(.99); filter:brightness(.95);}
+  .tbtn.t-start{position:relative; overflow:hidden; border:0; padding:17px 14px; font-size:25px; letter-spacing:1.5px; color:#2a1a00;
+    background:linear-gradient(180deg,#ffe6a0 0%,#ffcf5c 46%,#f2a92a 100%);
+    box-shadow:0 12px 28px rgba(0,0,0,.5), 0 0 32px rgba(255,196,80,.42), inset 0 2px 0 rgba(255,255,255,.72), inset 0 -2px 0 rgba(120,70,0,.35);
+    animation:startPulse 3.4s ease-in-out infinite;}
+  .tbtn.t-start::after{content:''; position:absolute; top:-12%; bottom:-12%; left:-55%; width:40%;
+    background:linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.75) 50%, rgba(255,255,255,0) 100%);
+    transform:skewX(-18deg); pointer-events:none; animation:btnSheen 4.4s ease-in-out 1.1s infinite;}
+  .tbtn.t-opt{border:1px solid rgba(170,225,255,.42); padding:13px 14px; font-size:16px; color:#f0f7ff;
+    background:linear-gradient(180deg, rgba(30,48,76,.82), rgba(10,20,36,.88));
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    box-shadow:0 8px 20px rgba(0,0,0,.42), inset 0 1px 0 rgba(220,245,255,.22);}
+  .tbtn.t-quit{border:1px solid rgba(255,170,190,.34); padding:13px 14px; font-size:16px; color:#ffe1ea;
+    background:linear-gradient(180deg, rgba(64,34,48,.78), rgba(24,12,22,.88));
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    box-shadow:0 8px 20px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,220,230,.16);}
+
+  /* #loading: 어두운 배경 위 번개·구슬 아이콘이 통통 튀는 로딩중.. */
+  #loading{z-index:90; align-items:center; justify-content:center; background:rgba(3,7,16,.84);
+    -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);}
+  .loading-inner{display:flex; flex-direction:column; align-items:center; gap:18px;}
+  .loading-icons{display:flex; align-items:flex-end; gap:16px; height:58px;}
+  .ld-ico{display:inline-flex; align-items:center; justify-content:center; font-size:26px; line-height:1; filter:drop-shadow(0 0 10px rgba(255,220,110,.85)); animation:ldBounce .62s ease-in-out infinite;}
+  .ld-ico.ball{width:24px; height:24px; border-radius:50%; font-size:0;}
+  .ld-ico.ball.red{background:radial-gradient(circle at 34% 30%, #ff9a9a 0%, #e3262e 46%, #8d0d17 100%); box-shadow:0 0 14px rgba(255,80,80,.65), inset -3px -4px 6px rgba(0,0,0,.3);}
+  .ld-ico.ball.white{background:radial-gradient(circle at 34% 30%, #ffffff 0%, #e9eef7 48%, #a8b6cc 100%); box-shadow:0 0 14px rgba(200,235,255,.7), inset -3px -4px 6px rgba(0,0,0,.18);}
+  .ld-ico.i2{animation-delay:.12s;} .ld-ico.i3{animation-delay:.24s;}
+  @keyframes ldBounce{0%,100%{transform:translateY(0) scaleY(1);} 35%{transform:translateY(-22px) scaleY(1.06);} 60%{transform:translateY(0) scaleY(.94);}}
+  .loading-text{font-family:"Black Han Sans","Pretendard",sans-serif; font-size:22px; letter-spacing:2px; color:#ffffff; text-shadow:0 0 14px rgba(127,227,255,.85), 0 2px 0 rgba(0,0,0,.5); animation:loadingBlink 1.1s ease-in-out infinite alternate;}
+  @keyframes loadingBlink{from{opacity:.72;} to{opacity:1;}}
+
+  /* 볼륨 슬라이더 (타이틀 옵션 모달 · 로비 옵션 시트 공용) */
+  .vol-row{display:flex; flex-direction:column; gap:6px;}
+  .vol-head{display:flex; align-items:baseline; justify-content:center; gap:7px; font-size:15px; font-weight:800; color:#f2f8ff;}
+  .vol-head b{font-family:"Bodoni Moda", Georgia, serif; font-size:17px; color:#8fd0ff; font-weight:700; min-width:2.2ch; text-align:left;}
+  .vol-range{-webkit-appearance:none; appearance:none; width:100%; height:28px; background:transparent; cursor:pointer; margin:0; touch-action:pan-y;}
+  .vol-range::-webkit-slider-runnable-track{height:6px; border-radius:99px; background:linear-gradient(90deg,#3f9bff 0%, #63c8ff var(--vol,70%), rgba(120,150,190,.35) var(--vol,70%), rgba(120,150,190,.35) 100%);}
+  .vol-range::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:22px; height:22px; margin-top:-8px; border-radius:50%; background:#ffffff; border:3px solid #3f9bff; box-shadow:0 0 10px rgba(80,170,255,.85), 0 2px 5px rgba(0,0,0,.4);}
+  .vol-range::-moz-range-track{height:6px; border-radius:99px; background:rgba(120,150,190,.35);}
+  .vol-range::-moz-range-progress{height:6px; border-radius:99px; background:#4aa8ff;}
+  .vol-range::-moz-range-thumb{width:22px; height:22px; border-radius:50%; background:#fff; border:3px solid #3f9bff; box-shadow:0 0 10px rgba(80,170,255,.85);}
+  .vol-range:focus{outline:none;}
+  #titleOptModal .modal-card.t-opt-card{max-width:320px; gap:14px; padding:20px 20px 18px; background:linear-gradient(180deg, rgba(20,28,46,.97), rgba(8,14,26,.98)); border-color:rgba(170,225,255,.36);}
+  #titleOptModal .t-opt-title{text-align:center; font-family:"Black Han Sans",sans-serif; font-weight:400; font-size:20px; color:#ffe7ad; margin-bottom:2px; text-shadow:0 0 14px rgba(255,206,92,.35);}
+  #titleOptModal .t-opt-ok{appearance:none; border:0; border-radius:14px; padding:13px 0; font-size:16px; font-weight:900; color:#2a1a00; background:linear-gradient(180deg,#ffe6a0 0%,#ffcf5c 46%,#f2a92a 100%); box-shadow:0 8px 20px rgba(0,0,0,.42), inset 0 2px 0 rgba(255,255,255,.68); cursor:pointer; margin-top:2px;}
+  #titleOptModal .t-opt-ok:active{transform:translateY(1px); filter:brightness(.95);}
+  #sheet .sh-vol{display:flex; flex-direction:column; gap:4px; padding:5px 0 7px; border-bottom:1px solid #263050;}
+  #sheet .sh-vol .vol-head{justify-content:space-between; font-size:13px;}
+  #sheet .sh-vol .vol-head b{font-size:13px; color:#8fd0ff;}
+  #sheet .sh-vol .vol-range{height:26px;}
+  html[data-screen="title"] .toast, html[data-screen="loading"] .toast{bottom:auto; top:36vh;}
 </style>
 </head>
 <body>
+<audio id="bgmAudio" src="bgm.mp3" loop preload="auto"></audio>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="starfield" aria-hidden="true"></div>
 <div class="sky-shimmer" aria-hidden="true"></div>
 <div class="sky-veil" aria-hidden="true"></div>
 
-<!-- 0단계: #boot 번개 로딩 -->
-<div class="intro" id="boot" aria-label="CHAE3DUNG2 로딩">
-  <img class="intro-bg" id="splashImg" src="splash-bg.webp" alt="" decoding="async" fetchpriority="high">
-  <div class="intro-vignette" aria-hidden="true"></div>
-<svg class="intro-bolt" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<!-- 0단계: #boot 번개 인트로 (검은 화면, 약 1.2초) -->
+<div class="intro" id="boot" aria-label="CHAE3DUNG2 인트로">
+  <div class="boot-flash" aria-hidden="true"></div>
+  <svg class="boot-bolt" viewBox="0 0 120 200" aria-hidden="true">
     <defs>
-      <linearGradient id="boltGold" x1="0" y1="0" x2="0" y2="1">
+      <linearGradient id="bootGold" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#fffbe8"/>
-        <stop offset=".38" stop-color="#ffe390"/>
-        <stop offset=".72" stop-color="#ffd166"/>
+        <stop offset=".4" stop-color="#ffe390"/>
+        <stop offset=".75" stop-color="#ffd166"/>
         <stop offset="1" stop-color="#fff5cc"/>
       </linearGradient>
-      <linearGradient id="boltCyan" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#eefdff"/>
-        <stop offset=".45" stop-color="#7fe3ff"/>
-        <stop offset="1" stop-color="#35c9ff"/>
-      </linearGradient>
-      <filter id="boltGlow" x="-80%" y="-20%" width="260%" height="140%">
-        <feGaussianBlur stdDeviation="7" result="b"/>
-        <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
-      <filter id="boltSoft" x="-80%" y="-20%" width="260%" height="140%">
-        <feGaussianBlur stdDeviation="4"/>
-      </filter>
-      <radialGradient id="boltImpactGrad" cx="50%" cy="50%" r="50%">
-        <stop offset="0" stop-color="#ffffff" stop-opacity=".96"/>
-        <stop offset=".28" stop-color="#a6ecff" stop-opacity=".78"/>
-        <stop offset="1" stop-color="#7fe3ff" stop-opacity="0"/>
-      </radialGradient>
     </defs>
-    <g class="bolt-layer bolt-halo" filter="url(#boltSoft)" stroke="url(#boltCyan)">
-      <path class="bolt-branch" pathLength="1" d="M226 156 L270 224 L252 250 L298 336"/>
-      <path class="bolt-branch" pathLength="1" d="M186 306 L131 366 L148 396 L95 462"/>
-      <path class="bolt-branch" pathLength="1" d="M216 338 L263 404 L246 426 L281 504"/>
-      <path class="bolt-branch" pathLength="1" d="M208 520 L146 574 L162 600 L118 656"/>
-      <path class="bolt-path" pathLength="1" d="M214 -20 L196 124 L226 156 L186 306 L216 338 L178 486 L208 520 L180 664"/>
-    </g>
-    <g class="bolt-layer bolt-main" filter="url(#boltGlow)" stroke="url(#boltGold)">
-      <path class="bolt-branch" pathLength="1" d="M226 156 L270 224 L252 250 L298 336"/>
-      <path class="bolt-branch" pathLength="1" d="M186 306 L131 366 L148 396 L95 462"/>
-      <path class="bolt-branch" pathLength="1" d="M216 338 L263 404 L246 426 L281 504"/>
-      <path class="bolt-branch" pathLength="1" d="M208 520 L146 574 L162 600 L118 656"/>
-      <path class="bolt-path" pathLength="1" d="M214 -20 L196 124 L226 156 L186 306 L216 338 L178 486 L208 520 L180 664"/>
-    </g>
-    <g class="bolt-layer bolt-core" stroke="#ffffff">
-      <path class="bolt-branch" pathLength="1" d="M226 156 L270 224 L252 250 L298 336"/>
-      <path class="bolt-branch" pathLength="1" d="M186 306 L131 366 L148 396 L95 462"/>
-      <path class="bolt-branch" pathLength="1" d="M216 338 L263 404 L246 426 L281 504"/>
-      <path class="bolt-branch" pathLength="1" d="M208 520 L146 574 L162 600 L118 656"/>
-      <path class="bolt-path" pathLength="1" d="M214 -20 L196 124 L226 156 L186 306 L216 338 L178 486 L208 520 L180 664"/>
-    </g>
-    <circle class="bolt-impact" cx="180" cy="664" r="86" fill="url(#boltImpactGrad)"/>
+    <path class="boot-bolt-path" pathLength="1" d="M76 6 L36 98 L66 104 L22 194 L92 84 L60 78 L96 6"/>
   </svg>
-  <div class="intro-sparks" id="bootSparks" aria-hidden="true"></div>
-  <div class="intro-flash" aria-hidden="true"></div>
-  <div class="intro-center">
-    <div class="intro-title" id="bootTitle"><span class="zap">⚡</span>CHAE3DUNG2</div>
-    <div class="intro-sub">EDITD · 눈으로만 따라가는 집중력 테스트</div>
-  </div>
-  <div class="intro-load">
-    <div class="intro-load-row"><span>LOADING</span><span id="bootPct">0%</span></div>
-    <div class="intro-bar" id="bootBar"><div class="intro-bar-fill" id="bootBarFill"></div></div>
+  <div class="boot-center">
+    <div class="boot-title"><span class="zap">⚡</span>CHAE3DUNG2</div>
+    <div class="boot-sub">EDITD · 눈으로만 따라가는 집중력 테스트</div>
   </div>
 </div>
 
-<!-- 1단계: #login (냥이키우기 로그인 구조) -->
+<!-- 1단계: #title 타이틀 메인 화면 (고양이·부엉이 좌우 흔들림 + 번개 아우라) -->
+<div class="scr" id="title" aria-label="에딧디 타이틀">
+  <img class="splash-bg-layer title-bg" id="splashImg" src="splash-bg.webp" alt="" decoding="async" fetchpriority="high">
+  <img class="splash-bg-layer splash-sway sway-owl" id="titleOwl" src="splash-bg.webp" alt="" decoding="async" aria-hidden="true">
+  <img class="splash-bg-layer splash-sway sway-cat" id="titleCat" src="splash-bg.webp" alt="" decoding="async" aria-hidden="true">
+  <div class="title-vig" aria-hidden="true"></div>
+  <canvas id="titleFx" aria-hidden="true"></canvas>
+  <div class="title-top">
+    <div class="title-brand"><span class="zap">⚡</span> CHAE3DUNG2 <small>온라인게임</small></div>
+    <h1 class="title-main">에딧디</h1>
+    <div class="title-sub">눈으로만 따라가는 집중력 테스트</div>
+  </div>
+  <div class="title-menu">
+    <button id="tStart" class="tbtn t-start" type="button" aria-label="게임 시작">START</button>
+    <button id="tOption" class="tbtn t-opt" type="button" aria-label="옵션 열기">⚙️ 옵션</button>
+    <button id="tQuit" class="tbtn t-quit" type="button" aria-label="나가기">나가기</button>
+  </div>
+</div>
+
+<!-- 1.5단계: #loading (약 0.9초) -->
+<div class="scr" id="loading" aria-label="로딩중">
+  <div class="loading-inner">
+    <div class="loading-icons" aria-hidden="true">
+      <span class="ld-ico i1">⚡</span>
+      <span class="ld-ico ball red i2"></span>
+      <span class="ld-ico ball white i3"></span>
+    </div>
+    <div class="loading-text">로딩중..</div>
+  </div>
+</div>
+
+<!-- 2단계: #login (냥이키우기 로그인 구조) -->
 <div class="scr" id="login" aria-label="에딧디 로그인">
-  <img class="login-bg" src="splash-bg.webp" alt="" decoding="async">
+  <img class="login-bg splash-bg-layer" src="splash-bg.webp" alt="" decoding="async">
+  <img class="splash-bg-layer splash-sway sway-owl" id="loginOwl" src="splash-bg.webp" alt="" decoding="async" aria-hidden="true">
+  <img class="splash-bg-layer splash-sway sway-cat" id="loginCat" src="splash-bg.webp" alt="" decoding="async" aria-hidden="true">
   <div class="login-vig" aria-hidden="true"></div>
   <canvas id="loginFx" aria-hidden="true"></canvas>
   <div class="login-inner">
@@ -1161,8 +1254,14 @@
           </div>
           <div class="sh-pane" data-pane="opt" hidden>
             <div class="sh-row"><span>👤 내 계정</span><b id="setAcc">—</b></div>
-            <div class="sh-row"><span>🔊 배경음 (BGM)</span><button type="button" class="btn gray on" id="setBgm">🔊 켜짐</button></div>
-            <div class="sh-row"><span>🔔 효과음 (SFX)</span><button type="button" class="btn gray on" id="setSound">🔔 켜짐</button></div>
+            <div class="sh-vol">
+              <div class="vol-head"><span>🎵 배경음</span><b id="lBgmVal">70</b></div>
+              <input class="vol-range" id="lBgmRange" type="range" min="0" max="100" step="1" value="70" aria-label="배경음 볼륨">
+            </div>
+            <div class="sh-vol">
+              <div class="vol-head"><span>🔔 효과음</span><b id="lSfxVal">80</b></div>
+              <input class="vol-range" id="lSfxRange" type="range" min="0" max="100" step="1" value="80" aria-label="효과음 볼륨">
+            </div>
             <div class="sh-row"><span>🌆 배경 시간대</span><button type="button" class="btn gray" id="setSky">🌆 자동</button></div>
             <div class="sh-row"><span>💾 기록 저장</span><span class="sh-note" id="setSaved">이 기기에 자동 저장</span></div>
             <button type="button" class="btn blue" id="setLogout" style="width:100%;padding:11px;font-size:14px;margin-top:4px">로그아웃</button>
@@ -1243,6 +1342,22 @@
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+
+<!-- 타이틀 옵션 모달 (배경음 · 효과음 볼륨) -->
+<div class="modal" id="titleOptModal" hidden>
+  <div class="modal-card t-opt-card" role="dialog" aria-modal="true" aria-labelledby="tOptTitle">
+    <h3 id="tOptTitle" class="t-opt-title">⚙️ 옵션</h3>
+    <div class="vol-row">
+      <div class="vol-head"><span>🎵 배경음</span><b id="tBgmVal">70</b></div>
+      <input class="vol-range" id="tBgmRange" type="range" min="0" max="100" step="1" value="70" aria-label="배경음 볼륨">
+    </div>
+    <div class="vol-row">
+      <div class="vol-head"><span>🔔 효과음</span><b id="tSfxVal">80</b></div>
+      <input class="vol-range" id="tSfxRange" type="range" min="0" max="100" step="1" value="80" aria-label="효과음 볼륨">
+    </div>
+    <button type="button" id="tOptOk" class="t-opt-ok">확인</button>
+  </div>
+</div>
 
 <!-- 스테이지 이동 -->
 <div class="modal" id="stageModal" hidden>
@@ -1351,7 +1466,9 @@
   if (mode === 'eye' && getBest('cup') < 1) mode = 'easy';
   var stage = getStage(mode);
   var best = getBest(mode);
-  var muted = lsGet('editd_muted', '0') === '1';
+  var bgmVol = clampInt(lsGet('editd_bgm_vol', '70'), 0, 100);
+  var sfxVol = clampInt(lsGet('editd_sfx_vol', '80'), 0, 100);
+  var lastSfxVol = sfxVol > 0 ? sfxVol : 80;
 
   /* ================= DOM ================= */
   var canvas = $('board');
@@ -1403,12 +1520,22 @@
   var rankList = $('rankList');
   var rankFoot = $('rankFoot');
 
-  // #boot · #login · #lobby
+  // #boot · #title · #loading · #login · #lobby
   var bootEl = $('boot');
-  var bootPct = $('bootPct');
-  var bootBarFill = $('bootBarFill');
-  var bootSparks = $('bootSparks');
   var splashImg = $('splashImg');
+  var titleEl = $('title');
+  var loadingEl = $('loading');
+  var titleFxEl = $('titleFx');
+  var titleOwlEl = $('titleOwl');
+  var titleCatEl = $('titleCat');
+  var loginOwlEl = $('loginOwl');
+  var loginCatEl = $('loginCat');
+  var tStartBtn = $('tStart');
+  var tOptionBtn = $('tOption');
+  var tQuitBtn = $('tQuit');
+  var titleOptModal = $('titleOptModal');
+  var tOptOk = $('tOptOk');
+  var bgmEl = $('bgmAudio');
   var loginFxEl = $('loginFx');
   var loginEl = $('login');
   var lform = $('lform');
@@ -1440,8 +1567,6 @@
   var friendList = $('friendList');
   var friendEmpty = $('friendEmpty');
   var setAcc = $('setAcc');
-  var setBgm = $('setBgm');
-  var setSound = $('setSound');
   var setSky = $('setSky');
   var setSaved = $('setSaved');
   var setLogout = $('setLogout');
@@ -1453,10 +1578,10 @@
   var shareSaveBtn = $('shareSaveBtn');
   var shareNativeBtn = $('shareNativeBtn');
 
-  /* ================= 사운드 (배경음 BGM + 효과음 SFX) ================= */
+  /* ================= 사운드 (bgm.mp3 배경음 + 효과음 SFX, 볼륨 0~100) ================= */
   var ac = null;
-  var masterGain = null, sfxBus = null, bgmBus = null, bgmFilter = null;
-  var bgmOn = lsGet('editd_bgm', '1') !== '0';
+  var masterGain = null, sfxBus = null;
+  var bgmUnlocked = false, bgmFadeTimer = 0;
   var LIGHT_SFX = { click:1, tap:1, tick:1 }, lastLightAt = -999;
 
   function audioNow(){
@@ -1470,15 +1595,6 @@
       try {
         masterGain = ac.createGain(); masterGain.gain.value = 1; masterGain.connect(ac.destination);
         sfxBus = ac.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(masterGain);
-        bgmBus = ac.createGain(); bgmBus.gain.value = 0.0001; bgmBus.connect(masterGain);
-        bgmFilter = ac.createBiquadFilter();
-        bgmFilter.type = 'lowpass'; bgmFilter.frequency.value = 2800; bgmFilter.Q.value = 0.6;
-        bgmFilter.connect(bgmBus);
-        // 은은한 메아리
-        var dly = ac.createDelay(0.6); dly.delayTime.value = 0.28;
-        var fb = ac.createGain(); fb.gain.value = 0.24;
-        var wet = ac.createGain(); wet.gain.value = 0.26;
-        bgmFilter.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(bgmBus);
       } catch(e){}
     }
     if (ac.state === 'suspended'){ try { ac.resume(); } catch(e){} }
@@ -1486,7 +1602,7 @@
   }
   function tone(freq, dur, opt){
     opt = opt || {};
-    if (muted || !ac) return;
+    if (sfxVol <= 0 || !ac) return;
     try {
       var t0 = ac.currentTime + (opt.delay || 0);
       var osc = ac.createOscillator();
@@ -1494,9 +1610,10 @@
       osc.type = opt.type || 'sine';
       osc.frequency.setValueAtTime(freq, t0);
       if (opt.to) osc.frequency.exponentialRampToValueAtTime(opt.to, t0 + dur);
-      var vol = opt.vol == null ? 0.09 : opt.vol;
+      var vol = (opt.vol == null ? 0.09 : opt.vol) * (sfxVol / 100);
+      if (vol <= 0) return;
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       osc.connect(g); g.connect(sfxBus || ac.destination);
       osc.start(t0); osc.stop(t0 + dur + 0.03);
@@ -1504,7 +1621,7 @@
   }
   function sfx(kind){
     if (!ac) ensureAudio();
-    if (!ac || muted) return;
+    if (!ac || sfxVol <= 0) return;
     var nowMs = audioNow();
     if (LIGHT_SFX[kind]){
       if (nowMs - lastLightAt < 45) return;
@@ -1553,115 +1670,121 @@
     }
   }
   function updateSoundBtn(){
-    soundBtn.textContent = muted ? '🔇' : '🔈';
-    soundBtn.classList.toggle('muted', muted);
-    soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
-    soundBtn.setAttribute('aria-label', muted ? '효과음 켜기' : '효과음 끄기');
-    if (setSound){
-      setSound.textContent = muted ? '🔇 꺼짐' : '🔔 켜짐';
-      setSound.classList.toggle('on', !muted);
-      setSound.classList.toggle('off', muted);
-    }
-    if (setBgm){
-      setBgm.textContent = bgmOn ? '🔊 켜짐' : '🔇 꺼짐';
-      setBgm.classList.toggle('on', bgmOn);
-      setBgm.classList.toggle('off', !bgmOn);
-    }
+    var sm = sfxVol <= 0;
+    if (!soundBtn) return;
+    soundBtn.textContent = sm ? '🔇' : '🔈';
+    soundBtn.classList.toggle('muted', sm);
+    soundBtn.setAttribute('aria-pressed', sm ? 'false' : 'true');
+    soundBtn.setAttribute('aria-label', sm ? '효과음 켜기' : '효과음 끄기');
   }
   function toggleSound(){
-    muted = !muted;
-    lsSet('editd_muted', muted ? '1' : '0');
-    if (!muted){ ensureAudio(); sfx('click'); }
-    updateSoundBtn();
+    if (sfxVol > 0){ lastSfxVol = sfxVol; setSfxVol(0); }
+    else { setSfxVol(lastSfxVol || 80); ensureAudio(); sfx('click'); }
+    syncVolUI();
   }
 
-  /* ---------- 배경음 (BGM, Web Audio로 직접 합성) ---------- */
-  var BGM_BPM = 88;
-  var BGM_STEP = 60 / BGM_BPM / 4;          // 16분음표 간격
-  var bgmRunning = false, bgmTimer = 0, bgmStep = 0, bgmNext = 0;
-  var BGM_PROG = [
-    { root:57, chord:[0,3,7], arp:[0,7,12,15,19,15,12,7] },   // Am
-    { root:53, chord:[0,4,7], arp:[0,7,12,16,19,16,12,7] },   // F
-    { root:48, chord:[0,4,7], arp:[0,7,12,16,19,24,16,12] },  // C
-    { root:55, chord:[0,4,7], arp:[0,7,12,16,19,16,12,7] }    // G
-  ];
-  function midiFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
-  function bgmVoice(freq, t0, dur, type, vol){
-    if (!ac || !bgmRunning) return;
-    try {
-      var osc = ac.createOscillator(), g = ac.createGain();
-      osc.type = type || 'triangle';
-      osc.frequency.setValueAtTime(freq, t0);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(g); g.connect(bgmFilter || bgmBus);
-      osc.start(t0); osc.stop(t0 + dur + 0.06);
-    } catch(e){}
+  /* ---------- 배경음 (bgm.mp3, <audio loop>) ---------- */
+  function bgmTargetVol(){
+    return Math.max(0, Math.min(1, bgmVol / 100));
   }
-  function bgmSchedule(step, t0){
-    var P = BGM_PROG[Math.floor(step / 16) % BGM_PROG.length];
-    var s = step % 16;
-    if (s % 2 === 0){
-      bgmVoice(midiFreq(P.root + 12 + P.arp[(s / 2) % P.arp.length]), t0, 0.44, 'triangle', 0.042);
-    }
-    if (s === 6 || s === 14) bgmVoice(midiFreq(P.root + 24), t0, 0.26, 'sine', 0.015);
-    if (s === 0){
-      bgmVoice(midiFreq(P.root - 12), t0, 1.0, 'sine', 0.095);
-      for (var i = 0; i < P.chord.length; i++) bgmVoice(midiFreq(P.root + P.chord[i]), t0 + i * 0.012, 2.4, 'sine', 0.024);
-    }
-    if (s === 8) bgmVoice(midiFreq(P.root - 12), t0, 0.62, 'sine', 0.062);
-    if (s === 12) bgmVoice(midiFreq(P.root + 7), t0, 0.5, 'sine', 0.026);
+  function bgmApplyVolume(){
+    if (!bgmEl) return;
+    try { bgmEl.volume = bgmTargetVol(); } catch(e){}
   }
-  function bgmPump(){
-    if (!ac || !bgmRunning) return;
-    var limit = ac.currentTime + 0.24;
-    while (bgmNext < limit){
-      if (bgmNext < ac.currentTime - 0.5) bgmNext = ac.currentTime + 0.05;
-      bgmSchedule(bgmStep, bgmNext);
-      bgmStep = (bgmStep + 1) % 64;
-      bgmNext += BGM_STEP;
+  function bgmFadeIn(ms){
+    if (!bgmEl) return;
+    clearInterval(bgmFadeTimer); bgmFadeTimer = 0;
+    var target = bgmTargetVol();
+    if (target <= 0) return;
+    var steps = Math.max(1, Math.round((ms || 1400) / 40));
+    var i = 0;
+    try { bgmEl.volume = 0; } catch(e){}
+    bgmFadeTimer = setInterval(function(){
+      i++;
+      var p = Math.min(1, i / steps);
+      try { bgmEl.volume = Math.max(0, Math.min(1, target * p)); } catch(e){}
+      if (p >= 1){ clearInterval(bgmFadeTimer); bgmFadeTimer = 0; }
+    }, 40);
+  }
+  function bgmPlay(fade){
+    if (!bgmEl || bgmVol <= 0 || document.hidden) return;
+    if (fade){
+      bgmFadeIn(1400);
+    } else {
+      clearInterval(bgmFadeTimer); bgmFadeTimer = 0;
+      bgmApplyVolume();
+    }
+    if (bgmEl.paused){
+      try {
+        var p = bgmEl.play();
+        if (p && p.catch) p.catch(function(){});
+      } catch(e){}
     }
   }
-  function bgmStart(){
-    if (bgmRunning || !bgmOn) return;
-    if (!ensureAudio()) return;
-    bgmRunning = true; bgmStep = 0; bgmNext = ac.currentTime + 0.14;
-    try {
-      var t = ac.currentTime;
-      bgmBus.gain.cancelScheduledValues(t);
-      bgmBus.gain.setValueAtTime(Math.max(0.0001, bgmBus.gain.value), t);
-      bgmBus.gain.exponentialRampToValueAtTime(0.42, t + 1.8);   // 부드럽게 페이드인
-    } catch(e){}
-    clearInterval(bgmTimer);
-    bgmTimer = setInterval(bgmPump, 60);
-    bgmPump();
+  function bgmPause(){
+    clearInterval(bgmFadeTimer); bgmFadeTimer = 0;
+    if (bgmEl){ try { bgmEl.pause(); } catch(e){} }
   }
-  function bgmStop(){
-    if (!bgmRunning) return;
-    bgmRunning = false;
-    clearInterval(bgmTimer); bgmTimer = 0;
-    try {
-      var t = ac.currentTime;
-      bgmBus.gain.cancelScheduledValues(t);
-      bgmBus.gain.setValueAtTime(Math.max(0.0001, bgmBus.gain.value), t);
-      bgmBus.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);  // 부드럽게 페이드아웃
-    } catch(e){}
-  }
-  function toggleBgm(){
-    bgmOn = !bgmOn;
-    lsSet('editd_bgm', bgmOn ? '1' : '0');
-    if (bgmOn){ ensureAudio(); bgmStart(); } else { bgmStop(); }
-    updateSoundBtn();
-    sfx('click');
-  }
+  function bgmIsRunning(){ return !!(bgmEl && !bgmEl.paused); }
   function unlockAudio(){
+    if (!bgmUnlocked){
+      bgmUnlocked = true;
+      bgmPlay(true);                 // 첫 터치/클릭: 부드럽게 페이드인 재생
+    } else if (bgmEl && bgmEl.paused && bgmVol > 0 && !document.hidden && screen !== 'boot'){
+      bgmPlay(false);                // 탭 복귀 등에서 재개
+    }
     ensureAudio();
-    if (bgmOn && !bgmRunning) bgmStart();
+  }
+  function toggleBgm(){ setBgmVol(bgmVol > 0 ? 0 : 70, true); }
+
+  /* ---------- 볼륨 UI (0~100) ---------- */
+  function syncVolUI(){
+    var pairs = [
+      ['tBgmRange', 'tBgmVal', bgmVol], ['lBgmRange', 'lBgmVal', bgmVol],
+      ['tSfxRange', 'tSfxVal', sfxVol], ['lSfxRange', 'lSfxVal', sfxVol]
+    ];
+    for (var i = 0; i < pairs.length; i++){
+      var r = $(pairs[i][0]), b = $(pairs[i][1]), v = pairs[i][2];
+      if (r){ if (String(r.value) !== String(v)) r.value = String(v); r.style.setProperty('--vol', v + '%'); }
+      if (b) b.textContent = String(v);
+    }
+    updateSoundBtn();
+  }
+  function setBgmVol(v, silent){
+    bgmVol = clampInt(v, 0, 100);
+    lsSet('editd_bgm_vol', bgmVol);
+    if (bgmVol <= 0){
+      bgmPause();                    // 0이면 일시정지(음소거)
+    } else if (bgmEl && !bgmEl.paused){
+      clearInterval(bgmFadeTimer); bgmFadeTimer = 0;
+      bgmApplyVolume();              // 재생 중: 실시간 음량 반영
+    } else if (bgmUnlocked && bgmEl && !document.hidden && screen !== 'boot'){
+      bgmPlay(false);
+    }
+    syncVolUI();
+    if (!silent){ ensureAudio(); sfx('click'); }
+  }
+  function setSfxVol(v){
+    sfxVol = clampInt(v, 0, 100);
+    if (sfxVol > 0) lastSfxVol = sfxVol;
+    lsSet('editd_sfx_vol', sfxVol);
+    syncVolUI();
+    if (sfxVol > 0){ ensureAudio(); sfx('tick'); }
+  }
+  function bindVolRange(id, which){
+    var el = $(id);
+    if (!el) return;
+    el.addEventListener('input', function(){
+      if (which === 'bgm'){
+        bgmUnlocked = true;
+        setBgmVol(el.value, true);
+      } else {
+        setSfxVol(el.value);
+      }
+    });
   }
 
-  soundBtn.addEventListener('click', toggleSound);
-  if (setBgm) setBgm.addEventListener('click', toggleBgm);
+  if (soundBtn) soundBtn.addEventListener('click', toggleSound);
   document.addEventListener('pointerdown', unlockAudio, {passive:true});
   document.addEventListener('keydown', unlockAudio);
   // 모든 누를 수 있는 것에는 또렷한 클릭 효과음
@@ -1673,16 +1796,50 @@
     sfx('click');
   }, true);
   document.addEventListener('visibilitychange', function(){
-    if (document.hidden){ bgmStop(); }
-    else if (bgmOn){ ensureAudio(); bgmStart(); }
+    if (document.hidden){
+      bgmPause();                    // 탭 백그라운드 전환 시 일시정지
+    } else if (bgmVol > 0 && bgmUnlocked && screen !== 'boot'){
+      bgmPlay(false);                // 복귀 시 재개
+    }
   });
+  bindVolRange('tBgmRange', 'bgm'); bindVolRange('lBgmRange', 'bgm');
+  bindVolRange('tSfxRange', 'sfx'); bindVolRange('lSfxRange', 'sfx');
 
-  /* ================= #login 움직임 (부유 입자 + 전기 잔광) ================= */
-  var loginFxCtx = loginFxEl ? loginFxEl.getContext('2d') : null;
-  var loginFxW = 0, loginFxH = 0, loginFxDpr = 1, loginFxFrames = 0;
-  var fxMotes = [], fxSparks = [], fxBolt = null, fxNextSparkAt = 0, fxLastTs = 0;
+  /* ================= 고양이 · 부엉이 · 구슬 전기 아우라 (#titleFx · #loginFx 공용) ================= */
+  var SPLASH_IW = 900, SPLASH_IH = 1350, SPLASH_POSX = 0.5, SPLASH_POSY = 0.30;
+
+  // 그림(900×1350) 기준 정규화 좌표 (0~1) — 고양이 · 부엉이 · 컵 · 구슬 위치
+  var FX_CAT = { cx: 0.735, cy: 0.355, rx: 0.205, ry: 0.200 };
+  var FX_OWL = { cx: 0.165, cy: 0.445, rx: 0.155, ry: 0.125 };
+  var FX_HERO = [0.445, 0.660];
+  var FX_BALLS = [
+    [0.445, 0.660], [0.190, 0.605], [0.595, 0.590], [0.700, 0.600],
+    [0.115, 0.745], [0.300, 0.830], [0.590, 0.800], [0.830, 0.770],
+    [0.030, 0.900], [0.785, 0.960]
+  ];
+  var FX_CUPS = [[0.070, 0.590], [0.375, 0.530], [0.885, 0.620]];
+  var FX_AURA = [
+    { nx: FX_CAT.cx, ny: FX_CAT.cy, rx: 0.200, ry: 0.185, gold: true,  phase: 0.0, follow: 'cat' },
+    { nx: FX_OWL.cx, ny: FX_OWL.cy, rx: 0.135, ry: 0.115, gold: false, phase: 1.7, follow: 'owl' },
+    { nx: 0.445, ny: 0.715, rx: 0.200, ry: 0.140, gold: false, phase: 3.1, follow: null },
+    { nx: 0.885, ny: 0.620, rx: 0.090, ry: 0.100, gold: true,  phase: 4.4, follow: null }
+  ];
+
+  // CSS(#title / #login .sway-cat / .sway-owl) 흔들림과 같은 박자 — 번개 아우라도 함께 따라 움직인다
+  var CAT_SWAY_AMP = 7, CAT_SWAY_MS = 3400;
+  var OWL_SWAY_AMP = 5.5, OWL_SWAY_MS = 4400, OWL_SWAY_DELAY = 1600;
+  function catDx(elapsed){ return -CAT_SWAY_AMP * Math.cos(2 * Math.PI * elapsed / CAT_SWAY_MS); }
+  function owlDx(elapsed){ return -OWL_SWAY_AMP * Math.cos(2 * Math.PI * (elapsed + OWL_SWAY_DELAY) / OWL_SWAY_MS); }
+
+  function splashMap(W, H){
+    var sc = Math.max(W / SPLASH_IW, H / SPLASH_IH);
+    var dw = SPLASH_IW * sc, dh = SPLASH_IH * sc;
+    return { ox: (W - dw) * SPLASH_POSX, oy: (H - dh) * SPLASH_POSY, dw: dw, dh: dh, sc: sc };
+  }
+  function fxX(map, nx){ return map.ox + nx * map.dw; }
+  function fxY(map, ny){ return map.oy + ny * map.dh; }
+
   var fxSpriteGold = null, fxSpriteCyan = null;
-
   function makeGlowSprite(r, g, b){
     var c = document.createElement('canvas'); c.width = c.height = 64;
     var x = c.getContext('2d');
@@ -1694,128 +1851,267 @@
     x.fillStyle = grd; x.beginPath(); x.arc(32, 32, 32, 0, Math.PI * 2); x.fill();
     return c;
   }
-  function seedLoginMotes(){
-    var n = Math.round(Math.min(54, Math.max(20, (loginFxW || 360) / 8)));
-    fxMotes = [];
-    for (var i = 0; i < n; i++){
-      fxMotes.push({
-        x: Math.random() * (loginFxW || 360),
-        y: Math.random() * (loginFxH || 640),
-        r: 0.7 + Math.random() * 3.2,
-        sp: 5 + Math.random() * 18,
-        sway: 6 + Math.random() * 22,
+
+  function createSplashFx(canvas){
+    return {
+      canvas: canvas,
+      ctx: canvas ? canvas.getContext('2d') : null,
+      w: 0, h: 0, dpr: 1, frames: 0,
+      lastTs: 0, t0: 0,
+      motes: [], sparks: [], streamers: [], chains: [],
+      nextSparkAt: 0
+    };
+  }
+  var titleFx = createSplashFx(titleFxEl);
+  var loginFx = createSplashFx(loginFxEl);
+
+  function makeStreamer(regId, k, count){
+    var base = k * (Math.PI * 2 / count);
+    return {
+      reg: regId,
+      start: base + Math.random() * 1.1,
+      span: 0.85 + Math.random() * 1.25,
+      speed: (Math.random() < 0.5 ? -1 : 1) * (0.30 + Math.random() * 0.50),
+      pts: [],
+      nextJitter: 0,
+      gold: Math.random() < 0.48
+    };
+  }
+  function seedSplashFx(st){
+    st.motes = [];
+    for (var i = 0; i < 24; i++){
+      st.motes.push({
+        nx: Math.random(), ny: Math.random(),
+        r: 6 + Math.random() * 20,
+        sp: 0.003 + Math.random() * 0.007,
+        sway: 0.003 + Math.random() * 0.008,
         ph: Math.random() * Math.PI * 2,
-        sw: 0.18 + Math.random() * 0.5,
-        a: 0.10 + Math.random() * 0.32,
-        gold: Math.random() < 0.55
+        sw: 0.25 + Math.random() * 0.5,
+        a: 0.05 + Math.random() * 0.11,
+        gold: Math.random() < 0.6
       });
     }
+    st.sparks = [];
+    st.streamers = [];
+    st.chains = [];
+    st.nextSparkAt = 0;
+    var defs = [ ['cat', 5], ['owl', 4], ['hero', 4], ['cupR', 1] ];
+    for (var d = 0; d < defs.length; d++){
+      for (var k = 0; k < defs[d][1]; k++) st.streamers.push(makeStreamer(defs[d][0], k, defs[d][1]));
+    }
   }
-  function resizeLoginFx(){
-    if (!loginFxEl || !loginFxCtx) return;
-    var w = loginFxEl.clientWidth || window.innerWidth || 360;
-    var h = loginFxEl.clientHeight || window.innerHeight || 640;
+  function resizeSplashFx(st){
+    if (!st || !st.canvas || !st.ctx) return;
+    var w = st.canvas.clientWidth || window.innerWidth || 360;
+    var h = st.canvas.clientHeight || window.innerHeight || 640;
     var dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (w === loginFxW && h === loginFxH && dpr === loginFxDpr) return;
-    loginFxW = w; loginFxH = h; loginFxDpr = dpr;
-    loginFxEl.width = Math.max(1, Math.round(w * dpr));
-    loginFxEl.height = Math.max(1, Math.round(h * dpr));
-    try { loginFxCtx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch(e){}
-    seedLoginMotes();
+    if (w === st.w && h === st.h && dpr === st.dpr) return;
+    st.w = w; st.h = h; st.dpr = dpr;
+    st.canvas.width = Math.max(1, Math.round(w * dpr));
+    st.canvas.height = Math.max(1, Math.round(h * dpr));
+    try { st.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch(e){}
+    seedSplashFx(st);
   }
-  function spawnLoginBolt(now){
-    var W = loginFxW || 360, H = loginFxH || 640;
-    var x0 = 8 + Math.random() * (W - 16);
-    var y0 = Math.random() * H * 0.42;
-    var ang = Math.PI * (0.22 + Math.random() * 0.56);
-    var len = 70 + Math.random() * 150;
-    var segs = 5 + Math.floor(Math.random() * 4);
-    var pts = [[x0, y0]], x = x0, y = y0;
-    for (var i = 0; i < segs; i++){
-      x += Math.cos(ang) * (len / segs) + (Math.random() - 0.5) * 22;
-      y += Math.sin(ang) * (len / segs) + (Math.random() - 0.5) * 12;
-      pts.push([x, y]);
+  function buildStreamerPts(sm, now){
+    var n = 15 + Math.floor(Math.random() * 6);
+    var pts = [];
+    for (var i = 0; i <= n; i++){
+      var u = i / n;
+      var ang = sm.start + sm.span * u;
+      var taper = Math.sin(Math.PI * u);
+      var jag = (Math.random() - 0.5) * 0.22 + (Math.random() < 0.13 ? (Math.random() - 0.5) * 0.60 : 0);
+      var rad = 1.0 + jag * (0.35 + 0.65 * taper);
+      pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad]);
     }
-    fxBolt = { pts: pts, t0: now, life: 210 + Math.random() * 240 };
-    var end = pts[pts.length - 1];
-    for (var k = 0; k < 5; k++){
-      fxSparks.push({ x: end[0], y: end[1], vx: (Math.random() - 0.5) * 70, vy: (Math.random() - 0.5) * 70, t0: now, life: 220 + Math.random() * 260 });
-    }
+    sm.pts = pts;
+    sm.nextJitter = now + 65 + Math.random() * 80;
   }
-  function drawLoginFx(ts){
-    if (!loginFxCtx) return;
-    if (!loginFxW || !loginFxH) resizeLoginFx();
+  function strokeElec(g, gold, flick, weight){
+    var w = weight || 1;
+    var cr = gold ? 255 : 130, cg = gold ? 214 : 226, cb = gold ? 120 : 255;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (0.30 * flick).toFixed(3) + ')';
+    g.lineWidth = 11 * w; g.stroke();
+    g.strokeStyle = 'rgba(' + Math.min(255, cr + 0) + ',' + Math.min(255, cg + 26) + ',' + cb + ',' + (0.78 * flick).toFixed(3) + ')';
+    g.lineWidth = 4.2 * w; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,' + (0.98 * flick).toFixed(3) + ')';
+    g.lineWidth = 1.6 * w; g.stroke();
+  }
+  function spawnChain(st, now){
+    var nodes = FX_BALLS;
+    var i = Math.floor(Math.random() * nodes.length);
+    var j = Math.floor(Math.random() * nodes.length);
+    if (i === j) j = (j + 1) % nodes.length;
+    var A = nodes[i], B = nodes[j];
+    var guard = 0;
+    while (Math.hypot(B[0] - A[0], B[1] - A[1]) > 0.34 && guard++ < 9){
+      j = Math.floor(Math.random() * nodes.length);
+      B = nodes[j];
+    }
+    var n = 9 + Math.floor(Math.random() * 4);
+    var dxn = B[0] - A[0], dyn = B[1] - A[1];
+    var len = Math.hypot(dxn, dyn) || 1;
+    var px = -dyn / len, py = dxn / len;
+    var pts = [];
+    for (var k = 0; k <= n; k++){
+      var u = k / n;
+      var env = Math.sin(Math.PI * u);
+      var off = (Math.random() - 0.5) * 0.052 * env + (Math.random() < 0.18 ? (Math.random() - 0.5) * 0.085 * env : 0);
+      pts.push([ A[0] + dxn * u + px * off, A[1] + dyn * u + py * off ]);
+    }
+    st.chains.push({ pts: pts, t0: now, life: 140 + Math.random() * 220, gold: Math.random() < 0.42 });
+  }
+
+  function drawSplashFx(st, ts){
+    if (!st || !st.ctx) return;
+    if (!st.w || !st.h) resizeSplashFx(st);
+    if (!st.w || !st.h) return;
+    var g = st.ctx, W = st.w, H = st.h;
+    if (!st.t0) st.t0 = ts;
+    var elapsed = ts - st.t0;
+    var dt = st.lastTs ? Math.min(0.05, Math.max(0, (ts - st.lastTs) / 1000)) : 0.016;
+    st.lastTs = ts;
+    st.frames++;
+    var map = splashMap(W, H);
+    var dxCat = catDx(elapsed), dxOwl = owlDx(elapsed);
+
     if (!fxSpriteGold){ fxSpriteGold = makeGlowSprite(255, 226, 150); fxSpriteCyan = makeGlowSprite(150, 228, 255); }
-    var dt = fxLastTs ? Math.min(0.05, Math.max(0, (ts - fxLastTs) / 1000)) : 0.016;
-    fxLastTs = ts;
-    var g = loginFxCtx, W = loginFxW, H = loginFxH;
-    loginFxFrames++;
     g.clearRect(0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
 
-    for (var i = 0; i < fxMotes.length; i++){
-      var m = fxMotes[i];
-      m.y -= m.sp * dt;
+    // 1) 은은한 전기 오라 (고양이 · 부엉이 · 구슬 · 컵 주변의 시안/골드 글로우)
+    for (var a = 0; a < FX_AURA.length; a++){
+      var au = FX_AURA[a];
+      var adx = au.follow === 'cat' ? dxCat : au.follow === 'owl' ? dxOwl : 0;
+      var ax = fxX(map, au.nx) + adx, ay = fxY(map, au.ny);
+      var arx = au.rx * map.dw, ary = au.ry * map.dh;
+      var pulse = 0.5 + 0.5 * Math.sin(elapsed / 1000 * 1.9 + au.phase);
+      g.globalAlpha = 0.17 + 0.17 * pulse;
+      var spr = au.gold ? fxSpriteGold : fxSpriteCyan;
+      g.save();
+      g.translate(ax, ay);
+      g.scale((arx * 2.5) / 64, (ary * 2.5) / 64);
+      g.drawImage(spr, -32, -32);
+      g.restore();
+    }
+
+    // 2) 떠다니는 보케 입자
+    for (var i = 0; i < st.motes.length; i++){
+      var m = st.motes[i];
+      m.ny -= m.sp * dt;
       m.ph += m.sw * dt * 2;
-      if (m.y < -14){ m.y = H + 12; m.x = Math.random() * W; }
-      if (m.x < -14) m.x = W + 12; else if (m.x > W + 14) m.x = -12;
-      var px = m.x + Math.sin(m.ph) * m.sway;
-      var pulse = 0.55 + 0.45 * Math.sin(m.ph * 2.1 + i);
-      var size = m.r * 9 * (0.82 + 0.3 * pulse);
-      g.globalAlpha = Math.min(0.9, m.a * (0.5 + 0.7 * pulse));
-      g.drawImage(m.gold ? fxSpriteGold : fxSpriteCyan, px - size / 2, m.y - size / 2, size, size);
+      if (m.ny < -0.06){ m.ny = 1.06; m.nx = Math.random(); }
+      var mx = m.nx * W + Math.sin(m.ph) * m.sway * W;
+      var my = m.ny * H;
+      var mp = 0.55 + 0.45 * Math.sin(m.ph * 2.1 + i);
+      var ms = m.r * 2.1 * (0.82 + 0.30 * mp);
+      g.globalAlpha = Math.min(0.85, m.a * (0.5 + 0.7 * mp));
+      g.drawImage(m.gold ? fxSpriteGold : fxSpriteCyan, mx - ms / 2, my - ms / 2, ms, ms);
     }
+    g.globalAlpha = 1;
 
-    if (!fxNextSparkAt) fxNextSparkAt = ts + 700 + Math.random() * 900;
-    if (ts > fxNextSparkAt){ spawnLoginBolt(ts); fxNextSparkAt = ts + 1600 + Math.random() * 2200; }
-
-    if (fxBolt){
-      var p = (ts - fxBolt.t0) / fxBolt.life;
-      if (p >= 1){ fxBolt = null; }
-      else {
-        var flick = 0.35 + 0.65 * Math.abs(Math.sin((ts - fxBolt.t0) * 0.045));
-        var a = Math.max(0, (1 - p) * flick);
-        var pts = fxBolt.pts;
-        g.lineCap = 'round'; g.lineJoin = 'round';
-        for (var pass = 0; pass < 3; pass++){
-          g.beginPath();
-          g.moveTo(pts[0][0], pts[0][1]);
-          for (var q = 1; q < pts.length; q++) g.lineTo(pts[q][0], pts[q][1]);
-          g.strokeStyle = pass === 0 ? 'rgba(110,215,255,' + (a * 0.45).toFixed(3) + ')'
-                         : pass === 1 ? 'rgba(190,240,255,' + (a * 0.78).toFixed(3) + ')'
-                         : 'rgba(255,255,255,' + a.toFixed(3) + ')';
-          g.lineWidth = pass === 0 ? 9 : pass === 1 ? 3.4 : 1.2;
-          g.stroke();
-        }
-        var end = pts[pts.length - 1];
-        var rad = 26 + 22 * flick;
-        g.globalAlpha = Math.min(1, a * 0.9);
-        g.drawImage(fxSpriteCyan, end[0] - rad, end[1] - rad, rad * 2, rad * 2);
-        g.globalAlpha = 1;
+    // 3) 고양이 · 부엉이 · 구슬 주변을 감고 도는 번개 줄기
+    var regs = {
+      cat:  { cx: fxX(map, FX_CAT.cx) + dxCat, cy: fxY(map, FX_CAT.cy), rx: FX_CAT.rx * map.dw, ry: FX_CAT.ry * map.dh },
+      owl:  { cx: fxX(map, FX_OWL.cx) + dxOwl, cy: fxY(map, FX_OWL.cy), rx: FX_OWL.rx * map.dw, ry: FX_OWL.ry * map.dh },
+      hero: { cx: fxX(map, FX_HERO[0]), cy: fxY(map, FX_HERO[1]), rx: 0.165 * map.dw, ry: 0.135 * map.dh },
+      cupR: { cx: fxX(map, FX_CUPS[2][0]), cy: fxY(map, FX_CUPS[2][1]), rx: 0.080 * map.dw, ry: 0.090 * map.dh }
+    };
+    for (var s = 0; s < st.streamers.length; s++){
+      var sm = st.streamers[s], rg = regs[sm.reg];
+      if (!rg) continue;
+      sm.start += sm.speed * dt;
+      if (!sm.pts.length || ts >= sm.nextJitter) buildStreamerPts(sm, ts);
+      var pts = sm.pts;
+      g.beginPath();
+      for (var p = 0; p < pts.length; p++){
+        var sx2 = rg.cx + pts[p][0] * rg.rx;
+        var sy2 = rg.cy + pts[p][1] * rg.ry;
+        if (p === 0) g.moveTo(sx2, sy2); else g.lineTo(sx2, sy2);
       }
+      var flick = 0.55 + 0.45 * Math.abs(Math.sin(ts * 0.011 + s * 1.7));
+      strokeElec(g, sm.gold, flick, sm.reg === 'owl' ? 0.82 : 1);
     }
 
-    for (var s = fxSparks.length - 1; s >= 0; s--){
-      var sp = fxSparks[s];
-      var lp = (ts - sp.t0) / sp.life;
-      if (lp >= 1){ fxSparks.splice(s, 1); continue; }
-      sp.x += sp.vx * dt; sp.y += sp.vy * dt;
-      sp.vx *= 0.96; sp.vy = sp.vy * 0.96 + 26 * dt;
-      g.globalAlpha = (1 - lp) * 0.9;
-      var ss = 10 + 8 * (1 - lp);
-      g.drawImage(fxSpriteCyan, sp.x - ss / 2, sp.y - ss / 2, ss, ss);
+    // 4) 테이블 위 구슬 · 컵 사이를 잇고 맴도는 번개 줄기 (체인)
+    for (var c = st.chains.length - 1; c >= 0; c--){
+      var ch = st.chains[c];
+      var cp = (ts - ch.t0) / ch.life;
+      if (cp >= 1){ st.chains.splice(c, 1); continue; }
+      var ca = Math.sin(Math.PI * Math.min(1, cp)) * (0.62 + 0.38 * Math.abs(Math.sin(ts * 0.03 + c)));
+      g.beginPath();
+      for (var q = 0; q < ch.pts.length; q++){
+        var qx = fxX(map, ch.pts[q][0]), qy = fxY(map, ch.pts[q][1]);
+        if (q === 0) g.moveTo(qx, qy); else g.lineTo(qx, qy);
+      }
+      strokeElec(g, ch.gold, ca, 0.85);
+    }
+    var chainGuard = 0;
+    while (st.chains.length < 5 && chainGuard++ < 8) spawnChain(st, ts);
+
+    // 5) 튀는 전기 스파크 입자
+    if (ts >= st.nextSparkAt){
+      var pick = Math.random();
+      var snx, sny, follow = null;
+      if (pick < 0.34){ follow = 'cat'; snx = FX_CAT.cx + (Math.random() - 0.5) * 0.34; sny = FX_CAT.cy + (Math.random() - 0.5) * 0.32; }
+      else if (pick < 0.60){ follow = 'owl'; snx = FX_OWL.cx + (Math.random() - 0.5) * 0.27; sny = FX_OWL.cy + (Math.random() - 0.5) * 0.22; }
+      else { var bb = FX_BALLS[Math.floor(Math.random() * FX_BALLS.length)]; snx = bb[0] + (Math.random() - 0.5) * 0.07; sny = bb[1] + (Math.random() - 0.5) * 0.07; }
+      st.sparks.push({ nx: snx, ny: sny, vx: (Math.random() - 0.5) * 0.035, vy: -0.02 - Math.random() * 0.05, t0: ts, life: 380 + Math.random() * 520, gold: Math.random() < 0.5, follow: follow });
+      st.nextSparkAt = ts + 55 + Math.random() * 90;
+    }
+    for (var k = st.sparks.length - 1; k >= 0; k--){
+      var sp = st.sparks[k];
+      var spP = (ts - sp.t0) / sp.life;
+      if (spP >= 1){ st.sparks.splice(k, 1); continue; }
+      sp.nx += sp.vx * dt; sp.ny += sp.vy * dt;
+      sp.vy += 0.02 * dt;
+      var sdx = sp.follow === 'cat' ? dxCat : sp.follow === 'owl' ? dxOwl : 0;
+      var spx = fxX(map, sp.nx) + sdx, spy = fxY(map, sp.ny);
+      var ss = (sp.gold ? 12 : 10) * (1 - 0.5 * spP);
+      g.globalAlpha = (1 - spP) * 0.9;
+      g.drawImage(sp.gold ? fxSpriteGold : fxSpriteCyan, spx - ss / 2, spy - ss / 2, ss, ss);
     }
 
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
+
+  function titleFxLoop(ts){
+    requestAnimationFrame(titleFxLoop);
+    if (screen !== 'title' && screen !== 'loading'){ titleFx.lastTs = 0; return; }
+    drawSplashFx(titleFx, ts);
+  }
   function loginFxLoop(ts){
     requestAnimationFrame(loginFxLoop);
-    if (screen !== 'login'){ fxLastTs = 0; return; }
-    drawLoginFx(ts);
+    if (screen !== 'login'){ loginFx.lastTs = 0; return; }
+    drawSplashFx(loginFx, ts);
   }
+  requestAnimationFrame(titleFxLoop);
   requestAnimationFrame(loginFxLoop);
-  window.addEventListener('resize', function(){ resizeLoginFx(); });
+
+  // 고양이(우측 중상단) · 부엉이(좌측 중단) 오버레이 레이어의 마스크를 그림 좌표에 맞춘다
+  function applySwayMask(imgEl, nx, ny, rxN, ryN){
+    if (!imgEl) return;
+    var W = window.innerWidth || 390, H = window.innerHeight || 844;
+    var map = splashMap(W, H);
+    var cx = fxX(map, nx), cy = fxY(map, ny);
+    var rx = rxN * map.dw, ry = ryN * map.dh;
+    var css = 'radial-gradient(ellipse ' + rx.toFixed(1) + 'px ' + ry.toFixed(1) + 'px at ' + cx.toFixed(1) + 'px ' + cy.toFixed(1) + 'px, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 54%, rgba(0,0,0,.82) 74%, rgba(0,0,0,0) 100%)';
+    imgEl.style.webkitMaskImage = css;
+    imgEl.style.maskImage = css;
+  }
+  function updateSwayMasks(){
+    applySwayMask(titleOwlEl, FX_OWL.cx, FX_OWL.cy, 0.215, 0.165);
+    applySwayMask(titleCatEl, FX_CAT.cx, FX_CAT.cy, 0.255, 0.235);
+    applySwayMask(loginOwlEl, FX_OWL.cx, FX_OWL.cy, 0.215, 0.165);
+    applySwayMask(loginCatEl, FX_CAT.cx, FX_CAT.cy, 0.255, 0.235);
+  }
+  updateSwayMasks();
+  window.addEventListener('resize', function(){
+    updateSwayMasks();
+    resizeSplashFx(titleFx);
+    resizeSplashFx(loginFx);
+  });
 
   /* ================= 게임 나가기 확인 (버튼 · 뒤로가기) ================= */
   var quitModal = $('quitModal');
@@ -4586,14 +4882,23 @@
 
   /* ================= 화면 전환 ================= */
   function showScreen(name){
+    titleEl.classList.toggle('on', name === 'title' || name === 'loading');
+    loadingEl.classList.toggle('on', name === 'loading');
     loginEl.classList.toggle('on', name === 'login');
     lobbyEl.classList.toggle('on', name === 'lobby');
     gameEl.hidden = (name !== 'game');
     screen = name;
     document.documentElement.setAttribute('data-screen', name);
     if (name !== 'lobby') closeSheet(true);
-    if (name === 'login'){ resizeLoginFx(); fxLastTs = 0; }
+    if (name === 'login'){ resizeSplashFx(loginFx); loginFx.t0 = 0; loginFx.lastTs = 0; }
+    if (name === 'title'){ resizeSplashFx(titleFx); titleFx.t0 = 0; titleFx.lastTs = 0; updateSwayMasks(); }
+    if (name !== 'loading') closeTitleOpt();
     syncPaused();
+  }
+
+  function showTitle(){
+    closeStageModal();
+    showScreen('title');
   }
 
   function showLogin(){
@@ -4604,6 +4909,41 @@
     keepInput.checked = true;
     showScreen('login');
     try { if (!nickInput.value) nickInput.focus(); } catch(e){}
+  }
+
+  /* ================= 타이틀 · 로딩 · 타이틀 옵션 ================= */
+  var LOADING_MS = 900;
+  var loadingTimer = 0;
+
+  function startLoading(){
+    if (loadingTimer) return;
+    showScreen('loading');
+    loadingTimer = setTimeout(function(){
+      loadingTimer = 0;
+      // 로그인 유지 계정이 있으면 로비, 없으면 로그인
+      if (autoLogin()){
+        showLobby();
+        showToast('👋 ' + curAcc.nick + ' 자동 로그인', 'info', 1800);
+      } else {
+        showLogin();
+      }
+    }, LOADING_MS);
+  }
+
+  function openTitleOpt(){
+    if (!titleOptModal) return;
+    syncVolUI();
+    titleOptModal.hidden = false;
+    sfx('opt');
+  }
+  function closeTitleOpt(){
+    if (titleOptModal) titleOptModal.hidden = true;
+  }
+  function quitFromTitle(){
+    lsSet(AUTO_KEY, '');
+    curAcc = null;
+    sfx('exit');
+    showToast('자동 로그인을 해제했어요. 앱을 닫으면 종료됩니다.', 'info', 2400);
   }
 
   /* ================= 2단계: #lobby ================= */
@@ -4819,55 +5159,25 @@
   sheetEl.addEventListener('pointerdown', function(e){ if (e.target === sheetEl) closeSheet(); });
 
   // 설정 탭
-  setSound.addEventListener('click', toggleSound);
   setSky.addEventListener('click', cycleSky);
   setLogout.addEventListener('click', function(){ sfx('tap'); doLogout(); });
 
-  /* ================= 0단계: #boot 번개 로딩 ================= */
-  var BOOT_MS = 1400;
-  var bootRaf = 0, bootTimer = 0, bootDone = false;
+  // 타이틀 메인 메뉴 · 타이틀 옵션 모달
+  if (tStartBtn) tStartBtn.addEventListener('click', function(){ sfx('start'); startLoading(); });
+  if (tOptionBtn) tOptionBtn.addEventListener('click', function(){ openTitleOpt(); });
+  if (tQuitBtn) tQuitBtn.addEventListener('click', function(){ quitFromTitle(); });
+  if (tOptOk) tOptOk.addEventListener('click', function(){ closeTitleOpt(); sfx('tap'); });
+  if (titleOptModal) titleOptModal.addEventListener('pointerdown', function(e){ if (e.target === titleOptModal) closeTitleOpt(); });
 
-  if (splashImg){
-    if (splashImg.complete && splashImg.naturalWidth) splashImg.classList.add('is-loaded');
-    else splashImg.addEventListener('load', function(){ splashImg.classList.add('is-loaded'); });
-  }
-
-  function spawnBootSparks(){
-    if (!bootSparks) return;
-    bootSparks.innerHTML = '';
-    var n = 26;
-    for (var i = 0; i < n; i++){
-      var s = document.createElement('i');
-      if (i % 3 === 0) s.className = 'streak';
-      var x = 8 + Math.random() * 84;
-      var y = 6 + Math.random() * 70;
-      var ang = Math.random() * Math.PI * 2;
-      var dist = 24 + Math.random() * 84;
-      s.style.left = x.toFixed(1) + '%';
-      s.style.top = y.toFixed(1) + '%';
-      s.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
-      s.style.setProperty('--dy', (Math.sin(ang) * dist + 14).toFixed(1) + 'px');
-      s.style.setProperty('--rot', (Math.random() * 200 - 100).toFixed(0) + 'deg');
-      s.style.animationDelay = (0.18 + Math.random() * 0.56).toFixed(2) + 's';
-      s.style.animationDuration = (0.5 + Math.random() * 0.5).toFixed(2) + 's';
-      bootSparks.appendChild(s);
-    }
-  }
+  /* ================= 0단계: #boot 번개 인트로 (약 1.2초) ================= */
+  var BOOT_MS = 1200;
+  var bootTimer = 0, bootDone = false;
 
   function finishBoot(){
     if (bootDone) return;
     bootDone = true;
-    cancelAnimationFrame(bootRaf);
     clearTimeout(bootTimer);
-    if (bootPct) bootPct.textContent = '100%';
-    if (bootBarFill) bootBarFill.style.width = '100%';
-    // 냥이키우기 boot()처럼 자동 로그인 체크: 유지된 계정이 있으면 로비, 없으면 로그인
-    if (autoLogin()){
-      showLobby();
-      showToast('👋 ' + curAcc.nick + ' 자동 로그인', 'info', 1800);
-    } else {
-      showLogin();
-    }
+    showTitle();
     if (bootEl){
       bootEl.classList.add('is-out');
       setTimeout(function(){ bootEl.hidden = true; }, 480);
@@ -4878,17 +5188,6 @@
     screen = 'boot';
     document.documentElement.setAttribute('data-screen', 'boot');
     bootDone = false;
-    spawnBootSparks();
-    var t0 = performance.now();
-    function tick(now){
-      if (bootDone) return;
-      var t = Math.min(1, Math.max(0, (now - t0) / (BOOT_MS - 90)));
-      var e = 1 - Math.pow(1 - t, 2.1);
-      if (bootPct) bootPct.textContent = Math.round(e * 100) + '%';
-      if (bootBarFill) bootBarFill.style.width = (e * 100).toFixed(1) + '%';
-      if (t < 1) bootRaf = requestAnimationFrame(tick);
-    }
-    bootRaf = requestAnimationFrame(tick);
     clearTimeout(bootTimer);
     bootTimer = setTimeout(finishBoot, BOOT_MS);
   }
@@ -5098,6 +5397,9 @@
   resizeSky();
   paintSky();
   updateSoundBtn();
+  syncVolUI();
+  bgmApplyVolume();
+  updateSwayMasks();
   updateHud();
   resize();
   loadProfile();
@@ -5117,8 +5419,9 @@
       screen: screen,
       bootDone: bootDone,
       bootHidden: bootEl ? bootEl.hidden : null,
-      bootPct: bootPct ? bootPct.textContent : null,
-      bootBarWidth: bootBarFill ? bootBarFill.style.width : null,
+      titleOn: titleEl ? titleEl.classList.contains('on') : false,
+      loadingOn: loadingEl ? loadingEl.classList.contains('on') : false,
+      titleOptOpen: titleOptModal ? !titleOptModal.hidden : null,
       loginOn: loginEl ? loginEl.classList.contains('on') : false,
       lobbyOn: lobbyEl ? lobbyEl.classList.contains('on') : false,
       gameHidden: gameEl ? gameEl.hidden : null,
@@ -5127,8 +5430,24 @@
       quitAsk: quitAsk,
       quitModalHidden: quitModal ? quitModal.hidden : null,
       gameHistory: gameHistory,
-      audio: { bgm: bgmOn, sfx: !muted, ctxState: ac ? ac.state : null, bgmRunning: bgmRunning },
-      loginFxFrames: loginFxFrames,
+      audio: {
+        bgmVol: bgmVol, sfxVol: sfxVol, bgmOn: bgmVol > 0, sfx: sfxVol > 0,
+        ctxState: ac ? ac.state : null,
+        bgmRunning: bgmIsRunning(), bgmUnlocked: bgmUnlocked,
+        bgmPaused: bgmEl ? bgmEl.paused : null,
+        bgmVolume: bgmEl ? Number(bgmEl.volume.toFixed(2)) : null,
+        bgmTime: bgmEl ? Number(bgmEl.currentTime.toFixed(2)) : null,
+        bgmLoop: bgmEl ? bgmEl.loop : null,
+        bgmSrc: bgmEl ? (bgmEl.currentSrc || bgmEl.src) : null
+      },
+      titleFxFrames: titleFx.frames,
+      loginFxFrames: loginFx.frames,
+      sway: {
+        catTransform: titleCatEl ? getComputedStyle(titleCatEl).transform : null,
+        owlTransform: titleOwlEl ? getComputedStyle(titleOwlEl).transform : null,
+        catMask: titleCatEl ? (titleCatEl.style.maskImage || titleCatEl.style.webkitMaskImage || '') : '',
+        owlMask: titleOwlEl ? (titleOwlEl.style.maskImage || titleOwlEl.style.webkitMaskImage || '') : ''
+      },
       account: curAcc ? { nick: curAcc.nick, best: Object.assign({}, curAcc.best), stage: Object.assign({}, curAcc.stage) } : null,
       accountKeys: Object.keys(accounts),
       autoLogin: lsGet(AUTO_KEY, ''),
@@ -5183,10 +5502,18 @@
     openQuitAsk: function(){ openQuitAsk(); return quitAsk; },
     stayInGame: function(){ stayInGame(); return quitAsk; },
     leaveGame: function(){ leaveGameConfirmed(); return screen; },
-    toggleBgm: function(){ toggleBgm(); return bgmOn; },
-    toggleSfx: function(){ toggleSound(); return !muted; },
-    bgmRunning: function(){ return bgmRunning; },
-    loginFxFrames: function(){ return loginFxFrames; },
+    showTitle: function(){ showTitle(); return screen; },
+    startLoading: function(){ startLoading(); return screen; },
+    openTitleOpt: function(){ openTitleOpt(); return titleOptModal ? !titleOptModal.hidden : null; },
+    closeTitleOpt: function(){ closeTitleOpt(); return titleOptModal ? !titleOptModal.hidden : null; },
+    setBgmVol: function(v){ setBgmVol(v, true); return bgmVol; },
+    setSfxVol: function(v){ setSfxVol(v); return sfxVol; },
+    getVols: function(){ return { bgmVol: bgmVol, sfxVol: sfxVol }; },
+    toggleBgm: function(){ toggleBgm(); return bgmVol > 0; },
+    toggleSfx: function(){ toggleSound(); return sfxVol > 0; },
+    bgmRunning: function(){ return bgmIsRunning(); },
+    titleFxFrames: function(){ return titleFx.frames; },
+    loginFxFrames: function(){ return loginFx.frames; },
     openShare: function(){ openSheet('share'); return sheetOpen; },
     closeShare: function(){ closeSheet(); return sheetOpen; },
     shareUrl: function(){ return shareUrl(); },
