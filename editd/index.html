@@ -2108,7 +2108,7 @@
       var a0 = spin % TAU;
       var a1 = a0 + span;
       var base = 1.032 + f * 0.038;
-      var br = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + seed * 1.15 + f * 2.4));
+      var br = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(t * 1.8 + seed * 1.15 + f * 2.4));
       var pts = orbArcPath(g, cx, cy, rr, base, a0, a1, seed + f * 3.3, t);
       var glow = g.createLinearGradient(pts.x0, pts.y0, pts.x1, pts.y1);
       glow.addColorStop(0, 'rgba(' + c + ',0)');
