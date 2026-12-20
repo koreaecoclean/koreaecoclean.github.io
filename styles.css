@@ -2712,77 +2712,17 @@ button { font-family: inherit; }
   margin: 0;
   border-radius: var(--radius-xl);
   overflow: hidden;
-  background: #0b1526;
+  background: #0a0a0c;
   box-shadow: var(--shadow-md);
-  aspect-ratio: 1 / 1.02;
+  /* 대표 소개 카드 이미지 원본 비율(1440×1712) 그대로 — 글자·얼굴이 잘리지 않도록 contain */
+  aspect-ratio: 1440 / 1712;
 }
 .ceo-card > img {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 22%;
-  transform: scale(1.01);
-  transition: transform 1s var(--ease);
-}
-.ceo-card:hover > img { transform: scale(1.045); }
-.ceo-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(4, 13, 28, 0) 34%, rgba(4, 13, 28, .74) 74%, rgba(4, 13, 28, .96) 100%);
-  pointer-events: none;
-}
-.ceo-seal {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 2;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: .18em;
-  line-height: 1.35;
-  text-align: right;
-  color: rgba(255, 255, 255, .8);
-  background: rgba(6, 18, 38, .38);
-  border: 1px solid rgba(255, 255, 255, .26);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  padding: 7px 10px;
-  border-radius: 10px;
-}
-.ceo-seal b { color: var(--gold-300); font-size: 11.5px; letter-spacing: .12em; }
-.ceo-card figcaption {
-  position: absolute;
-  left: 22px;
-  right: 22px;
-  bottom: 20px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: #fff;
-}
-.ceo-role {
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: .16em;
-  color: var(--gold-300);
-}
-.ceo-card figcaption strong {
-  font-size: clamp(1.35rem, 2vw, 1.6rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.25;
-}
-.ceo-meta { font-size: 12.5px; color: rgba(255, 255, 255, .74); }
-.ceo-certs {
-  margin-top: 7px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(255, 255, 255, .18);
-  font-size: 11px;
-  line-height: 1.6;
-  color: rgba(255, 255, 255, .52);
-  letter-spacing: -0.005em;
+  object-fit: contain;
+  object-position: center;
 }
 
 /* ---------------- 연혁 (다크 섹션) ---------------- */
@@ -3246,8 +3186,6 @@ button { font-family: inherit; }
   .hero-intro .hero-stats li { padding: 11px 10px; }
   .hero-scroll { display: none; }
 
-  .ceo-card { aspect-ratio: 4 / 4.4; }
-
   .timeline { grid-template-columns: 1fr; }
   .timeline li { padding: 0 0 24px 28px; }
   .timeline li::before {
@@ -3286,9 +3224,6 @@ button { font-family: inherit; }
   .hero-stats strong { font-size: .98rem; }
   .hero-stats span { font-size: 10px; }
 
-  .ceo-card { aspect-ratio: 4 / 4.7; }
-  .ceo-card figcaption { left: 18px; right: 18px; bottom: 16px; }
-  .ceo-certs { display: none; }
 
   .video-grid {
     display: flex;
