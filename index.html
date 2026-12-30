@@ -138,6 +138,23 @@
   "url": "https://koreaecoclean.github.io/"
 }
 </script>
+<!-- 지역별 전용 안내 링크 (area/ 페이지) -->
+<style>
+.area-direct { margin-top: clamp(34px, 5vw, 56px); padding-top: clamp(24px, 4vw, 34px); border-top: 1px solid var(--line); }
+.area-direct-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; margin-bottom: 18px; }
+.area-direct-head h3 { font-size: 1.15rem; color: var(--green-900); }
+.area-direct-head p { font-size: .88rem; color: var(--muted); font-weight: 600; }
+.area-direct-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.area-direct-grid a { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; background: #fff; border: 1px solid var(--line-strong); border-radius: 14px; transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease; }
+.area-direct-grid a:hover { border-color: var(--green-500); transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+.area-direct-grid strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .95rem; font-weight: 800; color: var(--green-900); }
+.area-direct-grid span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.area-direct-grid a.is-all { background: var(--green-50); border-color: #cfe0fb; }
+.area-direct-grid a.is-all strong { color: var(--green-700); }
+.area-direct-badge { font-size: .66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--green-100); color: var(--green-700); }
+@media (max-width: 900px) { .area-direct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .area-direct-grid { grid-template-columns: 1fr; } }
+</style>
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 바로가기</a>
@@ -1779,6 +1796,26 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </a>
       </aside>
+    </div>
+
+    <div class="container">
+      <div class="area-direct reveal" data-reveal>
+        <div class="area-direct-head">
+          <h3>지역별 전용 안내 보기</h3>
+          <p>지역 상권과 건물 유형에 맞춘 정기청소 안내입니다.</p>
+        </div>
+        <div class="area-direct-grid">
+          <a class="is-all" href="/area/"><strong>전체 지역 안내</strong><span>서울·인천·경기 서비스 권역</span></a>
+          <a href="/area/yangcheon/"><strong>양천구 <span class="area-direct-badge">본사 거점</span></strong><span>신월동·신정동·목동</span></a>
+          <a href="/area/mokdong/"><strong>목동</strong><span>목동역·오목교역 학원가</span></a>
+          <a href="/area/gangseo/"><strong>강서구</strong><span>마곡·발산·화곡·등촌</span></a>
+          <a href="/area/guro/"><strong>구로구</strong><span>구로디지털단지·신도림·개봉</span></a>
+          <a href="/area/yeongdeungpo/"><strong>영등포구</strong><span>여의도·당산·영등포</span></a>
+          <a href="/area/mapo/"><strong>마포구</strong><span>홍대·상암·합정·공덕</span></a>
+          <a href="/area/geumcheon/"><strong>금천구</strong><span>가산디지털단지·독산·시흥</span></a>
+          <a href="/area/incheon/"><strong>인천</strong><span>부평·주안·구월·송도</span></a>
+        </div>
+      </div>
     </div>
   </section>
 
