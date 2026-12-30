@@ -152,8 +152,14 @@
 .area-direct-grid a.is-all { background: var(--green-50); border-color: #cfe0fb; }
 .area-direct-grid a.is-all strong { color: var(--green-700); }
 .area-direct-badge { font-size: .66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--green-100); color: var(--green-700); }
+.area-direct-groups { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.area-direct-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.area-direct-group-name { flex: none; min-width: 126px; font-size: .8rem; font-weight: 800; color: var(--green-900); }
+.area-direct-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.area-direct-chips a { font-size: .8rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; background: var(--green-50); border: 1px solid #cfe0fb; color: var(--green-700); transition: border-color .2s ease, background .2s ease; }
+.area-direct-chips a:hover { border-color: var(--green-500); background: #fff; }
 @media (max-width: 900px) { .area-direct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .area-direct-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .area-direct-grid { grid-template-columns: 1fr; } .area-direct-group { flex-direction: column; gap: 6px; } .area-direct-group-name { min-width: 0; } }
 </style>
 </head>
 <body>
@@ -1814,6 +1820,52 @@
           <a href="/area/mapo/"><strong>마포구</strong><span>홍대·상암·합정·공덕</span></a>
           <a href="/area/geumcheon/"><strong>금천구</strong><span>가산디지털단지·독산·시흥</span></a>
           <a href="/area/incheon/"><strong>인천</strong><span>부평·주안·구월·송도</span></a>
+        </div>
+        <div class="area-direct-groups" aria-label="권역별 전체 지역 안내">
+          <div class="area-direct-group">
+            <span class="area-direct-group-name">서울 도심·서북권</span>
+            <div class="area-direct-chips">
+              <a href="/area/yongsan/">용산구</a>
+              <a href="/area/jung/">중구</a>
+              <a href="/area/jongno/">종로구</a>
+              <a href="/area/seodaemun/">서대문구</a>
+              <a href="/area/eunpyeong/">은평구</a>
+            </div>
+          </div>
+          <div class="area-direct-group">
+            <span class="area-direct-group-name">서울 강남·동남권</span>
+            <div class="area-direct-chips">
+              <a href="/area/gangnam/">강남구</a>
+              <a href="/area/seocho/">서초구</a>
+              <a href="/area/songpa/">송파구</a>
+              <a href="/area/gangdong/">강동구</a>
+              <a href="/area/dongjak/">동작구</a>
+              <a href="/area/gwanak/">관악구</a>
+            </div>
+          </div>
+          <div class="area-direct-group">
+            <span class="area-direct-group-name">서울 동북권</span>
+            <div class="area-direct-chips">
+              <a href="/area/seongdong/">성동구</a>
+              <a href="/area/gwangjin/">광진구</a>
+              <a href="/area/dongdaemun/">동대문구</a>
+              <a href="/area/jungnang/">중랑구</a>
+              <a href="/area/seongbuk/">성북구</a>
+              <a href="/area/gangbuk/">강북구</a>
+              <a href="/area/dobong/">도봉구</a>
+              <a href="/area/nowon/">노원구</a>
+            </div>
+          </div>
+          <div class="area-direct-group">
+            <span class="area-direct-group-name">인천·경기</span>
+            <div class="area-direct-chips">
+              <a href="/area/bucheon/">부천</a>
+              <a href="/area/gimpo/">김포</a>
+              <a href="/area/ilsan/">일산</a>
+              <a href="/area/goyang/">고양</a>
+              <a href="/area/paju/">파주</a>
+            </div>
+          </div>
         </div>
       </div>
     </div>

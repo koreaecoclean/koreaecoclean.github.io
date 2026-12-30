@@ -606,6 +606,96 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .a-badge-soft { background: var(--sky-100); color: var(--blue-700); }
 
+/* ---------- 권역별 그룹 안내 (허브·지역 페이지 공통) ---------- */
+.a-hero-keywords {
+  margin-top: 16px;
+  font-size: .86rem;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, .74);
+  max-width: 860px;
+}
+.a-hero-keywords strong {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(242, 201, 107, .18);
+  border: 1px solid rgba(242, 201, 107, .38);
+  color: var(--gold-300);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.a-groups { display: flex; flex-direction: column; gap: clamp(30px, 4vw, 46px); }
+.a-group { scroll-margin-top: 90px; }
+.a-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 18px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.a-group-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.14rem;
+  color: var(--navy-900);
+}
+.a-group-head h3::before {
+  content: "";
+  width: 5px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--blue-600);
+}
+.a-group-head p {
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.a-subhead {
+  margin: clamp(26px, 3.5vw, 36px) 0 14px;
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--navy-900);
+}
+.a-area-link.a-group-link { background: var(--sky-50); border-color: #cfe0fb; }
+.a-area-link.a-group-link strong { color: var(--blue-700); }
+
+/* ---------- 자주 찾는 청소 분야 키워드 칩 ---------- */
+.a-keyword-block {
+  margin: 0 0 clamp(22px, 3vw, 30px);
+  padding: 18px 20px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.a-keyword-title {
+  font-size: .92rem;
+  font-weight: 800;
+  color: var(--navy-900);
+  margin-bottom: 10px;
+}
+.a-keyword-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.a-keyword-chips li {
+  font-size: .82rem;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
 /* ---------- 하단 CTA ---------- */
 .a-cta {
   position: relative;
@@ -800,6 +890,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .a-footer-info dt { width: auto; }
   .a-cta-actions .a-btn { flex: 1 1 100%; }
   .a-hero-actions .a-btn { flex: 1 1 auto; }
+  .a-keyword-block { padding: 15px 14px; }
+  .a-keyword-chips li { font-size: .78rem; padding: 5px 11px; }
 }
 
 @media (max-width: 400px) {
