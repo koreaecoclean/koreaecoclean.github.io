@@ -1,3 +1,18 @@
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /admin
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin/
+Disallow: /admin
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin/
+Disallow: /admin
+
 User-agent: *
 Allow: /
 Disallow: /admin/

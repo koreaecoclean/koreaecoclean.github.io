@@ -1,0 +1,99 @@
+# 코리아 에코크린 (KOREA ECOCLEAN)
+
+> 서울 전역·인천·경기 일부(부천, 일산, 김포, 고양, 파주)에서 사무실·병원·상가 정기청소를 직접 방문해 관리하는 청소 전문 업체입니다. 서울 양천구 신월동 본사를 거점으로 고정팀이 정기 관리하며, 무료 방문견적을 받을 수 있습니다.
+
+## 기본 정보
+
+- 상호: 코리아 에코크린(KOREA ECOCLEAN)
+- 대표: 채종병
+- 사업자등록번호: 281-46-00169
+- 개업일: 2016년 3월 3일
+- 주소: 서울특별시 양천구 남부순환로36길 30, 1층 B01호 상가 (신월동, 행운연립)
+- 대표 전화/문자: 0507-1317-8369
+- 팩스: 0504-037-8369
+- 이메일: koreaecoclean@naver.com
+- 공식 웹사이트: https://koreaecoclean.github.io/
+- 영업시간: 평일 오전 6시~오후 6시 현장 관리 · 상담은 365일 24시간 접수 · 새벽·야간 작업 가능
+- 견적 안내: 방문견적은 무료이며, 공간 종류와 규모·원하는 관리 주기를 알려 주면 대표가 직접 현장을 확인한 뒤 작업 범위와 견적서를 정리합니다.
+- 관리 지역: 서울 전지역, 인천, 경기(부천, 일산, 김포, 고양, 파주), 인근 지역은 상담 시 확인
+- 운영 방식: 담당 팀 고정 배정(부부팀, 2인1팀, 3인1팀), 전후 사진과 일일 보고서로 관리, 친환경 약품 사용
+
+## 주요 서비스 (12개 업종 정기청소)
+
+- 사무실 정기청소
+- 병원·클리닉 청소
+- 학원·교육시설 청소
+- 식당·레스토랑 청소
+- 목욕탕·사우나 청소
+- 헬스장·피트니스 청소
+- 호텔·숙박시설 청소
+- 와인바·라운지 청소
+- 수영장·워터존 청소
+- 테라스 Bar 청소
+- 건물 관리·공용부 청소
+- 계단·화장실 청소
+
+## 공식 안내 페이지
+
+- [코리아 에코크린 홈페이지](https://koreaecoclean.github.io/): 회사 소개, 12개 업종별 정기청소 안내, 작업 현장 영상·사진, 현장 소식, 자주 묻는 질문(FAQ), 무료 방문견적·예약 상담 신청
+- [지역별 정기청소 안내](https://koreaecoclean.github.io/area/): 서울 25개 자치구와 인천, 경기(부천·김포·일산·고양·파주) 32개 지역의 상권·건물 유형별 정기청소 안내
+
+## 지역별 전용 안내
+
+### 서울 서남권
+
+- [양천구](https://koreaecoclean.github.io/area/yangcheon/): 신월동·신정동·목동 — 본사(신월동) 거점. 사무실·상가·학원·의원 정기청소
+- [목동](https://koreaecoclean.github.io/area/mokdong/): 목동역·오목교역 학원가 — 학원·사무실·의원 정기청소
+- [강서구](https://koreaecoclean.github.io/area/gangseo/): 마곡·발산·화곡·등촌 — 사무실·병원·상가 정기청소
+- [구로구](https://koreaecoclean.github.io/area/guro/): 구로디지털단지·신도림·개봉 — 사무실·지식산업센터·계단·공용부 정기청소
+- [금천구](https://koreaecoclean.github.io/area/geumcheon/): 가산디지털단지·독산·시흥 — 사무실·지식산업센터 정기청소
+- [영등포구](https://koreaecoclean.github.io/area/yeongdeungpo/): 여의도·당산·영등포 — 사무실·빌딩 정기청소
+
+### 서울 도심·서북권
+
+- [마포구](https://koreaecoclean.github.io/area/mapo/): 홍대·상암·합정·공덕 — 사무실·상가 정기청소
+- [용산구](https://koreaecoclean.github.io/area/yongsan/): 용산·삼각지·이태원·한남 — 사무실·상가·병원 정기청소
+- [중구](https://koreaecoclean.github.io/area/jung/): 명동·을지로·시청·충무로 — 사무실·상가·병원 정기청소
+- [종로구](https://koreaecoclean.github.io/area/jongno/): 광화문·종로·인사동·대학로 — 사무실·상가·학원 정기청소
+- [서대문구](https://koreaecoclean.github.io/area/seodaemun/): 신촌·이대·홍제·연희 — 사무실·상가·학원 정기청소
+- [은평구](https://koreaecoclean.github.io/area/eunpyeong/): 연신내·불광·응암·은평뉴타운 — 사무실·상가·병원 정기청소
+
+### 서울 강남·동남권
+
+- [강남구](https://koreaecoclean.github.io/area/gangnam/): 역삼·테헤란로·선릉·삼성·압구정 — 사무실·병원·상가 정기청소
+- [서초구](https://koreaecoclean.github.io/area/seocho/): 서초·교대·반포·양재·방배 — 사무실·병원·상가 정기청소
+- [송파구](https://koreaecoclean.github.io/area/songpa/): 잠실·문정·가락·방이 — 사무실·상가·지식산업센터 정기청소
+- [강동구](https://koreaecoclean.github.io/area/gangdong/): 천호·길동·명일·고덕 — 사무실·상가·학원 정기청소
+- [동작구](https://koreaecoclean.github.io/area/dongjak/): 사당·노량진·상도·대방 — 사무실·학원·상가 정기청소
+- [관악구](https://koreaecoclean.github.io/area/gwanak/): 서울대입구·신림·봉천 — 사무실·상가·학원 정기청소
+
+### 서울 동북권
+
+- [성동구](https://koreaecoclean.github.io/area/seongdong/): 성수·왕십리·옥수·금호 — 사무실·지식산업센터·상가 정기청소
+- [광진구](https://koreaecoclean.github.io/area/gwangjin/): 건대·구의·강변·중곡 — 사무실·상가·학원 정기청소
+- [동대문구](https://koreaecoclean.github.io/area/dongdaemun/): 청량리·제기·회기·장안 — 사무실·상가·학원 정기청소
+- [중랑구](https://koreaecoclean.github.io/area/jungnang/): 상봉·면목·중화·신내 — 사무실·상가·학원 정기청소
+- [성북구](https://koreaecoclean.github.io/area/seongbuk/): 성신여대·안암·길음·성북동 — 사무실·상가·학원 정기청소
+- [강북구](https://koreaecoclean.github.io/area/gangbuk/): 수유·미아·번동·우이 — 사무실·상가·학원 정기청소
+- [도봉구](https://koreaecoclean.github.io/area/dobong/): 창동·쌍문·방학·도봉산 — 사무실·상가·학원 정기청소
+- [노원구](https://koreaecoclean.github.io/area/nowon/): 노원·중계·상계·하계 — 사무실·학원·병원 정기청소
+
+### 인천·경기
+
+- [인천](https://koreaecoclean.github.io/area/incheon/): 부평·주안·구월·송도 — 사무실·상가·병원 정기청소
+- [부천](https://koreaecoclean.github.io/area/bucheon/): 중동·상동·송내·부천역 — 사무실·상가·병원 정기청소
+- [김포](https://koreaecoclean.github.io/area/gimpo/): 구래·마산·풍무·사우 — 사무실·상가·학원 정기청소
+- [일산](https://koreaecoclean.github.io/area/ilsan/): 정발산·주엽·마두·백석 — 사무실·상가·병원 정기청소
+- [고양](https://koreaecoclean.github.io/area/goyang/): 화정·행신·삼송·원당 — 사무실·상가·병원 정기청소
+- [파주](https://koreaecoclean.github.io/area/paju/): 운정·교하·금촌·출판도시 — 사무실·상가·학원 정기청소
+
+## 공식 채널
+
+- 카카오톡 채널 상담: https://pf.kakao.com/_lzxoKb/chat
+- 인스타그램: https://www.instagram.com/koreaecoclean/
+- 유튜브: https://www.youtube.com/@koreaecoclean
+- 네이버 블로그(본사): https://blog.naver.com/chaejb1986
+- 네이버 블로그 2: https://blog.naver.com/koreaecoclean
+- 네이버 블로그 3: https://blog.naver.com/na0193
+- 페이스북: https://www.facebook.com/profile.php?id=61595573031108
+- 네이버 지도(신월동 본사): https://map.naver.com/p/search/%EC%84%9C%EC%9A%B8%20%EC%96%91%EC%B2%9C%EA%B5%AC%20%EB%82%A8%EB%B6%80%EC%88%9C%ED%99%98%EB%A1%9C36%EA%B8%B8%2030
