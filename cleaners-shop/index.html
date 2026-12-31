@@ -1,0 +1,2238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1B2224">
+  <meta name="description" content="청소부의 쇼핑몰 — 현장 요원 전용 보급품 도감. 청소 전문가가 실제 현장에서 쓰는 세제·장비를 등급 코드(GREEN·BLUE·AMBER·RED)로 소개하는 쿠팡 파트너스 링크 허브 (로컬 초안).">
+  <title>청소부의 쇼핑몰 — 현장 요원 전용 보급품 도감</title>
+  <!--
+    [로컬 초안 안내]
+    1. 이 파일은 대표님 확인용 초안입니다. 아직 어디에도 배포하지 마세요.
+    2. 배포 전 아래 8개 카드의 href를 실제 쿠팡 파트너스 링크로 바꿔 주세요.
+         href="#replace-link-1"  →  href="https://link.coupang.com/a/..."
+         1번 ~ 8번 동일 (각 카드의 '보급 받기' 링크 한 곳만 바꾸면 됩니다)
+    3. 링크를 바꾸면 카드의 DRAFT 표시와 하단 초안 상태 표시가 자동으로 사라지고,
+       상세 브리핑 모달의 '보급 받기' 버튼에도 같은 링크가 자동으로 연결됩니다.
+    4. 외부 드라마 로고·포스터·배우 사진은 전혀 사용하지 않았습니다. (분위기·색감·타이포 오마주)
+  -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #1B2224;
+      --bg-2: #1E2628;
+      --panel: #232C2E;
+      --panel-2: #1F282A;
+      --line: rgba(170, 190, 192, 0.16);
+      --line-strong: rgba(180, 198, 200, 0.32);
+      --text: #E7EDEB;
+      --muted: #9DADA8;
+      --dim: #83938E;
+
+      --green: #55D6A6;
+      --green-rgb: 85, 214, 166;
+      --blue: #6DBBE4;
+      --blue-rgb: 109, 187, 228;
+      --amber: #E9B15E;
+      --amber-rgb: 233, 177, 94;
+      --red: #E8737F;
+      --red-rgb: 232, 115, 127;
+
+      --font-sans: "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
+      --font-mono: "Space Mono", "JetBrains Mono", "Noto Sans Mono CJK KR", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    [hidden] { display: none !important; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 64px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection { background: var(--green); color: #04110C; }
+
+    .mono { font-family: var(--font-mono); }
+
+    a { color: inherit; }
+
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+    /* ── 전역 노이즈 + 미세 스캔라인 텍스처 ───────────────────── */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      opacity: 0.05;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
+    }
+
+    .site { position: relative; z-index: 1; }
+
+    .wrap { width: min(1200px, calc(100% - 48px)); margin-inline: auto; }
+
+    /* ── 입장 스캔 (0.8초 이내, 클릭 막지 않음) ───────────────── */
+    .boot {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: #070A0B;
+      pointer-events: none;
+      animation: bootOut 0.28s ease 0.52s forwards;
+    }
+    .boot i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(59, 240, 164, 0.95), transparent);
+      box-shadow: 0 0 26px rgba(59, 240, 164, 0.7);
+      animation: scan 0.55s cubic-bezier(0.3, 0.6, 0.4, 1) forwards;
+    }
+    .boot span {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.32em;
+      color: rgba(59, 240, 164, 0.85);
+      white-space: nowrap;
+    }
+    @keyframes scan { from { top: 0; } to { top: 100%; } }
+    @keyframes bootOut { to { opacity: 0; visibility: hidden; } }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: none; }
+    }
+    .reveal { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+    .d1 { animation-delay: 0.18s; }
+    .d2 { animation-delay: 0.26s; }
+    .d3 { animation-delay: 0.34s; }
+    .d4 { animation-delay: 0.42s; }
+    .d5 { animation-delay: 0.50s; }
+    .d6 { animation-delay: 0.58s; }
+
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(59, 240, 164, 0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(59, 240, 164, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(59, 240, 164, 0); }
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 상단 고정 보안 고지 바 (공정위 대가성 문구) ──────────── */
+    .disclosure {
+      position: sticky;
+      top: 0;
+      z-index: 70;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 8px 16px;
+      background: rgba(8, 11, 12, 0.94);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line-strong);
+      box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.8);
+    }
+    .disclosure__text {
+      margin: 0;
+      max-width: 1200px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #BCC9C5;
+      letter-spacing: -0.01em;
+      text-align: center;
+    }
+    .disclosure__tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      color: var(--amber);
+      padding: 1px 6px;
+      margin-right: 4px;
+      border: 1px solid rgba(255, 176, 58, 0.5);
+      background: rgba(255, 176, 58, 0.08);
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    /* ── 히어로 ─────────────────────────────────────────────── */
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+
+    .hero__bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(720px 480px at 82% 22%, rgba(59, 240, 164, 0.11), transparent 62%),
+        radial-gradient(620px 460px at 4% 100%, rgba(79, 200, 255, 0.08), transparent 60%),
+        linear-gradient(180deg, #090C0D 0%, #0C1113 48%, #0A0D0E 100%);
+    }
+    .hero__bg::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(160, 190, 190, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(160, 190, 190, 0.06) 1px, transparent 1px);
+      background-size: 54px 54px;
+      -webkit-mask-image: radial-gradient(ellipse 85% 80% at 62% 42%, #000 20%, transparent 78%);
+      mask-image: radial-gradient(ellipse 85% 80% at 62% 42%, #000 20%, transparent 78%);
+    }
+    .hero__bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0, 0, 0, 0.6) 100%);
+    }
+
+    .hero__ghost {
+      position: absolute;
+      right: -0.02em;
+      bottom: 46px;
+      font-size: clamp(70px, 12vw, 180px);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      color: transparent;
+      -webkit-text-stroke: 1px rgba(255, 255, 255, 0.05);
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .hero__side {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      writing-mode: vertical-rl;
+      font-size: 10px;
+      letter-spacing: 0.34em;
+      color: rgba(150, 170, 170, 0.34);
+      pointer-events: none;
+      user-select: none;
+    }
+    @media (max-width: 1400px) { .hero__side { display: none; } }
+
+    .hero__inner {
+      position: relative;
+      width: min(1200px, calc(100% - 48px));
+      margin-inline: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+      gap: 56px;
+      align-items: center;
+      padding: 72px 0 58px;
+      min-height: clamp(560px, calc(100vh - 110px), 800px);
+    }
+
+    .hero__eyebrow {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      color: var(--green);
+    }
+    .hero__eyebrow::before {
+      content: "";
+      width: 26px;
+      height: 1px;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(59, 240, 164, 0.7);
+    }
+
+    .hero__status { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: #C9D5D1;
+      border: 1px solid var(--line-strong);
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    .status--open {
+      color: #9BF7CE;
+      border-color: rgba(59, 240, 164, 0.42);
+      background: rgba(59, 240, 164, 0.07);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+    }
+    .status--open i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 1.8s infinite;
+    }
+
+    .hero h1 {
+      margin: 20px 0 0;
+      font-size: clamp(3.5rem, 7.2vw, 6rem);
+      font-weight: 900;
+      line-height: 1.02;
+      letter-spacing: -0.055em;
+      color: #F3F7F5;
+    }
+    .h1-top {
+      display: block;
+      font-size: 0.52em;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: #C3D0CC;
+    }
+    .h1-big {
+      display: inline-block;
+      background: linear-gradient(180deg, #FFFFFF 8%, #C9D4D0 52%, #7C8A86 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 28px rgba(59, 240, 164, 0.16));
+    }
+    .h1-big::after {
+      content: "";
+      display: inline-block;
+      width: 0.12em;
+      height: 0.76em;
+      margin-left: 0.07em;
+      vertical-align: -0.03em;
+      background: var(--green);
+      box-shadow: 0 0 18px rgba(59, 240, 164, 0.7);
+      animation: blink 1.3s steps(2) infinite;
+    }
+
+    .hero__quote {
+      margin: 24px 0 0;
+      max-width: 29em;
+      padding: 2px 0 2px 18px;
+      border-left: 2px solid var(--green);
+      font-size: clamp(1rem, 1.45vw, 1.2rem);
+      line-height: 1.68;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: #C6D2CE;
+    }
+    .hero__quote strong { color: #FFFFFF; font-weight: 700; }
+
+    .hero__cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+      padding: 0 24px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.18s ease, filter 0.18s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary {
+      background: var(--green);
+      color: #03110B;
+      box-shadow: 0 0 0 1px rgba(59, 240, 164, 0.4), 0 14px 34px -12px rgba(59, 240, 164, 0.55);
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    }
+    .btn--primary:hover { filter: brightness(1.08); }
+    .btn--ghost {
+      background: rgba(255, 255, 255, 0.03);
+      border-color: var(--line-strong);
+      color: var(--text);
+    }
+    .btn--ghost:hover { border-color: rgba(59, 240, 164, 0.6); color: #FFFFFF; background: rgba(59, 240, 164, 0.06); }
+
+    /* ── 창고 터미널 HUD ─────────────────────────────────────── */
+    .hud {
+      position: relative;
+      padding: 22px 22px 20px;
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 34%),
+        linear-gradient(180deg, #11181B 0%, #0C1113 100%);
+      box-shadow: 0 34px 70px -34px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .bolt {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #7E9095, #2B363A 65%, #151C1F);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    }
+    .bolt--tl { top: 8px; left: 8px; }
+    .bolt--tr { top: 8px; right: 8px; }
+    .bolt--bl { bottom: 8px; left: 8px; }
+    .bolt--br { bottom: 8px; right: 8px; }
+
+    .hud__top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--muted);
+    }
+    .hud__online { display: inline-flex; align-items: center; gap: 6px; color: var(--green); }
+    .hud__online i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 1.8s infinite; }
+
+    .hud__main { display: flex; align-items: center; gap: 22px; padding: 16px 4px 14px; }
+
+    .dial { position: relative; width: 134px; height: 134px; flex: none; color: var(--green); }
+    .dial svg { width: 100%; height: 100%; display: block; }
+    .dial__spin { transform-origin: 60px 60px; animation: spin 30s linear infinite; }
+    .dial__mark {
+      position: absolute;
+      left: 50%;
+      top: 1px;
+      width: 2px;
+      height: 12px;
+      margin-left: -1px;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(59, 240, 164, 0.8);
+    }
+    .dial__core {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.15;
+      text-align: center;
+    }
+    .dial__core span { font-size: 8px; letter-spacing: 0.2em; color: var(--muted); }
+    .dial__core b { font-size: 20px; letter-spacing: 0.06em; color: var(--green); }
+
+    .hud__rows { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; gap: 8px; }
+    .hud__rows li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed rgba(148, 168, 172, 0.18);
+    }
+    .hud__rows li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .hud__rows span { font-size: 10px; letter-spacing: 0.14em; color: var(--dim); white-space: nowrap; }
+    .hud__rows b { font-size: 15px; font-weight: 700; color: #E6EEEC; white-space: nowrap; }
+    .hud__rows b.is-amber { color: var(--amber); }
+    .hud__rows b.is-done { color: var(--green); }
+
+    .hud__bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 4px 0;
+      border-top: 1px solid var(--line);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      color: var(--dim);
+    }
+    .hud__progress { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; flex: 1; }
+    .hud__progress i { height: 6px; border-radius: 1px; background: rgba(255, 255, 255, 0.08); }
+    .hud__progress i.on { background: var(--green); box-shadow: 0 0 8px rgba(59, 240, 164, 0.6); }
+
+    /* ── 히어로 하단 등급 스트립 ─────────────────────────────── */
+    .hero__strip { position: relative; border-top: 1px solid var(--line); background: rgba(8, 11, 12, 0.6); }
+    .hero__strip ul {
+      width: min(1200px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 10px 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 28px;
+      align-items: center;
+      min-height: 44px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+    .hero__strip li { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .hero__strip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+    .c-green { --c: var(--green); }
+    .c-blue { --c: var(--blue); }
+    .c-amber { --c: var(--amber); }
+    .c-red { --c: var(--red); }
+
+    /* ── 공통 섹션 헤더 ──────────────────────────────────────── */
+    .sec-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 28px; flex-wrap: wrap; }
+    .sec-kicker { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.2em; color: var(--green); }
+    .sec-title { margin: 10px 0 0; font-size: clamp(1.7rem, 3.2vw, 2.5rem); font-weight: 900; letter-spacing: -0.04em; line-height: 1.15; color: #FFFFFF; }
+    .sec-title span { color: var(--green); }
+    .sec-desc { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+    .sec-desc b { color: #DCE6E3; font-weight: 700; }
+
+    /* ── 보급품 도감 (필터 + 검색 + 카드) ────────────────────── */
+    .armory { padding: 84px 0 76px; border-bottom: 1px solid var(--line); position: relative; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      flex-wrap: wrap;
+      margin-top: 34px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 2px 2px 4px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 0 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.05em;
+      color: #A9B7B3;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .tab span { font-family: var(--font-sans); font-size: 11px; letter-spacing: -0.01em; color: var(--muted); }
+    .tab i { width: 6px; height: 6px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 6px var(--tc); }
+    .tab:hover { color: #FFFFFF; border-color: var(--line-strong); }
+    .tab.is-active {
+      background: rgba(var(--tc-rgb), 0.13);
+      border-color: var(--tc);
+      color: #FFFFFF;
+      box-shadow: 0 0 22px -8px var(--tc);
+    }
+    .tab.is-active span { color: #DCE6E3; }
+    .tab[data-filter="all"]   { --tc: #E8EEEC; --tc-rgb: 232, 238, 236; }
+    .tab[data-filter="green"] { --tc: var(--green); --tc-rgb: var(--green-rgb); }
+    .tab[data-filter="blue"]  { --tc: var(--blue);  --tc-rgb: var(--blue-rgb); }
+    .tab[data-filter="amber"] { --tc: var(--amber); --tc-rgb: var(--amber-rgb); }
+    .tab[data-filter="red"]   { --tc: var(--red);   --tc-rgb: var(--red-rgb); }
+
+    .search {
+      flex: 1 1 240px;
+      max-width: 340px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 10px 0 12px;
+      background: #0C1113;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .search:focus-within { border-color: rgba(59, 240, 164, 0.6); box-shadow: 0 0 0 3px rgba(59, 240, 164, 0.1); }
+    .search__prompt { color: var(--green); font-size: 13px; line-height: 1; }
+    .search input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 0;
+      background: transparent;
+      border: 0;
+      outline: 0;
+      color: #EAF1EE;
+      font: inherit;
+      font-size: 13px;
+    }
+    .search input::placeholder { color: #5D6D68; }
+    .search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+    .search__clear {
+      border: 0;
+      background: transparent;
+      color: var(--dim);
+      font-size: 17px;
+      line-height: 1;
+      padding: 6px;
+      cursor: pointer;
+    }
+    .search__clear:hover { color: #FFFFFF; }
+
+    .resultbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 22px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+    .resultbar p { margin: 0; }
+    .resultbar__hint { color: var(--dim); letter-spacing: 0.03em; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 22px;
+    }
+
+    .empty {
+      margin: 28px 0 0;
+      padding: 38px 16px;
+      text-align: center;
+      border: 1px dashed var(--line-strong);
+      border-radius: 4px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .empty p { margin: 0 0 14px; }
+    .empty button {
+      min-height: 38px;
+      padding: 0 16px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #03110B;
+      background: var(--green);
+      border: 0;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    /* ── 등급 코드 컬러 ──────────────────────────────────────── */
+    .code-green { --code: var(--green); --code-rgb: var(--green-rgb); }
+    .code-blue  { --code: var(--blue);  --code-rgb: var(--blue-rgb); }
+    .code-amber { --code: var(--amber); --code-rgb: var(--amber-rgb); }
+    .code-red   { --code: var(--red);   --code-rgb: var(--red-rgb); }
+
+    /* ── 보급품 카드 ─────────────────────────────────────────── */
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #12191C 0%, var(--panel-2) 100%);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      z-index: 2;
+      background: linear-gradient(90deg, var(--code), transparent 72%);
+    }
+    .card:hover, .card:focus-visible {
+      transform: translateY(-4px);
+      border-color: rgba(var(--code-rgb), 0.55);
+      box-shadow: 0 24px 44px -24px rgba(var(--code-rgb), 0.45), 0 0 0 1px rgba(var(--code-rgb), 0.16);
+    }
+    .card:focus-visible { outline: none; }
+
+    .card__thumb {
+      position: relative;
+      height: 122px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(120% 130% at 86% 12%, rgba(var(--code-rgb), 0.2), transparent 56%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px),
+        #0B1012;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card__meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card__id { font-size: 11px; letter-spacing: 0.16em; color: #AEBDB8; }
+    .card__code {
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      padding: 3px 7px;
+      color: var(--code);
+      border: 1px solid rgba(var(--code-rgb), 0.55);
+      background: rgba(var(--code-rgb), 0.1);
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    .card__icon {
+      position: absolute;
+      right: 12px;
+      bottom: 8px;
+      width: 72px;
+      height: 72px;
+      color: var(--code);
+      opacity: 0.92;
+      filter: drop-shadow(0 0 14px rgba(var(--code-rgb), 0.45));
+      transition: transform 0.3s ease;
+    }
+    .card:hover .card__icon { transform: scale(1.06) rotate(-2deg); }
+    .card__draft {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 0;
+      font-size: 9px;
+      letter-spacing: 0.09em;
+      color: #FFB84D;
+      white-space: nowrap;
+    }
+    .card__draft::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #FFB84D;
+      box-shadow: 0 0 8px #FFB84D;
+    }
+
+    .card__body { display: flex; flex-direction: column; flex: 1; padding: 14px 15px 15px; }
+    .card__kicker { margin: 0; font-size: 9.5px; letter-spacing: 0.18em; color: var(--dim); }
+    .card__name { margin: 5px 0 0; font-size: 18px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.3; color: #FFFFFF; }
+    .card__role { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+    .card__tip {
+      margin: 12px 0 0;
+      padding: 9px 11px;
+      border-left: 2px solid rgba(var(--code-rgb), 0.75);
+      border-radius: 0 3px 3px 0;
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #CBD6D2;
+    }
+    .card__tip cite {
+      display: block;
+      margin-top: 5px;
+      font-style: normal;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+    }
+    .card__warn {
+      display: flex;
+      gap: 6px;
+      margin: 11px 0 0;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #FFC97A;
+      letter-spacing: -0.01em;
+    }
+    .card__warn span { flex: none; font-size: 8px; line-height: 2.1; color: var(--amber); }
+
+    .gauges { display: grid; gap: 6px; margin-top: 12px; }
+    .gauge {
+      display: grid;
+      grid-template-columns: 40px 1fr 28px;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .gauge__bars { display: flex; gap: 3px; }
+    .gauge__bars i { flex: 1; height: 5px; border-radius: 1px; background: rgba(255, 255, 255, 0.08); }
+    .gauge__bars i.on { background: var(--code); box-shadow: 0 0 8px rgba(var(--code-rgb), 0.55); }
+    .gauge b { text-align: right; font-weight: 600; color: #D5E0DC; }
+
+    .card__foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: auto;
+      padding-top: 13px;
+      border-top: 1px dashed var(--line);
+    }
+    .card__body .gauges { margin-bottom: 14px; }
+    .card__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #05100C;
+      background: var(--code);
+      border-radius: 2px;
+      text-decoration: none;
+      box-shadow: 0 10px 24px -12px rgba(var(--code-rgb), 0.7);
+      transition: filter 0.18s ease, transform 0.18s ease;
+      position: relative;
+      z-index: 3;
+    }
+    .card__cta:hover { filter: brightness(1.1); }
+    .card__cta:active { transform: translateY(1px); }
+    .card__more { font-size: 9.5px; letter-spacing: 0.08em; color: var(--dim); white-space: nowrap; }
+
+    /* ── 삼촌의 3가지 철칙 ───────────────────────────────────── */
+    .rules { padding: 84px 0 84px; border-bottom: 1px solid var(--line); position: relative; }
+    .rules__grid {
+      list-style: none;
+      margin: 36px 0 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .rule {
+      --rc: var(--amber);
+      --rc-rgb: var(--amber-rgb);
+      position: relative;
+      padding: 28px 24px 24px;
+      background: linear-gradient(180deg, #12191C 0%, #0D1214 100%);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .rule::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--rc), transparent 75%);
+    }
+    .rule__ghost {
+      position: absolute;
+      right: 14px;
+      top: 4px;
+      font-family: var(--font-mono);
+      font-size: 88px;
+      font-weight: 700;
+      line-height: 1;
+      color: rgba(255, 255, 255, 0.035);
+      pointer-events: none;
+      user-select: none;
+    }
+    .rule__num { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.2em; color: var(--rc); }
+    .rule h3 { margin: 16px 0 0; font-size: 1.5rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.25; color: #FFFFFF; }
+    .rule__lead { margin: 6px 0 0; font-size: 13.5px; font-weight: 700; color: #DCE6E3; letter-spacing: -0.01em; }
+    .rule__body { margin: 14px 0 0; font-size: 13px; line-height: 1.75; color: var(--muted); }
+    .rule__tag {
+      display: inline-block;
+      margin-top: 18px;
+      padding: 3px 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--rc);
+      border: 1px solid rgba(var(--rc-rgb), 0.4);
+      background: rgba(var(--rc-rgb), 0.07);
+      border-radius: 2px;
+    }
+    .rule--blue  { --rc: var(--blue);  --rc-rgb: var(--blue-rgb); }
+    .rule--green { --rc: var(--green); --rc-rgb: var(--green-rgb); }
+
+    /* ── 푸터 ────────────────────────────────────────────────── */
+    .site-foot { padding: 56px 0 40px; background: #080B0C; }
+    .foot__top { display: flex; justify-content: space-between; gap: 24px 40px; flex-wrap: wrap; }
+    .foot__brand { display: flex; align-items: center; gap: 12px; }
+    .foot__mark {
+      width: 40px;
+      height: 40px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      color: var(--green);
+      border: 1px solid var(--line-strong);
+      background: rgba(59, 240, 164, 0.06);
+      border-radius: 3px;
+    }
+    .foot__mark svg { width: 22px; height: 22px; }
+    .foot__brand b { display: block; font-size: 16px; font-weight: 900; letter-spacing: -0.03em; color: #FFFFFF; }
+    .foot__brand span { display: block; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.16em; color: var(--dim); }
+    .foot__info { max-width: 540px; font-size: 12.5px; line-height: 1.75; color: var(--muted); }
+    .foot__info p { margin: 0 0 4px; }
+    .foot__info strong { color: #DCE6E3; font-weight: 700; }
+    .foot__legal {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      font-size: 11.5px;
+      line-height: 1.75;
+      color: var(--dim);
+    }
+    .foot__legal p { margin: 0 0 3px; }
+    .foot__bottom {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px 12px;
+      flex-wrap: wrap;
+      margin-top: 22px;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--dim);
+    }
+    .draft-note { color: #FFB84D; }
+
+    /* ── 모달 ────────────────────────────────────────────────── */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .modal__backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(3, 6, 7, 0.8);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      animation: fadeIn 0.2s ease both;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pop {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      to { opacity: 1; transform: none; }
+    }
+    .modal__panel {
+      --code: var(--green);
+      --code-rgb: var(--green-rgb);
+      position: relative;
+      width: min(860px, 100%);
+      max-height: min(88vh, 800px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 30px 30px 26px;
+      background: linear-gradient(180deg, #12191C 0%, #0C1113 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: 5px;
+      box-shadow: 0 44px 100px -34px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      animation: pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .modal__panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--code), transparent 72%);
+    }
+    .modal__panel[data-code="green"] { --code: var(--green); --code-rgb: var(--green-rgb); }
+    .modal__panel[data-code="blue"]  { --code: var(--blue);  --code-rgb: var(--blue-rgb); }
+    .modal__panel[data-code="amber"] { --code: var(--amber); --code-rgb: var(--amber-rgb); }
+    .modal__panel[data-code="red"]   { --code: var(--red);   --code-rgb: var(--red-rgb); }
+
+    .modal__x {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 2;
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      color: #C6D2CE;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+    .modal__x:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.09); border-color: var(--line-strong); }
+    .modal__x svg { width: 16px; height: 16px; }
+
+    .modal__kicker { margin: 0; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; color: var(--dim); }
+
+    /* 상세 브리핑 모달 */
+    .im__head { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px; align-items: start; padding-right: 34px; }
+    .im__thumb {
+      position: relative;
+      height: 150px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background:
+        radial-gradient(120% 120% at 80% 15%, rgba(var(--code-rgb), 0.2), transparent 60%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 4px),
+        #0B1012;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .im__id { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; color: #AEBDB8; }
+    .im__code { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--code); }
+    .im__icon {
+      position: absolute;
+      right: 10px;
+      bottom: 8px;
+      width: 86px;
+      height: 86px;
+      color: var(--code);
+      filter: drop-shadow(0 0 16px rgba(var(--code-rgb), 0.45));
+    }
+    .im__icon svg { width: 100%; height: 100%; display: block; }
+    .im__title { margin: 6px 0 0; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 900; letter-spacing: -0.035em; line-height: 1.2; color: #FFFFFF; }
+    .im__role { margin: 5px 0 0; font-size: 14px; color: var(--muted); }
+    .im__gauges { display: grid; gap: 6px; margin-top: 14px; max-width: 320px; }
+    .im__tip {
+      margin: 20px 0 0;
+      padding: 14px 16px;
+      border-left: 2px solid var(--code);
+      border-radius: 0 3px 3px 0;
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.65;
+      color: #E2EBE8;
+    }
+    .im__tip cite {
+      display: block;
+      margin-top: 6px;
+      font-style: normal;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      color: var(--dim);
+    }
+    .im__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+    .im__box { padding: 16px 16px 14px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, 0.02); }
+    .im__box h4 { margin: 0 0 10px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.16em; color: var(--green); }
+    .im__box--warn { border-color: rgba(255, 77, 94, 0.42); background: rgba(255, 77, 94, 0.05); }
+    .im__box--warn h4 { color: var(--red); }
+    .im__box ol, .im__box ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .im__box ol { counter-reset: step; }
+    .im__box ol li {
+      counter-increment: step;
+      position: relative;
+      padding-left: 28px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #CBD6D2;
+    }
+    .im__box ol li::before {
+      content: counter(step, decimal-leading-zero);
+      position: absolute;
+      left: 0;
+      top: 2px;
+      padding: 0 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.5;
+      color: var(--green);
+      border: 1px solid rgba(59, 240, 164, 0.4);
+      border-radius: 2px;
+    }
+    .im__box ul li { position: relative; padding-left: 16px; font-size: 13px; line-height: 1.6; color: #F0D6D8; }
+    .im__box ul li::before {
+      content: "!";
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--red);
+    }
+    .im__sites { margin-top: 16px; }
+    .im__sites h4 { margin: 0 0 8px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.16em; color: var(--blue); }
+    .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips li {
+      padding: 5px 10px;
+      font-size: 12px;
+      color: #C9D5D1;
+      border: 1px solid var(--line-strong);
+      background: rgba(79, 200, 255, 0.06);
+      border-radius: 2px;
+    }
+    .im__foot {
+      display: flex;
+      align-items: center;
+      gap: 12px 16px;
+      flex-wrap: wrap;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .btn--buy {
+      background: var(--code);
+      color: #05100C;
+      box-shadow: 0 14px 32px -14px rgba(var(--code-rgb), 0.75);
+    }
+    .btn--buy:hover { filter: brightness(1.08); }
+    .im__note { margin: 0; font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim); line-height: 1.6; }
+
+    /* 접근 코드 안내 모달 */
+    .guide__title { margin: 8px 0 0; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 900; letter-spacing: -0.035em; color: #FFFFFF; }
+    .guide__lead { margin: 12px 0 0; font-size: 14px; line-height: 1.65; color: #C6D2CE; }
+    .guide__lead b { color: #FFFFFF; }
+    .guide__list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+    .guide__list li {
+      --code: var(--green);
+      --code-rgb: var(--green-rgb);
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 2px 14px;
+      align-items: baseline;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-left: 2px solid var(--code);
+      border-radius: 0 3px 3px 0;
+      background: rgba(var(--code-rgb), 0.05);
+    }
+    .guide__list .guide__code { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; color: var(--code); white-space: nowrap; }
+    .guide__list b { font-size: 14px; color: #FFFFFF; letter-spacing: -0.02em; }
+    .guide__list p { grid-column: 2; margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+    .guide__how { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, 0.02); }
+    .guide__how h4 { margin: 0 0 8px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.16em; color: var(--green); }
+    .guide__how ol { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.75; color: #CBD6D2; }
+    .guide__how b { color: #FFFFFF; }
+    .guide__btn { margin-top: 20px; width: 100%; }
+
+    body.no-scroll { overflow: hidden; }
+
+    /* ── 토스트 (다크 터미널) ────────────────────────────────── */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      z-index: 140;
+      max-width: calc(100% - 24px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #0B1012;
+      border: 1px solid rgba(255, 176, 58, 0.55);
+      border-radius: 3px;
+      box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 176, 58, 0.08);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      letter-spacing: -0.01em;
+      color: #FFD79A;
+      opacity: 0;
+      visibility: hidden;
+      transform: translate(-50%, 16px);
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+    .toast__prompt { color: var(--amber); }
+    .toast__cursor { flex: none; width: 7px; height: 14px; background: var(--amber); animation: blink 1s steps(2) infinite; }
+
+    /* ── 반응형 ──────────────────────────────────────────────── */
+    @media (max-width: 1120px) {
+      .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+      .hero__inner { grid-template-columns: 1fr; gap: 34px; padding: 52px 0 44px; min-height: 0; }
+      .hero__ghost { display: none; }
+      .rules__grid { grid-template-columns: 1fr; }
+      .armory, .rules { padding: 62px 0 58px; }
+    }
+    @media (max-width: 820px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .resultbar__hint { display: none; }
+      .search { max-width: none; flex-basis: 100%; }
+    }
+    @media (max-width: 640px) {
+      .wrap, .hero__inner, .hero__strip ul { width: calc(100% - 32px); }
+      .disclosure { padding: 8px 12px; }
+      .disclosure__text { font-size: 10.5px; line-height: 1.5; }
+      .disclosure__tag { font-size: 9px; padding: 1px 5px; letter-spacing: 0.1em; }
+      .hero h1 { font-size: clamp(3.5rem, 16vw, 5rem); }
+      .hero__eyebrow { font-size: 10.5px; letter-spacing: 0.16em; }
+      .hero__cta .btn { flex: 1 1 148px; padding: 0 16px; font-size: 14.5px; }
+      .hud { padding: 18px 16px 16px; }
+      .hud__main { gap: 16px; padding: 14px 2px 12px; }
+      .dial { width: 96px; height: 96px; }
+      .dial__core b { font-size: 15px; }
+      .dial__core span { font-size: 6.5px; }
+      .hud__rows b { font-size: 13.5px; }
+      .hud__bar { font-size: 8.5px; letter-spacing: 0.08em; }
+      .hero__strip ul { font-size: 10px; gap: 5px 16px; letter-spacing: 0.05em; }
+      .sec-title { font-size: 1.65rem; }
+      .grid { grid-template-columns: 1fr; gap: 14px; }
+      .card__thumb { height: 118px; }
+      .toolbar { margin-top: 24px; }
+      .modal { align-items: flex-end; padding: 0; }
+      .modal__panel { width: 100%; max-height: 90vh; padding: 22px 18px 22px; border-radius: 14px 14px 0 0; }
+      .im__head { grid-template-columns: 1fr; gap: 14px; padding-right: 36px; }
+      .im__thumb { height: 112px; }
+      .im__icon { width: 70px; height: 70px; }
+      .im__cols { grid-template-columns: 1fr; }
+      .guide__list li { grid-template-columns: 1fr; }
+      .guide__list p { grid-column: 1; }
+      .toast { bottom: 16px; font-size: 11px; padding: 11px 13px; }
+      .foot__top { flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+      .boot { display: none; }
+    }
+  
+    /* ══ variant-charcoal: 한 톤 밝은 차콜 + 부드러운 포인트 (색상만 변경) ══ */
+    .disclosure { background: rgba(26, 33, 35, 0.94); box-shadow: 0 8px 24px -14px rgba(0, 0, 0, 0.5); }
+    .boot { background: #171E20; }
+    .boot span { color: rgba(85, 214, 166, 0.9); }
+    .boot i { background: linear-gradient(90deg, transparent, rgba(85, 214, 166, 0.9), transparent); box-shadow: 0 0 22px rgba(85, 214, 166, 0.55); }
+    .hero__bg {
+      background:
+        radial-gradient(720px 480px at 82% 22%, rgba(85, 214, 166, 0.10), transparent 62%),
+        radial-gradient(620px 460px at 4% 100%, rgba(109, 187, 228, 0.07), transparent 60%),
+        linear-gradient(180deg, #1A2224 0%, #1F282A 48%, #1B2224 100%);
+    }
+    .hero__bg::before { background-image: linear-gradient(rgba(160, 190, 190, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(160, 190, 190, 0.05) 1px, transparent 1px); }
+    .hero__bg::after { background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0, 0, 0, 0.38) 100%); }
+    .hero__strip { background: rgba(26, 33, 35, 0.62); }
+    .hud { background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 34%), linear-gradient(180deg, #232C2E 0%, #1D2527 100%); }
+    .dial svg circle[fill="#0B1012"] { fill: #1D2527; }
+    .search { background: #1F282A; }
+    .search input::placeholder { color: #83938E; }
+    .card { background: linear-gradient(180deg, #242D2F 0%, var(--panel-2) 100%); }
+    .card__thumb {
+      background:
+        radial-gradient(120% 130% at 86% 12%, rgba(var(--code-rgb), 0.17), transparent 56%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px),
+        #212A2C;
+    }
+    .rule { background: linear-gradient(180deg, #242D2F 0%, #1F282A 100%); }
+    .site-foot { background: #171E20; }
+    .modal__backdrop { background: rgba(10, 14, 15, 0.82); }
+    .modal__panel { background: linear-gradient(180deg, #242D2F 0%, #1B2224 100%); box-shadow: 0 44px 100px -34px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+    .im__thumb {
+      background:
+        radial-gradient(120% 120% at 80% 15%, rgba(var(--code-rgb), 0.17), transparent 60%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 4px),
+        #212A2C;
+    }
+    .toast { background: #232C2E; box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(var(--amber-rgb), 0.08); }
+  </style>
+</head>
+<body>
+
+  <!-- 입장 스캔 연출 (0.8초 이내 자동 소멸) -->
+  <div class="boot" aria-hidden="true"><i></i><span>UNLOCKING VAULT · 07</span></div>
+
+  <div class="site">
+
+    <!-- ★ 공정위 대가성 문구: 상단 고정 고지 바 (삭제하지 마세요) -->
+    <aside class="disclosure" role="note" aria-label="경제적 이해관계 고지">
+      <p class="disclosure__text"><span class="disclosure__tag">NOTICE</span> · 이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+    </aside>
+
+    <!-- ── 히어로: 비밀 창고 오프닝 ─────────────────────────── -->
+    <header class="hero" id="top">
+      <div class="hero__bg" aria-hidden="true"></div>
+      <span class="hero__ghost mono" aria-hidden="true">VAULT·07</span>
+      <span class="hero__side mono" aria-hidden="true">RESTRICTED ACCESS · CLEARANCE: FIELD AGENT ONLY · NO.07</span>
+
+      <div class="hero__inner">
+        <div class="hero__copy">
+          <p class="hero__eyebrow reveal d1">A SHOP FOR CLEANERS · EST. 2016</p>
+
+          <div class="hero__status reveal d2">
+            <span class="status status--open"><i aria-hidden="true"></i>창고 개방 중</span>
+            <span class="status">등급: 현장 요원 전용</span>
+          </div>
+
+          <h1 class="reveal d3">
+            <span class="h1-top">청소부의</span>
+            <span class="h1-big">쇼핑몰</span>
+          </h1>
+
+          <p class="hero__quote reveal d4">“잘 들어라. 더러운 현장은 실력이 아니라, <strong>장비에서 갈린다.</strong>”</p>
+
+          <div class="hero__cta reveal d5">
+            <a class="btn btn--primary" href="#armory">보급품 열람하기 <span aria-hidden="true">↓</span></a>
+            <button class="btn btn--ghost" id="openGuide" type="button">접근 코드 안내</button>
+          </div>
+        </div>
+
+        <aside class="hud reveal d5" aria-hidden="true">
+          <span class="bolt bolt--tl"></span><span class="bolt bolt--tr"></span><span class="bolt bolt--bl"></span><span class="bolt bolt--br"></span>
+          <div class="hud__top mono">
+            <span>VAULT TERMINAL // 07</span>
+            <span class="hud__online"><i></i>ONLINE</span>
+          </div>
+          <div class="hud__main">
+            <div class="dial">
+              <svg viewBox="0 0 120 120">
+                <g class="dial__spin">
+                  <circle cx="60" cy="60" r="55" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="2 7"/>
+                </g>
+                <circle cx="60" cy="60" r="43" fill="none" stroke="currentColor" stroke-opacity="0.55" stroke-width="2"/>
+                <circle cx="60" cy="60" r="29" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/>
+                <g stroke="currentColor" stroke-opacity="0.62" stroke-width="2" stroke-linecap="round">
+                  <path d="M60 17v13M60 90v13M17 60h13M90 60h13"/>
+                  <path d="M30 30l9 9M90 30l-9 9M30 90l9-9M90 90l-9-9"/>
+                </g>
+                <circle cx="60" cy="60" r="18" fill="#0B1012" stroke="currentColor" stroke-opacity="0.85" stroke-width="2"/>
+              </svg>
+              <span class="dial__mark"></span>
+              <div class="dial__core mono"><span>등급</span><b>FIELD</b></div>
+            </div>
+            <ul class="hud__rows mono">
+              <li><span>보급품</span><b>08</b></li>
+              <li><span>등급 코드</span><b>04</b></li>
+              <li><span>현장 철칙</span><b>03</b></li>
+              <li><span>링크 연결</span><b id="hudLinks" class="is-amber">0 / 8</b></li>
+            </ul>
+          </div>
+          <div class="hud__bar mono">
+            <span>LINK</span>
+            <span class="hud__progress" id="hudProgress"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+        </aside>
+      </div>
+
+      <div class="hero__strip" aria-hidden="true">
+        <ul class="mono">
+          <li class="c-green"><i></i>CODE: GREEN — 일상 관리</li>
+          <li class="c-blue"><i></i>CODE: BLUE — 유리·정밀</li>
+          <li class="c-amber"><i></i>CODE: AMBER — 강력 제거</li>
+          <li class="c-red"><i></i>CODE: RED — 특수·주의</li>
+        </ul>
+      </div>
+    </header>
+
+    <main>
+
+      <!-- ── 보급품 도감 ─────────────────────────────────────── -->
+      <section class="armory" id="armory" aria-labelledby="armoryTitle">
+        <div class="wrap">
+          <header class="sec-head">
+            <div>
+              <p class="sec-kicker">// ARMORY CATALOG · 보급품 도감</p>
+              <h2 class="sec-title" id="armoryTitle">보급품 <span>08종</span></h2>
+            </div>
+            <p class="sec-desc">카드를 누르면 <b>상세 브리핑</b>이 열린다.<br>받으려면 <b>보급 받기 →</b>.</p>
+          </header>
+
+          <div class="toolbar">
+            <div class="tabs" role="group" aria-label="등급 코드 필터">
+              <button class="tab is-active" type="button" data-filter="all" aria-pressed="true">ALL</button>
+              <button class="tab" type="button" data-filter="green" aria-pressed="false"><i aria-hidden="true"></i>CODE: GREEN <span>(일상)</span></button>
+              <button class="tab" type="button" data-filter="blue" aria-pressed="false"><i aria-hidden="true"></i>CODE: BLUE <span>(유리·거울)</span></button>
+              <button class="tab" type="button" data-filter="amber" aria-pressed="false"><i aria-hidden="true"></i>CODE: AMBER <span>(기름때·찌든때)</span></button>
+              <button class="tab" type="button" data-filter="red" aria-pressed="false"><i aria-hidden="true"></i>CODE: RED <span>(강력·주의)</span></button>
+            </div>
+
+            <div class="search">
+              <span class="search__prompt mono" aria-hidden="true">&gt;</span>
+              <input id="search" type="search" placeholder="아이템명·용도로 검색 (예: 유리, 곰팡이)" aria-label="보급품 검색" autocomplete="off" spellcheck="false">
+              <button class="search__clear" id="searchClear" type="button" aria-label="검색어 지우기" hidden>×</button>
+            </div>
+          </div>
+
+          <div class="resultbar mono">
+            <p id="resultCount" aria-live="polite">SHOWING 08 / 08</p>
+            <p class="resultbar__hint">아이템 카드를 눌러 상세 브리핑 확인</p>
+          </div>
+
+          <div class="grid" id="grid">
+
+            <!-- ITEM-01 : '보급 받기' 링크의 href를 실제 쿠팡 파트너스 링크로 교체 -->
+            <article class="card code-red" data-index="1" data-code="red" data-keywords="욕실 곰팡이 물때 제거제 줄눈 실리콘 산성 염소 락스 화장실" tabindex="0" aria-label="ITEM-01 욕실 곰팡이·물때 제거제 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-01</span>
+                  <span class="card__code mono">CODE: RED</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M32 8 58 54H6z"/><path d="M32 26v14"/><circle cx="32" cy="46" r="1.4" fill="currentColor" stroke="none"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">줄눈 곰팡이 척결</h3>
+                <p class="card__role">욕실 곰팡이·물때 제거제</p>
+                <blockquote class="card__tip">“뿌렸으면 시계부터 봐라. 거품이 일하는 동안 참는 게 반이다.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 산성 세제 절대 혼합 금지 · 환기·장갑 필수</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 4"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><b>4/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><b>3/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="1" href="#replace-link-1" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-02 -->
+            <article class="card code-blue" data-index="2" data-code="blue" data-keywords="유리 거울 스퀴지 창문 쇼윈도 물자국" tabindex="0" aria-label="ITEM-02 전문가용 유리·거울 스퀴지 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-02</span>
+                  <span class="card__code mono">CODE: BLUE</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="8" y="12" width="48" height="9" rx="2"/><path d="M32 21v27"/><path d="M25 54h14"/><path d="M14 36l7-7M22 43l11-11" opacity=".5"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">유리 위에 한 번, 흔적 없이</h3>
+                <p class="card__role">전문가용 유리·거울 스퀴지</p>
+                <blockquote class="card__tip">“스퀴지는 손목이 아니라 어깨로 민다. 손목이 흔들리면 자국이 남는다.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 고무 날 이물 확인 · 직사광선 아래 사용 금지</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><b>3/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="2" href="#replace-link-2" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-03 -->
+            <article class="card code-blue" data-index="3" data-code="blue" data-keywords="유리 극세사 타월 걸레 마른 마무리 거울 스테인리스" tabindex="0" aria-label="ITEM-03 극세사 마른 마무리 타월 세트 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-03</span>
+                  <span class="card__code mono">CODE: BLUE</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 30l30-10 8 26-30 10z"/><path d="M14 36l16-5.5" opacity=".55"/><path d="M46 8l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">마무리는 언제나 마른 한 장</h3>
+                <p class="card__role">극세사 마른 마무리 타월 세트</p>
+                <blockquote class="card__tip">“젖은 걸로 한 번 더 닦는 건 닦은 게 아니다. 마지막 한 장은 꼭 마른 극세사로.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 섬유유연제 금지 · 기름때 타월과 분리 사용</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="3" href="#replace-link-3" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-04 -->
+            <article class="card code-green" data-index="4" data-code="green" data-keywords="사무실 먼지 밀대 털이개 긴자루 청소기 청소" tabindex="0" aria-label="ITEM-04 사무실 먼지 제거 밀대·긴 자루 털이개 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-04</span>
+                  <span class="card__code mono">CODE: GREEN</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M32 6v24"/><path d="M24 30c-4 0-6 3-6 6s2 6 6 6h16c4 0 6-3 6-6s-2-6-6-6z"/><path d="M26 42v8M32 42v12M38 42v8"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">먼지는 위에서 아래로 내려온다</h3>
+                <p class="card__role">사무실 먼지 제거 밀대·긴 자루 털이개</p>
+                <blockquote class="card__tip">“천장 등기구부터 쓸고 내려와야 두 번 안 쓴다. 아래부터 하면 머리만 아프다.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 높은 곳은 발판 확인 · 전자제품은 마른 타월로</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 2"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><b>2/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="4" href="#replace-link-4" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-05 -->
+            <article class="card code-amber" data-index="5" data-code="amber" data-keywords="주방 탕비실 기름때 후드 세정제 기름 다목적" tabindex="0" aria-label="ITEM-05 탕비실·주방 기름때 다목적 세정제 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-05</span>
+                  <span class="card__code mono">CODE: AMBER</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M32 8c9 13 15 20 15 29a15 15 0 0 1-30 0c0-9 6-16 15-29z"/><path d="M24 38a8 8 0 0 0 8 8"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">후드 기름때는 녹여서 뽑는다</h3>
+                <p class="card__role">탕비실·주방 기름때 다목적 세정제</p>
+                <blockquote class="card__tip">“기름때는 힘으로 문지르지 마라. 뿌리고 기다리면 때가 스스로 불어서 떨어진다.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 다른 세제와 혼합 금지 · 식기류는 충분히 헹굼</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><b>3/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 2"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><b>2/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="5" href="#replace-link-5" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-06 -->
+            <article class="card code-amber" data-index="6" data-code="amber" data-keywords="찌든때 스크래퍼 멜라민 스펀지 주방 싱크대 타일 기름" tabindex="0" aria-label="ITEM-06 찌든때용 스크래퍼·멜라민 스펀지 키트 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-06</span>
+                  <span class="card__code mono">CODE: AMBER</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 16h28v10H8z"/><path d="M14 16v-5h16v5"/><rect x="28" y="36" width="28" height="16" rx="3"/><path d="M34 43h.01M40 43h.01M46 43h.01M34 48h.01M40 48h.01M46 48h.01" stroke-width="3"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">굳은 때는 불려서 밀어낸다</h3>
+                <p class="card__role">찌든때용 스크래퍼·멜라민 스펀지 키트</p>
+                <blockquote class="card__tip">“멜라민 스펀지는 지우개다. 물 없이 쓰면 그냥 사포다. 꼭 적셔서 힘 빼고.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 코팅·금속 흠집 주의 · 식기에는 사용 금지</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 2"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><b>2/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 2"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><b>2/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="6" href="#replace-link-6" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-07 -->
+            <article class="card code-green" data-index="7" data-code="green" data-keywords="장갑 니트릴 마스크 보호구 안전 팩" tabindex="0" aria-label="ITEM-07 현장 투입용 니트릴 장갑·보호 마스크 팩 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-07</span>
+                  <span class="card__code mono">CODE: GREEN</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M32 6l20 7v15c0 13-9 22-20 27-11-5-20-14-20-27V13z"/><path d="M22 31l7 7 13-14"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">몸을 지키는 게 먼저다</h3>
+                <p class="card__role">현장 투입용 니트릴 장갑·보호 마스크 팩</p>
+                <blockquote class="card__tip">“장갑 값이 약값보다 싸다. 손이 빨개진 건 세제 탓이 아니라 장갑이 얇았던 탓이다.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 젖으면 바로 교체 · 마스크 재사용 금지</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 1"><i class="on"></i><i></i><i></i><i></i><i></i></span><b>1/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="7" href="#replace-link-7" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- ITEM-08 -->
+            <article class="card code-red" data-index="8" data-code="red" data-keywords="냄새 배수구 하수구 싱크대 화장실 세면대 트랩 케어" tabindex="0" aria-label="ITEM-08 냄새·배수구 관리 케어 키트 — 상세 브리핑 열기">
+              <div class="card__thumb">
+                <div class="card__meta">
+                  <span class="card__id mono">ITEM-08</span>
+                  <span class="card__code mono">CODE: RED</span>
+                </div>
+                <svg class="card__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="32" cy="28" r="18"/><circle cx="32" cy="28" r="6"/><path d="M32 10v6M32 40v6M14 28h6M44 28h6M19 15l4 4M45 15l-4 4M19 41l4-4M45 41l-4-4"/><path d="M10 57c4-3 8-3 12 0s8 3 12 0 8-3 12 0 6 2 8 0" opacity=".55"/>
+                </svg>
+                <span class="card__draft mono">DRAFT · 링크 미연결</span>
+              </div>
+              <div class="card__body">
+                <p class="card__kicker mono">// 작전명</p>
+                <h3 class="card__name">냄새는 배수구에서 올라온다</h3>
+                <p class="card__role">냄새·배수구 관리 케어 키트</p>
+                <blockquote class="card__tip">“냄새에 방향제를 뿌리지 마라. 근원을 막으면 향은 필요 없다. 배수구부터 봐라.”<cite>— 삼촌의 한 줄 지침</cite></blockquote>
+                <p class="card__warn"><span aria-hidden="true">▲</span> 주의: 배수구 세제 혼합 금지 · 사용 중 환기 필수</p>
+                <div class="gauges">
+                  <div class="gauge"><span>위험도</span><span class="gauge__bars" role="img" aria-label="위험도 5점 만점에 4"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><b>4/5</b></div>
+                  <div class="gauge"><span>난이도</span><span class="gauge__bars" role="img" aria-label="난이도 5점 만점에 3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><b>3/5</b></div>
+                </div>
+                <div class="card__foot">
+                  <a class="card__cta js-link" data-slot="8" href="#replace-link-8" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+                  <span class="card__more mono">브리핑 ↗</span>
+                </div>
+              </div>
+            </article>
+
+          </div>
+
+          <div class="empty" id="empty" hidden>
+            <p>조건에 맞는 보급품이 없습니다. 검색어나 등급을 바꿔 보세요.</p>
+            <button type="button" id="resetFilter">필터 초기화</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 삼촌의 3가지 철칙 ───────────────────────────────── -->
+      <section class="rules" id="rules" aria-labelledby="rulesTitle">
+        <div class="wrap">
+          <header class="sec-head">
+            <div>
+              <p class="sec-kicker" style="color: var(--amber);">// IRON RULES · 현장 수칙</p>
+              <h2 class="sec-title" id="rulesTitle">삼촌의 <span style="color: var(--amber);">3가지 철칙</span></h2>
+            </div>
+            <p class="sec-desc">어기면 사고, 지키면 실적.</p>
+          </header>
+
+          <ol class="rules__grid">
+            <li class="rule rule--amber">
+              <span class="rule__ghost mono" aria-hidden="true">01</span>
+              <span class="rule__num">RULE · 01</span>
+              <h3>섞지 마라</h3>
+              <p class="rule__lead">염소계 + 산성 혼합 금지</p>
+              <p class="rule__body">락스 같은 염소계 세제와 욕조 물때 제거제 같은 산성 세제는 절대 한 통에 붓지 않는다. 섞는 순간 눈에 보이지 않는 독가스가 올라온다. 라벨부터 확인하는 게 첫 순서다.</p>
+              <span class="rule__tag">MIX = TOXIC</span>
+            </li>
+            <li class="rule rule--blue">
+              <span class="rule__ghost mono" aria-hidden="true">02</span>
+              <span class="rule__num">RULE · 02</span>
+              <h3>아끼지 말고 씌워라</h3>
+              <p class="rule__lead">장갑 · 마스크 · 환기</p>
+              <p class="rule__body">장갑 값이 약값보다 싸다. 강한 약품일수록 장갑·마스크·환기를 먼저 챙기고, 젖은 장갑은 바로 갈아 끼운다. 몸을 상하면 그날 작업은 거기서 끝이다.</p>
+              <span class="rule__tag">GEAR FIRST</span>
+            </li>
+            <li class="rule rule--green">
+              <span class="rule__ghost mono" aria-hidden="true">03</span>
+              <span class="rule__num">RULE · 03</span>
+              <h3>검증된 것만 챙겨라</h3>
+              <p class="rule__lead">현장에서 살아남은 보급품만 등록</p>
+              <p class="rule__body">광고가 아니라 현장에서 오래 버틴 것만 이 창고에 올린다. 보급품은 적어도, 확실한 것만. 한 번 실패한 장비는 다시 들이지 않는다.</p>
+              <span class="rule__tag">FIELD TESTED</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ── 푸터 ──────────────────────────────────────────────── -->
+    <footer class="site-foot">
+      <div class="wrap">
+        <div class="foot__top">
+          <div class="foot__brand">
+            <span class="foot__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.5 8.7-8 11-4.5-2.3-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+            </span>
+            <div>
+              <b>청소부의 쇼핑몰</b>
+              <span>A SHOP FOR CLEANERS · EST. 2016</span>
+            </div>
+          </div>
+          <div class="foot__info">
+            <p><strong>이 창고는 쿠팡 파트너스 링크 허브 초안입니다.</strong></p>
+            <p>코리아 에코크린 부캐 채널 — 현장에서 오래 일해 본 청소 전문가가 실제로 쓰는 세제·장비만 소개합니다. 메인 채널(코리아 에코크린)과 분리해 운영합니다.</p>
+          </div>
+        </div>
+
+        <div class="foot__legal">
+          <p>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+          <p>상품 가격·재고·배송 조건은 쿠팡 사정에 따라 달라질 수 있으며, 링크를 누른 뒤 24시간 안에 결제된 금액이 파트너스 실적에 반영됩니다.</p>
+          <p>이 사이트는 영화·드라마를 오마주한 창작 컨셉이며 원작과 무관합니다.</p>
+        </div>
+
+        <div class="foot__bottom">
+          <span class="mono">© 2026 청소부의 쇼핑몰 · LOCAL DRAFT</span>
+          <span class="draft-note mono" id="draftNote">● 로컬 초안 · 링크 0/8 연결됨</span>
+        </div>
+      </div>
+    </footer>
+
+  </div><!-- /.site -->
+
+  <!-- ── 모달: 상세 브리핑 + 접근 코드 안내 ─────────────────── -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal__backdrop" data-close></div>
+
+    <!-- 상세 브리핑 모달 -->
+    <div class="modal__panel" id="itemModal" role="dialog" aria-modal="true" aria-labelledby="imTitle" hidden>
+      <button class="modal__x" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <p class="modal__kicker">// FIELD BRIEFING · 상세 브리핑</p>
+
+      <div class="im__head">
+        <div class="im__thumb">
+          <span class="im__id" id="imId">ITEM-01</span>
+          <span class="im__code" id="imCode">CODE: RED</span>
+          <span class="im__icon" id="imIcon" aria-hidden="true"></span>
+        </div>
+        <div>
+          <h3 class="im__title" id="imTitle">줄눈 곰팡이 척결</h3>
+          <p class="im__role" id="imRole">욕실 곰팡이·물때 제거제</p>
+          <div class="im__gauges gauges" id="imGauges"></div>
+        </div>
+      </div>
+
+      <blockquote class="im__tip" id="imTipBlock">
+        <span id="imTipText"></span>
+        <cite>— 삼촌의 한 줄 지침</cite>
+      </blockquote>
+
+      <div class="im__cols">
+        <section class="im__box">
+          <h4>// 사용법</h4>
+          <ol id="imSteps"></ol>
+        </section>
+        <section class="im__box im__box--warn">
+          <h4>// 절대 주의사항</h4>
+          <ul id="imCautions"></ul>
+        </section>
+      </div>
+
+      <div class="im__sites">
+        <h4>// 추천 현장</h4>
+        <ul class="chips" id="imSites"></ul>
+      </div>
+
+      <div class="im__foot">
+        <a class="btn btn--buy" id="imLink" href="#" target="_blank" rel="noopener noreferrer sponsored">보급 받기 <span aria-hidden="true">→</span></a>
+        <p class="im__note mono" id="imNote">링크는 새 창에서 열립니다 · 쿠팡 파트너스</p>
+      </div>
+    </div>
+
+    <!-- 접근 코드 안내 모달 -->
+    <div class="modal__panel" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle" hidden>
+      <button class="modal__x" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <p class="modal__kicker">// ACCESS CODES · 04</p>
+      <h3 class="guide__title" id="guideTitle">접근 코드 안내</h3>
+      <p class="guide__lead">보급품마다 <b>‘어떤 현장에서, 얼마나 조심해야 하는지’</b>를 색으로 나눴습니다. 색이 뜨거울수록 강한 약품입니다.</p>
+
+      <ul class="guide__list">
+        <li class="code-green">
+          <span class="guide__code">CODE: GREEN</span>
+          <b>일상 관리</b>
+          <p>매일 쓰는 기본 보급품. 먼지·장비·보호구처럼 위험이 낮고 누구나 바로 쓰는 등급입니다.</p>
+        </li>
+        <li class="code-blue">
+          <span class="guide__code">CODE: BLUE</span>
+          <b>유리·정밀</b>
+          <p>유리·거울·스테인리스처럼 자국 없이 마감해야 하는 현장. 힘보다 손이 필요합니다.</p>
+        </li>
+        <li class="code-amber">
+          <span class="guide__code">CODE: AMBER</span>
+          <b>강력 제거</b>
+          <p>기름때·찌든때처럼 세게 작용하는 보급품. 잘 녹여 내는 대신 라벨과 환기를 꼭 확인하세요.</p>
+        </li>
+        <li class="code-red">
+          <span class="guide__code">CODE: RED</span>
+          <b>특수·주의</b>
+          <p>독한 약품·강력 대응. 환기·장갑·마스크 필수, 다른 세제와 절대 혼합 금지입니다.</p>
+        </li>
+      </ul>
+
+      <div class="guide__how">
+        <h4>// 사용법</h4>
+        <ol>
+          <li>카드를 누르면 <b>상세 브리핑</b>(사용법·절대 주의사항·추천 현장)이 열립니다.</li>
+          <li><b>보급 받기 →</b>를 누르면 쿠팡 상품 페이지로 이동합니다.</li>
+          <li>빨간 등급(RED)은 쓰기 전에 환기·장갑·마스크부터 챙기세요.</li>
+        </ol>
+      </div>
+
+      <button class="btn btn--primary guide__btn" type="button" data-close>확인했습니다</button>
+    </div>
+  </div>
+
+  <!-- ── 다크 터미널 토스트 ─────────────────────────────────── -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast__prompt" aria-hidden="true">&gt;</span>
+    <span id="toastText"></span>
+    <i class="toast__cursor" aria-hidden="true"></i>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ── 상세 브리핑 데이터 (ITEM-01 ~ ITEM-08) ───────────── */
+      var ITEMS = {
+        1: {
+          code: "red", codeLabel: "CODE: RED",
+          name: "줄눈 곰팡이 척결", role: "욕실 곰팡이·물때 제거제",
+          risk: 4, diff: 3,
+          tip: "뿌렸으면 시계부터 봐라. 거품이 일하는 동안 참는 게 반이다.",
+          steps: [
+            "창문·환풍기를 켜고 장갑·마스크를 먼저 착용한다.",
+            "곰팡이·물때 부위에 골고루 뿌리고 10~30분 그대로 둔다.",
+            "솔이나 스펀지로 가볍게 문지른 뒤 물로 충분히 헹군다.",
+            "냄새가 남으면 물에 적신 행주로 한 번 더 닦는다."
+          ],
+          cautions: [
+            "산성 세제(욕조 물때 제거제 등)와 절대 섞지 마세요. 섞으면 유독가스가 나옵니다.",
+            "밀폐된 공간에서 쓰지 말고 반드시 환기하며, 장갑·마스크를 착용하세요.",
+            "대리석·금속·코팅면은 변색될 수 있으니 눈에 안 띄는 곳에 먼저 테스트하세요."
+          ],
+          sites: ["오래된 아파트 욕실 줄눈", "상가 화장실", "찌든 실리콘"]
+        },
+        2: {
+          code: "blue", codeLabel: "CODE: BLUE",
+          name: "유리 위에 한 번, 흔적 없이", role: "전문가용 유리·거울 스퀴지",
+          risk: 1, diff: 3,
+          tip: "스퀴지는 손목이 아니라 어깨로 민다. 손목이 흔들리면 자국이 남는다.",
+          steps: [
+            "세제물을 유리 전체에 고르게 바른다.",
+            "스퀴지 고무 날을 위에서 아래로, 겹치지 않게 한 번에 민다.",
+            "한 줄을 밀 때마다 고무 날의 물기를 타월로 닦고 다음 줄로 간다.",
+            "창틀·모서리에 남은 물방울은 마른 극세사 타월로 가볍게 찍어 낸다."
+          ],
+          cautions: [
+            "고무 날에 모래나 이물이 끼어 있으면 유리에 흠집이 납니다. 쓰기 전에 꼭 확인하세요.",
+            "직사광선 아래에서는 세제물이 먼저 말라 자국이 남습니다. 그늘지거나 서늘한 때 작업하세요.",
+            "스퀴지 날은 유리에 닿은 채로 두지 말고, 사용 후 깨끗이 씻어 말리세요."
+          ],
+          sites: ["사무실 통유리", "상가 쇼윈도", "욕실 거울"]
+        },
+        3: {
+          code: "blue", codeLabel: "CODE: BLUE",
+          name: "마무리는 언제나 마른 한 장", role: "극세사 마른 마무리 타월 세트",
+          risk: 1, diff: 1,
+          tip: "젖은 걸로 한 번 더 닦는 건 닦은 게 아니다. 마지막 한 장은 꼭 마른 극세사로.",
+          steps: [
+            "젖은 타월(세제 닦기용)과 마른 타월(마무리용)을 색으로 구분해 따로 쓴다.",
+            "스퀴지로 민 유리 가장자리와 창틀 물방울을 마른 타월로 가볍게 흡수한다.",
+            "거울·스테인리스는 마른 극세사로 결 방향을 따라 한 번만 닦는다.",
+            "사용한 타월은 세제 없이 헹궈 펼쳐서 말린다."
+          ],
+          cautions: [
+            "섬유유연제를 쓰면 흡수력이 떨어집니다. 세탁할 때 넣지 마세요.",
+            "기름때를 닦은 타월과 유리 마무리 타월은 섞어 쓰지 마세요.",
+            "보풀이 남지 않게 라벨·자수 부분으로 유리를 문지르지 마세요."
+          ],
+          sites: ["유리·거울 마무리", "스테인리스 표면", "창틀 물기"]
+        },
+        4: {
+          code: "green", codeLabel: "CODE: GREEN",
+          name: "먼지는 위에서 아래로 내려온다", role: "사무실 먼지 제거 밀대·긴 자루 털이개",
+          risk: 1, diff: 2,
+          tip: "천장 등기구부터 쓸고 내려와야 두 번 안 쓴다. 아래부터 하면 머리만 아프다.",
+          steps: [
+            "긴 자루에 털이개를 달아 천장 몰딩·에어컨 상부·높은 선반부터 쓸어 내린다.",
+            "그다음 책상·파티션 위 먼지를 모아 내리고, 마지막에 밀대로 바닥 먼지를 한 번에 모은다.",
+            "모서리와 책상 밑은 밀대를 돌려가며 먼지를 빼낸다.",
+            "털이개에 먼지가 뭉치면 밖에서 가볍게 털고 다시 쓴다."
+          ],
+          cautions: [
+            "높은 곳에서 무리하게 몸을 뻗지 말고 발판·사다리의 안전을 먼저 확인하세요.",
+            "모니터·전자제품은 털이개 대신 마른 타월이나 전용 브러시로 닦으세요.",
+            "젖은 바닥에 밀대를 쓰면 먼지가 뭉칩니다. 마른 상태에서 먼저 쓸어 내세요."
+          ],
+          sites: ["사무실 책상·파티션", "상가 천장", "계단참 모서리"]
+        },
+        5: {
+          code: "amber", codeLabel: "CODE: AMBER",
+          name: "후드 기름때는 녹여서 뽑는다", role: "탕비실·주방 기름때 다목적 세정제",
+          risk: 3, diff: 2,
+          tip: "기름때는 힘으로 문지르지 마라. 뿌리고 기다리면 때가 스스로 불어서 떨어진다.",
+          steps: [
+            "창문·환풍기를 켜고 기름때에 직접 분사해 3~5분 둔다.",
+            "부드러운 수세미나 스펀지로 원을 그리며 닦는다.",
+            "물에 적신 수건으로 씻어 내고 마른 타월로 마무리한다.",
+            "후드 필터처럼 기름이 많은 곳은 한 번 더 반복한다."
+          ],
+          cautions: [
+            "다른 세제와 섞지 마세요. 특히 염소계 세제와 섞으면 유독가스가 나옵니다.",
+            "식기·조리도구에 쓴 경우 먹는 물로 충분히 헹구세요.",
+            "눈에 들어가면 즉시 흐르는 물로 씻고, 불편함이 남으면 의사와 상담하세요."
+          ],
+          sites: ["사무실 탕비실", "주방 후드·가스레인지", "상가 조리대"]
+        },
+        6: {
+          code: "amber", codeLabel: "CODE: AMBER",
+          name: "굳은 때는 불려서 밀어낸다", role: "찌든때용 스크래퍼·멜라민 스펀지 키트",
+          risk: 2, diff: 2,
+          tip: "멜라민 스펀지는 지우개다. 물 없이 쓰면 그냥 사포다. 꼭 적셔서 힘 빼고.",
+          steps: [
+            "멜라민 스펀지를 미지근한 물에 충분히 적신다.",
+            "찌든때 위에 대고 물기만으로 부드럽게 밀어 낸다.",
+            "굳은 기름·라벨 자국은 스크래퍼 날을 벽면에 낮게 눕혀 조심히 밀어 낸다.",
+            "닦은 부위는 물수건으로 헹궈 마무리한다."
+          ],
+          cautions: [
+            "유리·코팅면·스테인리스에 멜라민 스펀지를 쓰면 흠집이 납니다. 먼저 눈에 안 띄는 곳에서 테스트하세요.",
+            "식기·조리도구에는 멜라민 스펀지를 쓰지 마세요.",
+            "스크래퍼는 힘으로 누르지 말고 얇게 밀어 내세요. 칼날이 날카로우니 장갑을 착용하세요."
+          ],
+          sites: ["주방 벽 타일", "냄비 받침대", "상가 싱크대"]
+        },
+        7: {
+          code: "green", codeLabel: "CODE: GREEN",
+          name: "몸을 지키는 게 먼저다", role: "현장 투입용 니트릴 장갑·보호 마스크 팩",
+          risk: 1, diff: 1,
+          tip: "장갑 값이 약값보다 싸다. 손이 빨개진 건 세제 탓이 아니라 장갑이 얇았던 탓이다.",
+          steps: [
+            "약품 종류에 맞는 장갑을 고르고, 손에 맞게 착용한다.",
+            "마스크는 코·입을 완전히 덮고 콧등 부분을 눌러 틈을 막는다.",
+            "장갑 안이 젖거나 미끄러우면 바로 갈아 끼운다.",
+            "작업이 끝나면 장갑은 벗어 버리고 손을 비누로 씻는다."
+          ],
+          cautions: [
+            "마스크는 재사용하지 말고 작업마다 새것으로 바꾸세요.",
+            "강한 염소계 약품을 오래 쓸 때는 니트릴 장갑이 부족할 수 있습니다. 약품 라벨의 장갑 안내를 확인하세요.",
+            "장갑 안에 물이 들어가면 피부에 약품이 오래 닿습니다. 젖으면 즉시 교체하세요."
+          ],
+          sites: ["곰팡이 제거 작업", "기름때 작업", "밀폐 공간 작업 전"]
+        },
+        8: {
+          code: "red", codeLabel: "CODE: RED",
+          name: "냄새는 배수구에서 올라온다", role: "냄새·배수구 관리 케어 키트",
+          risk: 4, diff: 3,
+          tip: "냄새에 방향제를 뿌리지 마라. 근원을 막으면 향은 필요 없다. 배수구부터 봐라.",
+          steps: [
+            "환기하고 장갑을 낀 뒤 배수구 덮개를 연다.",
+            "배수구 주변의 머리카락·오물을 먼저 걷어 낸다.",
+            "세제를 뿌려 10분가량 둔 뒤 브러시로 내벽을 문지른다.",
+            "물을 넉넉히 틀어 헹우고, 냄새가 계속되면 냄새 차단 캡·젤을 적용한다."
+          ],
+          cautions: [
+            "배수구 세제를 서로 섞지 마세요. 특히 염소계와 산성 세제를 섞으면 유독가스가 나옵니다.",
+            "사용 중에는 반드시 환기하고 장갑·마스크를 착용하세요.",
+            "배수구가 막혀 물이 안 내려갈 때는 약품을 붓기 전에 전문 배관 업체에 먼저 문의하세요."
+          ],
+          sites: ["탕비실 싱크대", "화장실 세면대·바닥", "오래 비운 상가"]
+        }
+      };
+
+      /* ── DOM 참조 ─────────────────────────────────────────── */
+      var cards = Array.prototype.slice.call(document.querySelectorAll(".card[data-index]"));
+      var linkEls = Array.prototype.slice.call(document.querySelectorAll(".js-link"));
+      var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab[data-filter]"));
+      var searchInput = document.getElementById("search");
+      var searchClear = document.getElementById("searchClear");
+      var resultCount = document.getElementById("resultCount");
+      var emptyBox = document.getElementById("empty");
+      var resetFilter = document.getElementById("resetFilter");
+
+      var hudLinks = document.getElementById("hudLinks");
+      var hudProgress = document.getElementById("hudProgress");
+      var draftNote = document.getElementById("draftNote");
+
+      var modal = document.getElementById("modal");
+      var itemModal = document.getElementById("itemModal");
+      var guideModal = document.getElementById("guideModal");
+      var openGuideBtn = document.getElementById("openGuide");
+
+      var imId = document.getElementById("imId");
+      var imCode = document.getElementById("imCode");
+      var imIcon = document.getElementById("imIcon");
+      var imTitle = document.getElementById("imTitle");
+      var imRole = document.getElementById("imRole");
+      var imGauges = document.getElementById("imGauges");
+      var imTipText = document.getElementById("imTipText");
+      var imSteps = document.getElementById("imSteps");
+      var imCautions = document.getElementById("imCautions");
+      var imSites = document.getElementById("imSites");
+      var imLink = document.getElementById("imLink");
+      var imNote = document.getElementById("imNote");
+
+      var toast = document.getElementById("toast");
+      var toastText = document.getElementById("toastText");
+
+      var activeCode = "all";
+      var query = "";
+      var lastFocus = null;
+      var toastTimer = null;
+
+      function pad(n) {
+        n = String(n);
+        return n.length < 2 ? "0" + n : n;
+      }
+
+      function isPlaceholder(href) {
+        return !href || href.indexOf("#replace-link-") === 0;
+      }
+
+      /* ── 초안 배지 / 링크 연결 상태 ───────────────────────── */
+      function refreshDraftState() {
+        var linked = 0;
+        linkEls.forEach(function (a) {
+          var ph = isPlaceholder(a.getAttribute("href"));
+          var card = a.closest(".card");
+          var badge = card ? card.querySelector(".card__draft") : null;
+          if (badge) badge.hidden = !ph;
+          if (!ph) linked += 1;
+        });
+
+        if (hudLinks) {
+          hudLinks.textContent = linked + " / 8";
+          hudLinks.classList.toggle("is-amber", linked < 8);
+          hudLinks.classList.toggle("is-done", linked === 8);
+        }
+        if (hudProgress) {
+          Array.prototype.forEach.call(hudProgress.children, function (seg, i) {
+            seg.classList.toggle("on", i < linked);
+          });
+        }
+        if (draftNote) {
+          if (linked === 8) {
+            draftNote.hidden = true;
+          } else {
+            draftNote.hidden = false;
+            draftNote.textContent = "● 로컬 초안 · 링크 " + linked + "/8 연결됨";
+          }
+        }
+      }
+
+      /* ── 토스트 ───────────────────────────────────────────── */
+      function showToast(message) {
+        toastText.textContent = message;
+        toast.classList.add("show");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          toast.classList.remove("show");
+        }, 2600);
+      }
+
+      function draftMessage(slot) {
+        return "[보급 대기] ITEM-" + pad(slot) + " 실제 쿠팡 파트너스 링크를 연결해 주세요.";
+      }
+
+      /* ── 필터 + 검색 ──────────────────────────────────────── */
+      function applyFilter() {
+        var tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var visible = 0;
+
+        cards.forEach(function (card) {
+          var okCode = activeCode === "all" || card.getAttribute("data-code") === activeCode;
+          var hay = (card.getAttribute("data-keywords") + " " + card.textContent).toLowerCase();
+          var okQuery = tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+          var show = okCode && okQuery;
+          card.hidden = !show;
+          if (show) visible += 1;
+        });
+
+        resultCount.textContent = "SHOWING " + pad(visible) + " / 08";
+        emptyBox.hidden = visible !== 0;
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          activeCode = tab.getAttribute("data-filter");
+          tabs.forEach(function (t) {
+            var on = t === tab;
+            t.classList.toggle("is-active", on);
+            t.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+          applyFilter();
+        });
+      });
+
+      searchInput.addEventListener("input", function () {
+        query = searchInput.value;
+        searchClear.hidden = query.length === 0;
+        applyFilter();
+      });
+
+      searchClear.addEventListener("click", function () {
+        searchInput.value = "";
+        query = "";
+        searchClear.hidden = true;
+        applyFilter();
+        searchInput.focus();
+      });
+
+      resetFilter.addEventListener("click", function () {
+        activeCode = "all";
+        query = "";
+        searchInput.value = "";
+        searchClear.hidden = true;
+        tabs.forEach(function (t) {
+          var on = t.getAttribute("data-filter") === "all";
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        applyFilter();
+      });
+
+      /* ── 링크 클릭 (플레이스홀더 → 토스트 / 실제 링크 → 새 창) ── */
+      linkEls.forEach(function (a) {
+        a.addEventListener("click", function (event) {
+          event.stopPropagation();
+          if (isPlaceholder(a.getAttribute("href"))) {
+            event.preventDefault();
+            showToast(draftMessage(a.getAttribute("data-slot")));
+          }
+        });
+      });
+
+      /* ── 모달 공통 ────────────────────────────────────────── */
+      function openModal(panel) {
+        lastFocus = document.activeElement;
+        modal.hidden = false;
+        document.body.classList.add("no-scroll");
+        itemModal.hidden = panel !== itemModal;
+        guideModal.hidden = panel !== guideModal;
+        var xBtn = panel.querySelector(".modal__x");
+        if (xBtn) xBtn.focus({ preventScroll: true });
+        panel.scrollTop = 0;
+      }
+
+      function closeModal() {
+        if (modal.hidden) return;
+        modal.hidden = true;
+        document.body.classList.remove("no-scroll");
+        if (lastFocus && typeof lastFocus.focus === "function") {
+          lastFocus.focus({ preventScroll: true });
+        }
+      }
+
+      Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (el) {
+        el.addEventListener("click", closeModal);
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !modal.hidden) closeModal();
+      });
+
+      /* ── 상세 브리핑 모달 ─────────────────────────────────── */
+      function gaugeHTML(label, val) {
+        var bars = "";
+        for (var i = 1; i <= 5; i += 1) {
+          bars += "<i" + (i <= val ? ' class="on"' : "") + "></i>";
+        }
+        return '<div class="gauge"><span>' + label + '</span><span class="gauge__bars" role="img" aria-label="' +
+          label + ' 5점 만점에 ' + val + '">' + bars + "</span><b>" + val + "/5</b></div>";
+      }
+
+      function openItem(n) {
+        var d = ITEMS[n];
+        if (!d) return;
+        var card = document.querySelector('.card[data-index="' + n + '"]');
+        var cardLink = card.querySelector(".js-link");
+        var href = cardLink.getAttribute("href");
+        var placeholder = isPlaceholder(href);
+
+        itemModal.setAttribute("data-code", d.code);
+        imId.textContent = "ITEM-" + pad(n);
+        imCode.textContent = d.codeLabel;
+        imTitle.textContent = d.name;
+        imRole.textContent = d.role;
+        imIcon.innerHTML = "";
+        var svgClone = card.querySelector(".card__icon").cloneNode(true);
+        svgClone.removeAttribute("class");
+        imIcon.appendChild(svgClone);
+        imGauges.innerHTML = gaugeHTML("위험도", d.risk) + gaugeHTML("난이도", d.diff);
+        imTipText.textContent = "“" + d.tip + "”";
+
+        imSteps.innerHTML = d.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+        imCautions.innerHTML = d.cautions.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+        imSites.innerHTML = d.sites.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+
+        imLink.setAttribute("href", href);
+        imLink.setAttribute("data-slot", n);
+        imNote.textContent = placeholder
+          ? "현재는 초안 링크입니다 — 실제 파트너스 링크를 연결하면 여기서 바로 열립니다."
+          : "링크는 새 창에서 열립니다 · 쿠팡 파트너스";
+
+        openModal(itemModal);
+      }
+
+      imLink.addEventListener("click", function (event) {
+        if (isPlaceholder(imLink.getAttribute("href"))) {
+          event.preventDefault();
+          showToast(draftMessage(imLink.getAttribute("data-slot")));
+        }
+      });
+
+      cards.forEach(function (card) {
+        card.addEventListener("click", function (event) {
+          if (event.target.closest("a")) return;
+          openItem(card.getAttribute("data-index"));
+        });
+        card.addEventListener("keydown", function (event) {
+          if ((event.key === "Enter" || event.key === " ") && !event.target.closest("a")) {
+            event.preventDefault();
+            openItem(card.getAttribute("data-index"));
+          }
+        });
+      });
+
+      /* ── 접근 코드 안내 모달 ──────────────────────────────── */
+      openGuideBtn.addEventListener("click", function () {
+        openModal(guideModal);
+      });
+
+      /* ── 초기화 ───────────────────────────────────────────── */
+      refreshDraftState();
+      applyFilter();
+    })();
+  </script>
+</body>
+</html>
